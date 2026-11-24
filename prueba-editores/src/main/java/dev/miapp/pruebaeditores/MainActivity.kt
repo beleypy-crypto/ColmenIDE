@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.miapp.pruebaeditores.sora.PantallaSora
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,9 +55,7 @@ private fun Navegacion() {
     val partes = ruta.split("/")
     Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         when (partes[0]) {
-            "sora" -> PantallaEditor(Lenguaje.valueOf(partes[1]), partes[2].toBoolean()) { l, g ->
-                Pendiente("Sora (${l.nombre}${if (g) ", grande" else ""})")
-            }
+            "sora" -> PantallaSora(Lenguaje.valueOf(partes[1]), partes[2].toBoolean())
             "web" -> PantallaEditor(Lenguaje.valueOf(partes[2]), partes[3].toBoolean()) { l, g ->
                 Pendiente("${partes[1]} (${l.nombre}${if (g) ", grande" else ""})")
             }

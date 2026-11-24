@@ -35,6 +35,20 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.activity.compose)
+    implementation(platform(libs.sora.bom))
+    implementation(libs.sora.editor)
+    implementation(libs.sora.textmate)
 
     testImplementation(libs.junit)
 }
+
+val copiarGramaticas by tasks.registering(Exec::class) {
+    description = "Copia gramáticas y tema TextMate a los assets"
+    workingDir = rootDir
+    commandLine("bash", "scripts/copiar-gramaticas.sh")
+    inputs.dir("assets-fuente")
+    inputs.file(rootProject.file("scripts/copiar-gramaticas.sh"))
+    outputs.dir("src/main/assets/textmate")
+}
+
+tasks.named("preBuild") { dependsOn(copiarGramaticas) }
