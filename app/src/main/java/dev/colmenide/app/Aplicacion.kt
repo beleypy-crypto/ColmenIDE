@@ -3,6 +3,8 @@ package dev.colmenide.app
 import android.app.Application
 import android.content.Context
 import dev.colmenide.app.espacio.Borradores
+import dev.colmenide.app.git.AlmacenCredenciales
+import dev.colmenide.app.git.CifradorKeystore
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ClientePuenteOkHttp
 import dev.colmenide.app.puente.GestorPuente
@@ -36,6 +38,9 @@ class Aplicacion : Application() {
 
     /** Cambios sin guardar, en la memoria privada de la app. */
     val borradores: Borradores by lazy { Borradores(File(filesDir, "borradores")) }
+
+    /** Usuario y token de Git (HTTPS), cifrados con el Android Keystore. */
+    val credenciales: AlmacenCredenciales by lazy { AlmacenCredenciales(AlmacenAndroid(this), CifradorKeystore()) }
 
     /** Acceso al puente para proyectos, archivos, terminal y Git. */
     val canal: CanalPuente by lazy { PuenteCompartido(gestor) }
