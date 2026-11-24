@@ -173,3 +173,4 @@ async def test_handshake_inactivo_expira(servidor, monkeypatch):
     datos = await asyncio.wait_for(lector.read(), 3)
     assert b"408" in datos
     escritor.close()
+

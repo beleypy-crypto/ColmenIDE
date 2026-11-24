@@ -313,3 +313,64 @@ async def test_comando_lento_da_git_error_por_tiempo(cliente, puente, monkeypatc
     with pytest.raises(ErrorRemoto) as e:
         await cliente.llamar("git.commit", repo="p", mensaje="lento")
     assert e.value.codigo == "GIT_ERROR"
+
+
+async def test_diff_no_utf8_no_mata_la_conexion(cliente, puente):
+    await cliente.llamar("git.iniciar", repo="p")
+    await identidad(cliente)
+    await confirmar(cliente, "p", "a.txt", "uno\n", "c1")
+    (puente.config.raiz / "p" / "a.txt").write_bytes(b"caf\xe9\n")
+    d = await cliente.llamar("git.diff", repo="p", ruta="a.txt")
+    assert "caf" in d["texto"]
+    assert (await cliente.llamar("puente.info"))["protocolo"] == 1
+
+
+async def test_quitar_sin_commits_archivo_preparado_y_editado(cliente, puente):
+    await cliente.llamar("git.iniciar", repo="p")
+    f = puente.config.raiz / "p" / "a.txt"
+    f.write_text("uno\n")
+    await cliente.llamar("git.preparar", repo="p", rutas=["a.txt"])
+    f.write_text("editado\n")
+    await cliente.llamar("git.quitar", repo="p", rutas=["a.txt"])
+    e = await cliente.llamar("git.estado", repo="p")
+    assert [(c["ruta"], c["sin_seguimiento"]) for c in e["cambios"]] == [("a.txt", True)]
+    assert f.read_text() == "editado\n"
+
+
+async def test_quitar_con_sonda_fallida_no_ejecuta_rm(cliente, puente, monkeypatch):
+    from puente import git as modulo
+
+    await cliente.llamar("git.iniciar", repo="p")
+    await identidad(cliente)
+    await confirmar(cliente, "p", "a.txt", "uno\n", "c1")
+    original = modulo._ejecutar
+    llamadas = []
+
+    async def falsa(args, cwd=None, codigos_ok=(0,)):
+        llamadas.append(args)
+        if "--verify" in args:
+            raise modulo.ErrorPuente("GIT_ERROR", "fallo raro")
+        return await original(args, cwd=cwd, codigos_ok=codigos_ok)
+
+    monkeypatch.setattr(modulo, "_ejecutar", falsa)
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("git.quitar", repo="p", rutas=["a.txt"])
+    assert e.value.codigo == "GIT_ERROR"
+    assert not any("rm" in a for a in llamadas)
+
+
+async def test_ramas_con_etiqueta_homonima(cliente, puente):
+    await cliente.llamar("git.iniciar", repo="p")
+    await identidad(cliente)
+    await confirmar(cliente, "p", "a.txt", "x", "c1")
+    git(puente.config.raiz / "p", "branch", "dup")
+    git(puente.config.raiz / "p", "tag", "dup")
+    r = await cliente.llamar("git.ramas", repo="p")
+    assert "dup" in {b["nombre"] for b in r["ramas"]}
+    await cliente.llamar("git.cambiar_rama", repo="p", nombre="dup")
+
+
+async def test_ramas_en_repo_recien_iniciado(cliente):
+    await cliente.llamar("git.iniciar", repo="p")
+    r = await cliente.llamar("git.ramas", repo="p")
+    assert r["ramas"] == [{"nombre": "main", "actual": True}]

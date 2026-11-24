@@ -265,10 +265,10 @@ class ModuloGit:
                     [*base, "diff", "--no-color", "--no-index", "--", "/dev/null", ruta],
                     codigos_ok=(0, 1),
                 )
-                return {"texto": _decodificar(salida)}
+                return {"texto": salida.decode("utf-8", "replace")}
         extra = ["--cached"] if preparado else []
         salida, _ = await _ejecutar([*base, "diff", "--no-color", *extra, "--", ruta])
-        return {"texto": _decodificar(salida)}
+        return {"texto": salida.decode("utf-8", "replace")}
 
     async def _preparar(self, params: dict, conexion: "Conexion") -> dict:
         repo = self._carpeta(params)
@@ -284,14 +284,14 @@ class ModuloGit:
             return {}
         base = ["-C", str(repo)]
         await _ejecutar([*base, "rev-parse", "--git-dir"])
-        try:
-            await _ejecutar([*base, "rev-parse", "--verify", "-q", "HEAD"])
-        except ErrorPuente as e:
-            if e.codigo != "GIT_ERROR":
-                raise
-            await _ejecutar([*base, "rm", "--cached", "-r", "-q", "--", *rutas])
-        else:
+        # Con -q, el código 1 (sin salida) significa solo «HEAD no resuelve».
+        cabeza, _ = await _ejecutar(
+            [*base, "rev-parse", "--verify", "-q", "HEAD"], codigos_ok=(0, 1)
+        )
+        if cabeza.strip():
             await _ejecutar([*base, "restore", "--staged", "--", *rutas])
+        else:
+            await _ejecutar([*base, "rm", "--cached", "-f", "-r", "-q", "--", *rutas])
         return {}
 
     async def _commit(self, params: dict, conexion: "Conexion") -> dict:
@@ -322,7 +322,7 @@ class ModuloGit:
                 "-C",
                 str(repo),
                 "for-each-ref",
-                "--format=%(HEAD)%(refname:short)",
+                "--format=%(HEAD)%(refname:lstrip=2)",
                 "refs/heads",
             ]
         )
@@ -331,6 +331,15 @@ class ModuloGit:
             for linea in _decodificar(salida).splitlines()
             if linea
         ]
+        if not any(r["actual"] for r in ramas):
+            # Rama aún sin commits (o HEAD separado: entonces no hay salida).
+            actual, _ = await _ejecutar(
+                ["-C", str(repo), "symbolic-ref", "-q", "--short", "HEAD"],
+                codigos_ok=(0, 1),
+            )
+            nombre = _decodificar(actual).strip()
+            if nombre:
+                ramas.insert(0, {"nombre": nombre, "actual": True})
         return {"ramas": ramas}
 
     async def _cambiar_rama(self, params: dict, conexion: "Conexion") -> dict:

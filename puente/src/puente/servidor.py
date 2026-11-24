@@ -90,6 +90,9 @@ class Conexion:
                 await self._ws.enviar(texto)
             except (ConnectionError, OSError):
                 return  # conexión perdida: terminar sin ruido
+            except Exception:
+                # Un mensaje defectuoso no debe matar al escritor.
+                log.exception("No se pudo enviar un mensaje; se descarta")
 
     def _limpiar(self) -> None:
         for gancho in self.al_cerrar:

@@ -125,7 +125,7 @@ class ConexionWS:
 
     async def enviar(self, texto: str) -> None:
         """Envía un texto; lanza ConnectionError si la conexión ya se cerró."""
-        await self._escribir_trama(OP_TEXTO, texto.encode("utf-8"))
+        await self._escribir_trama(OP_TEXTO, texto.encode("utf-8", "replace"))
 
     async def cerrar(self, codigo: int = 1000) -> None:
         if self.cerrada:

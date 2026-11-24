@@ -227,3 +227,26 @@ async def test_detener_con_cliente_que_no_lee(crear_puente):
     await asyncio.wait_for(servidor.detener(), 10)
     await asyncio.wait_for(limpiada.wait(), 5)
     escritor.close()
+
+
+async def test_escritor_sobrevive_a_un_mensaje_imposible(puente, cliente):
+    conexion = next(iter(puente._conexiones))
+    conexion._responder('{"id": 99, "resultado": {"t": "\udcff"}}')
+    # el mensaje con surrogate no mata el escritor: la siguiente llamada responde
+    assert (await cliente.llamar("puente.info"))["protocolo"] == 1
+
+
+async def test_escritor_sobrevive_a_un_fallo_inesperado(puente, cliente, monkeypatch):
+    conexion = next(iter(puente._conexiones))
+    original = conexion._ws.enviar
+    n = {"v": 0}
+
+    async def fallando(texto):
+        n["v"] += 1
+        if n["v"] == 1:
+            raise RuntimeError("boom")
+        await original(texto)
+
+    monkeypatch.setattr(conexion._ws, "enviar", fallando)
+    conexion._responder('{"id": 98, "resultado": {}}')
+    assert (await cliente.llamar("puente.info"))["protocolo"] == 1
