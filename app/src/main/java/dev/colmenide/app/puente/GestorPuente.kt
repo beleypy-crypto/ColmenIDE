@@ -37,6 +37,11 @@ class GestorPuente(
     var cliente: ClientePuente? = null
         private set
 
+    private val _clienteActual = MutableStateFlow<ClientePuente?>(null)
+
+    /** El cliente conectado más reciente (cambia con cada reconexión). */
+    val clienteActual: StateFlow<ClientePuente?> = _clienteActual.asStateFlow()
+
     private val candado = Mutex()
 
     suspend fun asegurar(): EstadoPuente = candado.withLock {
@@ -62,6 +67,7 @@ class GestorPuente(
     suspend fun reinstalar(): EstadoPuente = candado.withLock {
         cliente?.cerrar()
         cliente = null
+        _clienteActual.value = null
         instalarYArrancar(tokenGuardado(), empaquetado.version())
     }
 
@@ -161,6 +167,7 @@ class GestorPuente(
     private fun listo(c: ClientePuente, version: String): EstadoPuente {
         if (cliente !== c) cliente?.cerrar()
         cliente = c
+        _clienteActual.value = c
         registro("Puente listo (versión $version).")
         return EstadoPuente.Listo(version).also { _estado.value = it }
     }

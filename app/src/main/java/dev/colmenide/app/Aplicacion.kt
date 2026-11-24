@@ -2,8 +2,10 @@ package dev.colmenide.app
 
 import android.app.Application
 import android.content.Context
+import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ClientePuenteOkHttp
 import dev.colmenide.app.puente.GestorPuente
+import dev.colmenide.app.puente.PuenteCompartido
 import dev.colmenide.app.puente.PuenteEmpaquetado
 import dev.colmenide.app.termux.EsperaResultados
 import dev.colmenide.app.termux.GuionesTermux
@@ -29,6 +31,9 @@ class Aplicacion : Application() {
             registro = registro::agregar,
         )
     }
+
+    /** Acceso al puente para proyectos, archivos, terminal y Git. */
+    val canal: CanalPuente by lazy { PuenteCompartido(gestor) }
 
     companion object {
         fun de(contexto: Context): Aplicacion = contexto.applicationContext as Aplicacion

@@ -70,6 +70,14 @@ class GestorPuenteTest {
         return GestorPuente(termux, empaquetado, { fabricados++; cola.removeFirstOrNull() ?: clientes.last() }, prefs, { registro += it })
     }
 
+    @Test fun test_cliente_actual_se_publica_al_quedar_listo() = runTest {
+        val cliente = ClienteFalso(true, "0.1.0")
+        val g = gestor(TermuxFalso { ok }, listOf(cliente))
+        assertEquals(null, g.clienteActual.value)
+        g.asegurar()
+        assertTrue(g.clienteActual.value === cliente)
+    }
+
     @Test fun test_ya_conectado_con_misma_version_no_toca_termux() = runTest {
         val termux = TermuxFalso { ok }
         val estado = gestor(termux, listOf(ClienteFalso(true, "0.1.0"))).asegurar()
