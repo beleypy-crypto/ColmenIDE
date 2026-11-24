@@ -9,13 +9,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -40,12 +46,22 @@ class ClientePuenteOkHttp(
     private val token: String,
     private val http: OkHttpClient = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build(),
     private val esperaRespuesta: Long = 30_000,
+    capacidadEventos: Int = 512,
 ) : ClientePuente {
     private val _estado = MutableStateFlow<EstadoConexion>(EstadoConexion.Desconectado)
     override val estado: StateFlow<EstadoConexion> = _estado.asStateFlow()
 
-    private val _eventos = MutableSharedFlow<Evento>(extraBufferCapacity = 256)
+    private val _eventos = MutableSharedFlow<Evento>(extraBufferCapacity = capacidadEventos)
     override val eventos: SharedFlow<Evento> = _eventos.asSharedFlow()
+
+    // Si un recolector va tan lento que el búfer se llena, el evento se pierde, pero se apunta
+    // de qué sesión o vigilancia era y se avisa en cuanto haya sitio (sesion.desincronizada o
+    // archivos.cambio con truncado): el consumidor se resincroniza con el puente. Así el hilo de
+    // lectura nunca se bloquea (una llamada hecha desde un recolector se quedaría sin respuesta).
+    private val candadoAvisos = Any()
+    private val perdidasSesion = linkedSetOf<String>()
+    private val perdidasVigilancia = linkedSetOf<String>()
+    private val reintentos by lazy { Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "avisos-puente").apply { isDaemon = true } } }
 
     private val ids = AtomicLong()
     private val pendientes = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
@@ -97,6 +113,42 @@ class ClientePuenteOkHttp(
         perderConexion()
     }
 
+    private fun entregar(evento: Evento) = synchronized(candadoAvisos) {
+        avisarPerdidas()
+        if (!_eventos.tryEmit(evento)) {
+            val id = { clave: String -> evento.params[clave]?.jsonPrimitive?.contentOrNull }
+            when {
+                evento.nombre.startsWith("sesion.") -> id("sesion_id")?.let { perdidasSesion += it }
+                evento.nombre == "archivos.cambio" -> id("vigilancia_id")?.let { perdidasVigilancia += it }
+            }
+            programarAvisos()
+        }
+    }
+
+    /** Emite los avisos de eventos perdidos que quepan ahora. Devuelve si quedan pendientes. */
+    private fun avisarPerdidas(): Boolean {
+        perdidasSesion.toList().forEach { id ->
+            val aviso = Evento("sesion.desincronizada", buildJsonObject { put("sesion_id", id) })
+            if (_eventos.tryEmit(aviso)) perdidasSesion -= id
+        }
+        perdidasVigilancia.toList().forEach { id ->
+            val aviso = Evento("archivos.cambio", buildJsonObject {
+                put("vigilancia_id", id)
+                put("rutas", JsonArray(emptyList()))
+                put("truncado", true)
+            })
+            if (_eventos.tryEmit(aviso)) perdidasVigilancia -= id
+        }
+        return perdidasSesion.isNotEmpty() || perdidasVigilancia.isNotEmpty()
+    }
+
+    private fun programarAvisos() {
+        reintentos.schedule({
+            val quedan = synchronized(candadoAvisos) { avisarPerdidas() }
+            if (quedan) programarAvisos()
+        }, 50, TimeUnit.MILLISECONDS)
+    }
+
     private fun perderConexion() {
         _estado.value = EstadoConexion.Desconectado
         val error = ErrorPuente("DESCONECTADO", "Se perdió la conexión con el puente.")
@@ -117,7 +169,7 @@ class ClientePuenteOkHttp(
             when (val mensaje = Protocolo.interpretar(text)) {
                 is Mensaje.Respuesta -> pendientes[mensaje.id]?.complete(mensaje.resultado)
                 is Mensaje.Fallo -> mensaje.id?.let { pendientes[it]?.completeExceptionally(mensaje.error) }
-                is Mensaje.Aviso -> _eventos.tryEmit(mensaje.evento)
+                is Mensaje.Aviso -> entregar(mensaje.evento)
                 Mensaje.Desconocido -> Unit
             }
         }
