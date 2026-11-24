@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from puente import VERSION, VERSION_PROTOCOLO, archivos, git, vigilante
+from puente import VERSION, VERSION_PROTOCOLO, archivos, git, paquetes, vigilante
 from puente.sesiones import GestorSesiones
 from puente.protocolo import Enrutador
 from puente.ws import ConexionWS, aceptar
@@ -116,6 +116,7 @@ class Servidor:
         archivos.registrar(self)
         vigilante.registrar(self)
         git.registrar(self)
+        paquetes.registrar(self)
         self.sesiones = GestorSesiones(self)
         self.sesiones.registrar()
 
