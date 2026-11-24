@@ -155,3 +155,48 @@ async def test_params_invalidos(cliente):
     assert await codigo(cliente.llamar("archivos.leer", ruta=3)) == "PARAMS_INVALIDOS"
     assert await codigo(cliente.llamar("archivos.crear", ruta="a", tipo="x")) == "PARAMS_INVALIDOS"
     assert await codigo(cliente.llamar("archivos.leer")) == "PARAMS_INVALIDOS"
+
+
+async def test_fallo_tras_crear_temporal_no_deja_rastro(cliente, puente, monkeypatch):
+    archivo = raiz(puente) / "x.txt"
+    archivo.write_text("original")
+
+    def falla(*args, **kwargs):
+        raise OSError(28, "sin espacio")
+
+    monkeypatch.setattr("puente.archivos.os.replace", falla)
+    with pytest.raises(ErrorRemoto):
+        await cliente.llamar("archivos.escribir", ruta="x.txt", contenido="nuevo")
+    monkeypatch.undo()
+    assert [p.name for p in raiz(puente).iterdir()] == ["x.txt"]
+    assert archivo.read_text() == "original"
+
+
+async def test_nombre_largo_de_emojis_se_guarda(cliente, puente):
+    ruta = "😀" * 60 + ".py"  # 243 bytes: nombre válido, pero con el temporal pasaría de 255
+    await cliente.llamar("archivos.escribir", ruta=ruta, contenido="a")
+    assert (raiz(puente) / ruta).read_text() == "a"
+    assert [p.name for p in raiz(puente).iterdir()] == [ruta]
+
+
+async def test_modificado_devuelto_es_el_del_contenido_escrito(cliente, puente, monkeypatch):
+    archivo = raiz(puente) / "x.txt"
+    archivo.write_text("v0")
+    real = os.replace
+    visto = {}
+
+    def replace_y_escritura_externa(origen, destino):
+        visto["mtime"] = os.stat(origen).st_mtime_ns
+        real(origen, destino)
+        st = os.stat(destino)
+        os.utime(destino, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+
+    monkeypatch.setattr("puente.archivos.os.replace", replace_y_escritura_externa)
+    r = await cliente.llamar("archivos.escribir", ruta="x.txt", contenido="v1")
+    monkeypatch.undo()
+    assert r["modificado"] == visto["mtime"]
+
+
+async def test_modificado_devuelto_coincide_con_el_disco(cliente, puente):
+    r = await cliente.llamar("archivos.escribir", ruta="y.txt", contenido="a")
+    assert r["modificado"] == (raiz(puente) / "y.txt").stat().st_mtime_ns

@@ -117,7 +117,7 @@ def _escribir(
         )
     if not destino.parent.is_dir():
         raise ErrorPuente("NO_EXISTE", "La carpeta padre no existe.")
-    temporal = destino.parent / f".{destino.name[:60]}.puente-{secrets.token_hex(6)}.tmp"
+    temporal = destino.parent / f".puente-{secrets.token_hex(8)}.tmp"
     try:
         fd = os.open(temporal, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
         with os.fdopen(fd, "wb") as f:
@@ -126,6 +126,7 @@ def _escribir(
             f.write(datos)
             f.flush()
             os.fsync(f.fileno())
+            modificado = os.fstat(f.fileno()).st_mtime_ns  # el rename lo conserva
         os.replace(temporal, destino)
     except OSError as e:
         raise _traducir(ruta, e) from e
@@ -134,7 +135,7 @@ def _escribir(
             os.unlink(temporal)  # solo queda si algo falló antes del replace
         except FileNotFoundError:
             pass
-    return {"modificado": os.stat(destino).st_mtime_ns}
+    return {"modificado": modificado}
 
 
 def _crear(raiz: Path, ruta: str, tipo: str) -> dict:
