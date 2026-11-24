@@ -99,6 +99,44 @@ para uso táctil desde el principio y que sigue siendo propio para crecer.
 A queda como posible prueba rápida opcional para "sentir" VS Code en el
 teléfono; no forma parte del producto.
 
+### Referencia revisada: TermuC
+
+[TermuC](https://github.com/RainbowC0/TermuC) (GPLv3, en F-Droid) es un IDE
+de C/C++ apoyado en Termux, el antecedente más cercano a este proyecto. Se
+revisó su código (commit `659b369`, 2026-08-09). Lo que confirma y lo que
+cambia:
+
+- **Confirma** que se puede ejecutar en Termux mediante
+  `RunCommandService` / `RUN_COMMAND`. Usa la misma configuración y el mismo
+  permiso que este diseño.
+- **Confirma el LSP a través de un socket local**: lanza `clangd` detrás de
+  `toybox nc -l 127.0.0.1:<puerto>` y la app habla LSP por TCP. Da
+  autocompletado, diagnósticos, formato, renombrado e ir a la definición.
+  Así se valida la idea del canal LSP del puente. Sus límites son los que el
+  puente de este diseño resuelve: sin autenticación (cualquier app del
+  teléfono puede conectarse a ese puerto), una sola conexión y un `nc` que se
+  cierra tras unos segundos sin cliente.
+- **Depuración** con `gdb -i=mi` detrás de otro `nc`. Sirve de referencia
+  para el depurador de versiones posteriores.
+- **Ejecutar y compilar abre una sesión visible de Termux.** La salida no se
+  ve dentro de la app y hay que cambiar a Termux (enfoque C de §4). Es
+  justamente lo que este diseño evita con la terminal integrada del puente.
+- **Archivos**: trabaja sobre todo en el almacenamiento compartido (con
+  `MANAGE_EXTERNAL_STORAGE`). Para ejecutar, **copia los binarios compilados
+  a `$TMPDIR` de Termux**, porque desde `/sdcard` no se pueden ejecutar. Eso
+  confirma la restricción de §3 y la decisión de guardar los proyectos dentro
+  de Termux. También puede abrir el home de Termux mediante el
+  `DocumentsProvider` de Termux (SAF), una vía de acceso a archivos que no
+  depende del puente. Usarla como respaldo queda a criterio del constructor.
+- **Editor nativo** (derivado de MrIkso/CodeEditor, no WebView). De ahí que
+  se añada un editor nativo a la prueba de §6.2.
+- Configuración por proyecto en `termuc.json` (`buildCmd`, `compileCmd`,
+  `runCmd`), con la misma idea que la configuración de ejecución por proyecto
+  de §6.4.
+- **No se usa como base de código**: solo cubre C/C++, está escrito en Java 7
+  en pocas clases grandes, y su licencia GPLv3 obligaría a que toda la app
+  fuera GPLv3. Se usa como **referencia de diseño**. No se copia código.
+
 ## 5. Arquitectura
 
 ```
@@ -106,7 +144,7 @@ teléfono; no forma parte del producto.
 │  Interfaz nativa (Jetpack Compose): explorador, pestañas,      │
 │  barra de teclas, panel Git, gestor de lenguajes, ajustes      │
 │        │                                                       │
-│        ├── WebView: editor de código (Monaco o CodeMirror 6)   │
+│        ├── Editor de código (Sora nativo, CodeMirror o Monaco) │
 │        ├── Terminal (emulador de terminal)                     │
 │        └── WebView: vista previa web → http://127.0.0.1:PUERTO │
 │                         │                                      │
@@ -167,17 +205,25 @@ un intervalo corto) para cumplir el anti-objetivo de no perder trabajo.
 
 ### 6.2 Editor de código
 
-*Decisión del diseñador, con condición:* se usa **Monaco** (el editor de
-VS Code) **si supera una prueba en teléfono real** con Gboard: escribir,
-borrar, seleccionar con el dedo, autocorrección/predicción, pegar. Monaco no
-soporta oficialmente móviles y tiene problemas conocidos con teclados
-táctiles. **Si no la supera, se usa CodeMirror 6**, que sí está diseñado para
-móviles y también tiene cliente LSP. Esta prueba es lo **primero** que se hace
-en la implementación porque condiciona todo el editor.
+*Decisión del diseñador:* el editor se elige con una **prueba comparativa en
+el teléfono real** del dueño, con su teclado (Gboard u otro): escribir,
+borrar, seleccionar con el dedo, autocorrección/predicción, pegar, archivos
+de varios miles de líneas. Candidatos, en orden de preferencia previa:
 
-En ambos casos: los archivos del editor se empaquetan dentro del APK (funciona
-sin internet), y la comunicación editor ↔ app es por un puente JavaScript del
-WebView.
+1. **Sora Editor** (`Rosemoe/sora-editor`): editor **nativo de Android**
+   (no WebView), resaltado con gramáticas TextMate (las mismas de VS Code) y
+   módulo cliente LSP. Lo usan IDEs Android existentes. Al ser nativo, maneja
+   el teclado táctil como cualquier campo de texto de Android, que es el punto
+   débil de los editores web.
+2. **CodeMirror 6** en WebView: diseñado para móviles, con cliente LSP.
+3. **Monaco** en WebView (el editor de VS Code): la experiencia más parecida
+   a VS Code, pero sin soporte oficial para móviles y con problemas conocidos
+   con teclados táctiles.
+
+Esta prueba es lo **primero** que se hace en la implementación porque
+condiciona todo el editor. Sea cual sea el elegido, funciona sin internet
+(todo empaquetado en el APK) y debe poder conectarse más adelante a LSP a
+través del puente (§6.3).
 
 ### 6.3 Puente (dentro de Termux)
 
