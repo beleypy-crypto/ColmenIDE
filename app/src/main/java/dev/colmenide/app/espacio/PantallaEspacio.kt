@@ -94,6 +94,7 @@ fun PantallaEspacio(
     alAtras: () -> Unit,
     alPuente: () -> Unit,
     alVistaPrevia: (String) -> Unit,
+    alGit: () -> Unit = {},
     tamanoLetra: Float = 15f,
 ) {
     val contexto = LocalContext.current
@@ -208,6 +209,7 @@ fun PantallaEspacio(
                     alRehacer = { editor?.aplicar(Tecla.Rehacer) },
                     alGuardar = { vm.guardar() },
                     alVistaPrevia = { ultimaUrl?.let(alVistaPrevia) },
+                    alGit = alGit,
                 )
                 if (panel != Panel.COMPLETO) {
                     if (pestanas.abiertas.isNotEmpty()) {
@@ -338,6 +340,7 @@ private fun BarraSuperior(
     alRehacer: () -> Unit,
     alGuardar: () -> Unit,
     alVistaPrevia: () -> Unit,
+    alGit: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -374,6 +377,7 @@ private fun BarraSuperior(
             tint = if (panel == Panel.OCULTO) MaterialTheme.colorScheme.onSurface else Colores.ambar,
             onClick = alPanel,
         )
+        if (!compacto) BotonIcono(R.drawable.ic_fork_right, "Git", onClick = alGit)
         if (!compacto && doc != null) {
             BotonIcono(R.drawable.ic_search, "Buscar y reemplazar", onClick = alBuscar)
             BotonIcono(R.drawable.ic_undo, "Deshacer", onClick = alDeshacer)
@@ -393,6 +397,9 @@ private fun BarraSuperior(
                         enabled = doc.sucio && !doc.conflicto,
                         onClick = { menu = false; alGuardar() },
                     )
+                }
+                if (compacto) {
+                    DropdownMenuItem(text = { Text("Git") }, leadingIcon = { Icono(R.drawable.ic_fork_right, null) }, onClick = { menu = false; alGit() })
                 }
                 DropdownMenuItem(
                     text = { Text(if (urlVista != null) "Vista previa ($urlVista)" else "Vista previa (no hay web en marcha)") },

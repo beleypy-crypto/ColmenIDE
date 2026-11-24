@@ -121,6 +121,20 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
         id
     }
 
+    /** Muestra una sesión que abrió otra parte de la app (push, pull, clonar) y la activa. */
+    fun seguir(id: String, titulo: String) {
+        viewModelScope.launch {
+            if (_pestanas.value.any { it.id == id }) {
+                _activa.value = id
+                return@launch
+            }
+            apartadas[id] = ByteArrayOutputStream()
+            _pestanas.update { it + PestanaTerminal(id, TipoSesion.PROCESO, titulo, viva = true, codigoSalida = null) }
+            _activa.value = id
+            intentar { adjuntar(id) }
+        }
+    }
+
     fun activar(id: String) {
         if (_pestanas.value.any { it.id == id }) _activa.value = id
     }

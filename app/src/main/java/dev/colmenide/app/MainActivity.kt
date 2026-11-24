@@ -19,6 +19,8 @@ import dev.colmenide.app.configuracion.PantallaConfiguracion
 import dev.colmenide.app.configuracion.Paso
 import dev.colmenide.app.espacio.EspacioViewModel
 import dev.colmenide.app.espacio.PantallaEspacio
+import dev.colmenide.app.git.GitViewModel
+import dev.colmenide.app.git.PantallaGit
 import dev.colmenide.app.proyectos.InicioViewModel
 import dev.colmenide.app.proyectos.PantallaInicio
 import dev.colmenide.app.puente.PantallaPuente
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
                         val navegacion: Navegacion = viewModel()
                         val espacio: EspacioViewModel = viewModel(factory = EspacioViewModel.fabrica(app))
                         val terminales: TerminalesViewModel = viewModel(factory = TerminalesViewModel.fabrica(app.canal))
+                        val git: GitViewModel = viewModel(factory = GitViewModel.fabrica(app.canal) { app.credenciales.leer() })
                         val pila by navegacion.pila.collectAsStateWithLifecycle()
                         LifecycleResumeEffect(Unit) {
                             puente.alVolver()
@@ -70,6 +73,19 @@ class MainActivity : ComponentActivity() {
                                 alAtras = { navegacion.atras() },
                                 alPuente = { navegacion.ir(Pantalla.Puente) },
                                 alVistaPrevia = { navegacion.ir(Pantalla.VistaPrevia(it)) },
+                                alGit = { navegacion.ir(Pantalla.Git(pantalla.proyecto)) },
+                            )
+                            is Pantalla.Git -> PantallaGit(
+                                git,
+                                terminales,
+                                pantalla.proyecto,
+                                credenciales = { app.credenciales.leer() },
+                                alGuardarCredenciales = { c -> if (c == null) app.credenciales.borrar() else app.credenciales.guardar(c) },
+                                alAbrirArchivo = { ruta ->
+                                    espacio.abrirArchivo("${pantalla.proyecto}/$ruta")
+                                    navegacion.atras()
+                                },
+                                alAtras = { navegacion.atras() },
                             )
                             is Pantalla.VistaPrevia -> PantallaVistaPrevia(pantalla.url, alAtras = { navegacion.atras() })
                             Pantalla.Puente -> PantallaPuente(

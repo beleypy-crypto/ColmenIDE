@@ -11,6 +11,7 @@ sealed interface Pantalla {
     data class Espacio(val proyecto: String) : Pantalla
     data object Puente : Pantalla
     data class VistaPrevia(val url: String) : Pantalla
+    data class Git(val proyecto: String) : Pantalla
 }
 
 /** Pila de pantallas de la app (la de arriba es la visible). */
