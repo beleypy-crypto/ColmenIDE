@@ -4,8 +4,27 @@
 la celda activa. La celdita que sale por la derecha es el cursor.
 
 Es la marca personal del dueño. Cada proyecto tiene su propio logo de la misma
-familia: hexágonos redondeados, fondo oscuro, celda crema y celdita cursor. El
-logo de ColmenIDE está por elegir entre varias opciones.
+familia: hexágonos redondeados, fondo oscuro, celda crema y celdita cursor.
+
+## ColmenIDE
+
+Logo elegido: **opción 1 · Terminal en celda**. Una celda crema con el `>` de
+la terminal y la celdita cursor de la marca en color ámbar. Regla de la
+familia: en otros proyectos, la celda lleva otro símbolo y la celdita cursor se
+mantiene.
+
+Archivos en `colmenide/` (se regeneran con `python3 marca/colmenide.py marca/colmenide`):
+
+| Archivo | Uso |
+|---|---|
+| `colmenide-icono.svg` | Icono completo: fondo y símbolo dentro de la zona segura |
+| `colmenide-primer-plano.svg` | Capa de primer plano del icono adaptable (fondo `#22180C` aparte) |
+| `colmenide-monocromo.svg` | Capa monocromática para iconos temáticos de Android 13+ |
+| `colmenide-simbolo.svg` | Símbolo a sangre, sin fondo, para web, redes y documentos |
+| `colmenide-logotipo.svg` | Logotipo horizontal: símbolo + "Colmen" (Inter Display) + "IDE" (JetBrains Mono) |
+| `colmenide-vista-previa.png` | Hoja de revisión |
+
+## Archivos de la marca personal
 
 | Archivo | Uso |
 |---|---|
