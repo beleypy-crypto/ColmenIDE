@@ -11,3 +11,4 @@ prueba-editores/src/main/assets/textmate/
 puente/.venv/
 *.egg-info/
 __pycache__/
+puente/dist/

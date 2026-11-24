@@ -143,6 +143,7 @@ class Servidor:
         if self._servidor is None:
             return
         await self.sesiones.cerrar_todas()
+        await git.terminar_mutantes()
         self._servidor.close()
         for con in list(self._conexiones):
             await _cerrar_acotado(con._ws, 1001)
@@ -168,6 +169,7 @@ class Servidor:
             return
         con = Conexion(ws, self.config.max_cola_eventos)
         self._conexiones.add(con)
+        log.info("Conexión aceptada (%d activas)", len(self._conexiones))
         escritora = asyncio.create_task(con._escribir())
         tareas: set[asyncio.Task] = set()
         try:
@@ -177,6 +179,7 @@ class Servidor:
                 tarea.add_done_callback(tareas.discard)
         finally:
             self._conexiones.discard(con)
+            log.info("Cliente desconectado (%d activas)", len(self._conexiones))
             pendientes = [*tareas, escritora]
             for tarea in pendientes:
                 tarea.cancel()
@@ -211,7 +214,7 @@ def _ejecutar_comando(comando: list[str]) -> None:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=5,
+            timeout=30,
             check=False,
             start_new_session=True,
         )

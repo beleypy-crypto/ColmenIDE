@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import binascii
+import errno
 import os
 import secrets
 import shutil
@@ -35,6 +36,12 @@ def _traducir(ruta: str, e: OSError) -> ErrorPuente:
         return ErrorPuente("ES_CARPETA", f"Es una carpeta: {ruta or '/'}.")
     if isinstance(e, NotADirectoryError):
         return ErrorPuente("NO_ES_CARPETA", f"No es una carpeta: {ruta or '/'}.")
+    if e.errno in (errno.ENOSPC, errno.EDQUOT):
+        return ErrorPuente("INTERNO", "No queda espacio en el almacenamiento del teléfono.")
+    if e.errno in (errno.EACCES, errno.EPERM):
+        return ErrorPuente("INTERNO", "No hay permiso para acceder a esta ruta.")
+    if e.errno == errno.EROFS:
+        return ErrorPuente("INTERNO", "Esta ruta es de solo lectura.")
     raise e
 
 

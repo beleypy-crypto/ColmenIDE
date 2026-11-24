@@ -70,14 +70,14 @@ async def test_catalogo_estado(cliente):
 async def test_instalar_java(cliente):
     r = await cliente.llamar("paquetes.instalar", lenguaje="java")
     salida, codigo = await salida_y_codigo(cliente, r["sesion_id"])
-    assert "pkg install -y openjdk-21 maven gradle" in salida
+    assert "pkg install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold openjdk-21 maven gradle" in salida
     assert codigo == 0
 
 
 async def test_quitar(cliente):
     r = await cliente.llamar("paquetes.quitar", lenguaje="rust")
     salida, codigo = await salida_y_codigo(cliente, r["sesion_id"])
-    assert "pkg uninstall -y rust" in salida and codigo == 0
+    assert "pkg uninstall -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold rust" in salida and codigo == 0
 
 
 async def test_quitar_python_prohibido(cliente):
@@ -117,3 +117,18 @@ async def test_param_lenguaje_ausente(cliente):
     with pytest.raises(ErrorRemoto) as e:
         await cliente.llamar("paquetes.instalar")
     assert e.value.codigo == "PARAMS_INVALIDOS"
+
+
+async def test_pkg_evita_preguntas_de_dpkg(tmp_path, crear_puente, crear_cliente):
+    servidor = await crear_puente(
+        comando_dpkg_query="dpkg-query", comando_pkg="pkg"
+    )
+    capturado = {}
+    original = servidor.sesiones.abrir
+    servidor.sesiones.abrir = lambda *a, **k: (capturado.update(k), original(*a, **k))[1]
+    cliente = await crear_cliente(servidor)
+    await cliente.llamar("paquetes.instalar", lenguaje="rust")
+    assert (
+        "pkg install -y -o Dpkg::Options::=--force-confdef "
+        "-o Dpkg::Options::=--force-confold rust"
+    ) in capturado["comando"]

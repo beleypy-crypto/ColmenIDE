@@ -93,3 +93,40 @@ def test_arranca_y_responde(tmp_path):
             p.kill()
         p.stdout.close()
         p.stderr.close()
+
+
+def test_pid_y_registro_de_arranque(tmp_path):
+    estado = tmp_path / "estado"
+    p = ejecutar(
+        "--token-archivo", str(token(tmp_path)),
+        "--puerto", "0",
+        "--raiz", str(tmp_path / "raiz"),
+        "--dir-estado", str(estado),
+    )
+    try:
+        p.stdout.readline()
+        archivo = estado / "puente.pid"
+        assert int(archivo.read_text()) == p.pid
+        assert archivo.stat().st_mode & 0o777 == 0o600
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(timeout=10) == 0
+        assert not archivo.exists()
+        err = p.stderr.read()
+        assert "INFO" in err and "puente 0.1.0 iniciado" in err
+        assert "secreto" not in err
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.stdout.close()
+        p.stderr.close()
+
+
+def test_no_borra_el_pid_de_otro_proceso(tmp_path):
+    from puente.__main__ import _quitar_pid
+
+    (tmp_path / "puente.pid").write_text("999999\n")
+    _quitar_pid(tmp_path)
+    assert (tmp_path / "puente.pid").exists()
+    (tmp_path / "puente.pid").write_text(f"{os.getpid()}\n")
+    _quitar_pid(tmp_path)
+    assert not (tmp_path / "puente.pid").exists()

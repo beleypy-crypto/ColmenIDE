@@ -200,3 +200,34 @@ async def test_modificado_devuelto_es_el_del_contenido_escrito(cliente, puente, 
 async def test_modificado_devuelto_coincide_con_el_disco(cliente, puente):
     r = await cliente.llamar("archivos.escribir", ruta="y.txt", contenido="a")
     assert r["modificado"] == (raiz(puente) / "y.txt").stat().st_mtime_ns
+
+
+async def test_disco_lleno_da_mensaje_claro(cliente, puente, monkeypatch):
+    import errno
+
+    def falla(fd):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr("puente.archivos.os.fsync", falla)
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("archivos.escribir", ruta="a.txt", contenido="x", codificacion="utf-8")
+    assert e.value.codigo == "INTERNO"
+    assert e.value.mensaje == "No queda espacio en el almacenamiento del teléfono."
+
+
+@pytest.mark.parametrize(
+    "codigo, texto",
+    [
+        ("EACCES", "No hay permiso para acceder a esta ruta."),
+        ("EPERM", "No hay permiso para acceder a esta ruta."),
+        ("EROFS", "Esta ruta es de solo lectura."),
+        ("EDQUOT", "No queda espacio en el almacenamiento del teléfono."),
+    ],
+)
+def test_traducir_errores_del_sistema(codigo, texto):
+    import errno
+
+    from puente.archivos import _traducir
+
+    e = _traducir("a", OSError(getattr(errno, codigo), "x"))
+    assert (e.codigo, e.mensaje) == ("INTERNO", texto)

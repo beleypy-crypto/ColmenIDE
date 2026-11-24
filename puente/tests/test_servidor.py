@@ -250,3 +250,41 @@ async def test_escritor_sobrevive_a_un_fallo_inesperado(puente, cliente, monkeyp
     monkeypatch.setattr(conexion._ws, "enviar", fallando)
     conexion._responder('{"id": 98, "resultado": {}}')
     assert (await cliente.llamar("puente.info"))["protocolo"] == 1
+
+
+def test_comando_de_wake_lock_tiene_30_s(monkeypatch):
+    from puente import servidor as modulo
+
+    capturado = {}
+    monkeypatch.setattr(modulo.subprocess, "run", lambda c, **k: capturado.update(k))
+    modulo._ejecutar_comando(["termux-wake-lock"])
+    assert capturado["timeout"] == 30
+
+
+async def test_registra_conexiones_y_rechazos_sin_filtrar_el_token(
+    crear_puente, crear_cliente, caplog
+):
+    import logging
+
+    from conftest import Cliente
+    from websockets.exceptions import InvalidStatus
+
+    caplog.set_level(logging.INFO, logger="puente")
+    servidor = await crear_puente(token="tok-ultra-secreto-xyz")
+    malo = Cliente(servidor.puerto, token="otro-token-erroneo")
+    with pytest.raises(InvalidStatus):
+        await malo.conectar()
+    bueno = Cliente(servidor.puerto, token="tok-ultra-secreto-xyz")
+    await bueno.conectar()
+    await bueno.llamar("puente.info")
+    await bueno.cerrar()
+    for _ in range(40):
+        if "desconect" in caplog.text:
+            break
+        await asyncio.sleep(0.05)
+    mensajes = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    assert any("401" in m for m in mensajes)
+    assert any("aceptada" in m for m in mensajes)
+    assert any("desconect" in m for m in mensajes)
+    assert "tok-ultra-secreto-xyz" not in caplog.text
+    assert "otro-token-erroneo" not in caplog.text
