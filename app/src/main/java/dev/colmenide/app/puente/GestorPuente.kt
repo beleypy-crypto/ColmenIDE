@@ -59,9 +59,35 @@ class GestorPuente(
             registro("El puente en marcha es la versión $version; se actualiza a la $esperada.")
             nuevo.cerrar()
         } else {
-            registro("No hay puente en marcha.")
+            registro("No responde el puente; se intenta arrancarlo sin reinstalar.")
+            arrancarSinReinstalar(token, esperada)?.let { return@withLock it }
         }
         instalarYArrancar(token, esperada)
+    }
+
+    /**
+     * Arranca el puente ya instalado sin detener nada: si estaba en marcha (o arranca) y responde
+     * con la versión esperada, las terminales abiertas siguen vivas. `null` si hay que reinstalar.
+     */
+    private suspend fun arrancarSinReinstalar(token: String, version: String): EstadoPuente? {
+        paso("Arrancando el puente")
+        val arranque = termux.ejecutar(PeticionTermux(GuionesTermux.arrancarPuente(), etiqueta = "ColmenIDE: puente"), 3.seconds)
+        val enMarcha = arranque == ResultadoTermux.TiempoAgotado || (arranque is ResultadoTermux.Terminado && arranque.codigo == 3)
+        if (!enMarcha) return null
+        paso("Conectando con el puente")
+        repeat(INTENTOS) {
+            val nuevo = conectar(token)
+            if (nuevo != null) {
+                val actual = versionDe(nuevo)
+                if (actual == version) return listo(nuevo, actual)
+                registro("Responde la versión $actual; se actualiza a la $version.")
+                nuevo.cerrar()
+                return null
+            }
+            delay(700)
+        }
+        registro("El puente no responde; se reinstala y se reinicia.")
+        return null
     }
 
     suspend fun reinstalar(): EstadoPuente = candado.withLock {

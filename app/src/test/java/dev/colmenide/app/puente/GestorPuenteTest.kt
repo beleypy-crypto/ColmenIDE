@@ -85,12 +85,36 @@ class GestorPuenteTest {
         assertEquals(emptyList<String>(), termux.llamadas)
     }
 
-    @Test fun test_sin_conexion_instala_arranca_y_conecta() = runTest {
+    @Test fun test_sin_conexion_arranca_sin_reinstalar() = runTest {
+        // Si el puente instalado arranca (o ya estaba en marcha), no se reinstala ni se detiene:
+        // detenerlo cerraría las terminales que siguen abiertas.
         val termux = TermuxFalso { if (it == "arrancar") ResultadoTermux.TiempoAgotado else ok }
         val clientes = listOf(ClienteFalso(false, ""), ClienteFalso(false, ""), ClienteFalso(true, "0.1.0"))
         val estado = gestor(termux, clientes).asegurar()
         assertEquals(EstadoPuente.Listo("0.1.0"), estado)
-        assertEquals(listOf("instalar", "detener", "arrancar"), termux.llamadas)
+        assertEquals(listOf("arrancar"), termux.llamadas)
+    }
+
+    @Test fun test_puente_ocupado_que_vuelve_a_responder_no_se_detiene() = runTest {
+        val termux = TermuxFalso { if (it == "arrancar") ResultadoTermux.Terminado(3, "", "puerto ocupado") else ok }
+        val clientes = listOf(ClienteFalso(false, ""), ClienteFalso(false, ""), ClienteFalso(true, "0.1.0"))
+        assertEquals(EstadoPuente.Listo("0.1.0"), gestor(termux, clientes).asegurar())
+        assertTrue(termux.llamadas.toString(), "detener" !in termux.llamadas)
+    }
+
+    @Test fun test_sin_instalar_instala_y_arranca() = runTest {
+        var arranques = 0
+        val termux = TermuxFalso {
+            if (it == "arrancar") {
+                // La primera vez no hay puente instalado (Python no encuentra el archivo).
+                if (arranques++ == 0) ResultadoTermux.Terminado(2, "", "can't open file") else ResultadoTermux.TiempoAgotado
+            } else {
+                ok
+            }
+        }
+        val clientes = listOf(ClienteFalso(false, ""), ClienteFalso(true, "0.1.0"))
+        assertEquals(EstadoPuente.Listo("0.1.0"), gestor(termux, clientes).asegurar())
+        assertEquals(listOf("arrancar", "instalar", "detener", "arrancar"), termux.llamadas)
     }
 
     @Test fun test_version_distinta_reinstala_y_reinicia() = runTest {
