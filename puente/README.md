@@ -27,6 +27,15 @@ Opciones: `--puerto` (48765; `0` elige uno libre), `--raiz` (`~/proyectos`),
 `puente 0.1.0 escuchando en 127.0.0.1:<puerto>`. `SIGTERM`/`SIGINT` lo detienen
 limpiamente (código 0).
 
+### Registro y parada
+
+- El registro va a `stderr` (INFO, con fecha y hora): arranque, conexiones
+  aceptadas, handshakes rechazados (401/400) y desconexiones. Nunca incluye el
+  token, cabeceras ni credenciales.
+- Una vez escuchando escribe su pid (modo `0600`) en `<dir-estado>/puente.pid`
+  y lo borra al salir limpiamente (`SIGTERM`/`SIGINT`); no lo borra si contiene
+  otro pid. Para actualizar: `kill "$(cat ~/.puente/puente.pid)"`.
+
 ### Archivo de token
 
 Debe ser un archivo regular, no vacío, con permisos `0600` (sin acceso para
@@ -88,6 +97,20 @@ laterales.
 | `git.push` / `git.pull` | `repo`, `credenciales?` (`{usuario, token}`) | `sesion_id` (proceso) |
 | `paquetes.catalogo` | – | `lenguajes` (`instalado`, `version`, `tamano_kib`, …) |
 | `paquetes.instalar` / `paquetes.quitar` | `lenguaje` | `sesion_id` (proceso); quitar Python da `REQUERIDO_POR_PUENTE` |
+
+Notas de comportamiento:
+
+- Los comandos Git que modifican (`add`, `restore`, `rm`, `commit`, `config`,
+  `switch`, `init`) no se matan al desconectarse el cliente: terminan solos
+  (un commit tiene hasta 10 min por los hooks). Al agotarse el tiempo o al
+  parar el puente reciben `SIGTERM` (git borra sus candados) y `SIGKILL` solo
+  tras 5 s. Los de lectura usan `GIT_OPTIONAL_LOCKS=0` y se matan al cancelar.
+- Con `credenciales`, git se ejecuta con `-c credential.helper=` para que
+  ningún helper (p. ej. `store`) escriba el token en disco.
+- Errores del sistema al escribir: sin espacio, sin permiso o ruta de solo
+  lectura llegan con código `INTERNO` y un mensaje en español.
+- `archivos.cambio` no informa de los temporales `.puente-*.tmp` del propio puente.
+- `pkg` se ejecuta con `-y` y `--force-confdef --force-confold` (sin preguntas de dpkg).
 
 ### Eventos
 

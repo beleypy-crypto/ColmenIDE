@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import errno
 import logging
+import os
 import signal
 import stat
 import sys
@@ -11,6 +12,8 @@ from pathlib import Path
 
 from puente import VERSION
 from puente.servidor import Config, Servidor
+
+log = logging.getLogger("puente")
 
 
 def _leer_token(ruta: Path) -> str | None:
@@ -36,6 +39,26 @@ def _leer_token(ruta: Path) -> str | None:
     return token
 
 
+def _escribir_pid(dir_estado: Path) -> None:
+    """Guarda el pid propio (0600) para que quien actualice el puente pueda pararlo."""
+    destino = dir_estado / "puente.pid"
+    temporal = dir_estado / f".puente-pid-{os.getpid()}.tmp"
+    fd = os.open(temporal, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(f"{os.getpid()}\n")
+    os.replace(temporal, destino)
+
+
+def _quitar_pid(dir_estado: Path) -> None:
+    """Borra puente.pid solo si contiene el pid de este proceso."""
+    destino = dir_estado / "puente.pid"
+    try:
+        if destino.read_text().strip() == str(os.getpid()):
+            destino.unlink()
+    except (OSError, ValueError):
+        pass
+
+
 async def _servir(config: Config) -> int:
     servidor = Servidor(config)
     try:
@@ -50,9 +73,17 @@ async def _servir(config: Config) -> int:
     bucle = asyncio.get_running_loop()
     for senal in (signal.SIGTERM, signal.SIGINT):
         bucle.add_signal_handler(senal, parar.set)
+    _escribir_pid(config.dir_estado)
+    log.info(
+        "puente %s iniciado: puerto %d, raíz %s", VERSION, puerto, config.raiz
+    )
     print(f"puente {VERSION} escuchando en 127.0.0.1:{puerto}", flush=True)
-    await parar.wait()
-    await servidor.detener()
+    try:
+        await parar.wait()
+        log.info("Parando el puente")
+        await servidor.detener()
+    finally:
+        _quitar_pid(config.dir_estado)
     return 0
 
 
@@ -74,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     if token is None:
         return 4
     logging.basicConfig(
-        stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(message)s"
+        stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
     config = Config(
         token=token,
