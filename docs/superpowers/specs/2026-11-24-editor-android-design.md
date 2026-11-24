@@ -1,6 +1,6 @@
 # Diseño: entorno de programación para Android apoyado en Termux
 
-Fecha: 2026-11-24 · Estado: pendiente de aprobación · Nombre de la app: por definir
+Fecha: 2026-11-24 · Estado: pendiente de aprobación · Nombre de la app: **ColmenIDE** (paquete `dev.colmenide.app`; logo en `marca/`)
 
 ## 1. Intención
 
