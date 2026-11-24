@@ -133,14 +133,6 @@ def test_detector_no_emite_puerto_truncado():
     assert d.alimentar(b"73/\n") == ["http://127.0.0.1:5173/"]
 
 
-def test_detector_ignora_ansi_y_utf8_partido():
-    d = DetectorUrls()
-    assert d.alimentar("\x1b[32mñ http://localhost:\x1b[1m8080\x1b[0m/\n".encode()[:3]) == []
-    assert d.alimentar("\x1b[32mñ http://localhost:\x1b[1m8080\x1b[0m/\n".encode()[3:]) == [
-        "http://127.0.0.1:8080/"
-    ]
-
-
 def test_detector_puerto_al_final_se_emite_al_terminar():
     d = DetectorUrls()
     assert d.alimentar(b"http://[::1]:4000") == []
@@ -302,7 +294,7 @@ async def test_listar_campos_y_sin_env_extra(cliente, puente):
     )
     listado = (await cliente.llamar("sesiones.listar"))["sesiones"]
     s = next(s for s in listado if s["sesion_id"] == sid)
-    assert set(s) == {"sesion_id", "tipo", "comando", "cwd", "viva", "codigo_salida", "creada"}
+    assert set(s) == {"sesion_id", "tipo", "comando", "cwd", "viva", "codigo_salida", "creada", "urls"}
     assert s["tipo"] == "proceso" and s["viva"] is True and s["cwd"] == ""
     assert "valor-secreto" not in str(listado)
     await asyncio.sleep(0.5)
@@ -345,3 +337,148 @@ async def test_detener_mata_los_procesos(crear_puente, crear_cliente, tmp_path):
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
     assert sid
+
+
+# --- Correcciones de revisión ---------------------------------------------
+
+
+async def test_el_maestro_del_pty_no_se_hereda(cliente):
+    a = await abrir(cliente, "sleep 30")
+    b = await abrir(cliente, "ls /proc/self/fd")
+    salida = await salida_hasta(cliente, b, "0")
+    await terminada(cliente, b)
+    fds = set(salida.split())
+    assert fds <= {"0", "1", "2", "3"}, fds  # 3 = el descriptor que abre ls
+    await cliente.llamar("sesiones.senal", sesion_id=a, senal="KILL")
+
+
+class ConexionFalsa:
+    def __init__(self):
+        self.eventos: list[tuple[str, dict]] = []
+        self.al_cerrar: list = []
+
+    def emitir_ya(self, evento, params):
+        self.eventos.append((evento, params))
+        return True
+
+    async def emitir(self, evento, params):
+        return self.emitir_ya(evento, params)
+
+
+async def test_adjuntar_desde_conexion_enganchada_no_duplica_salida(puente):
+    falsa = ConexionFalsa()
+    gestor = puente.sesiones
+    sid = gestor.abrir("proceso", "seq 1 30000", puente.config.raiz, conexion=falsa)
+    s = gestor._sesiones[sid]
+    capturas = []
+    for _ in range(40):
+        await asyncio.sleep(0.002)
+        if s.viva:
+            gestor._leer(s)  # lectura justo antes de adjuntar, sin ceder el control
+        r = await gestor._m_adjuntar({"sesion_id": sid}, falsa)
+        capturas.append((base64.b64decode(r["historial_b64"]), len(falsa.eventos)))
+    await asyncio.wait_for(s.terminada.wait(), 10)
+    await asyncio.sleep(0.1)
+
+    def salidas(desde):
+        return b"".join(
+            base64.b64decode(p["datos_b64"])
+            for ev, p in falsa.eventos[desde:]
+            if ev == "sesion.salida"
+        )
+
+    total = salidas(0)
+    assert b"30000" in total
+    for historial, indice in capturas:
+        assert historial + salidas(indice) == total
+
+
+async def _vivo(pid: int) -> bool:
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+async def _lanzar_trabajo_en_segundo_plano(cliente, tmp_path) -> tuple[str, int]:
+    marca = tmp_path / "bgpid"
+    sid = await abrir(cliente, tipo="terminal")
+    orden = f"sleep 1000 & echo $! > {marca}\n"
+    await cliente.llamar(
+        "sesiones.escribir", sesion_id=sid, datos_b64=base64.b64encode(orden.encode()).decode()
+    )
+    for _ in range(50):
+        if marca.exists() and marca.read_text().strip():
+            break
+        await asyncio.sleep(0.1)
+    pid = int(marca.read_text())
+    assert await _vivo(pid)
+    return sid, pid
+
+
+async def test_cerrar_mata_los_trabajos_en_segundo_plano(cliente, tmp_path):
+    sid, pid = await _lanzar_trabajo_en_segundo_plano(cliente, tmp_path)
+    await cliente.llamar("sesiones.cerrar", sesion_id=sid)
+    await asyncio.sleep(0.2)
+    assert not await _vivo(pid)
+
+
+async def test_detener_mata_los_trabajos_en_segundo_plano(crear_puente, crear_cliente, tmp_path):
+    servidor = await crear_puente()
+    cliente = await crear_cliente(servidor)
+    _, pid = await _lanzar_trabajo_en_segundo_plano(cliente, tmp_path)
+    await servidor.detener()
+    await asyncio.sleep(0.2)
+    assert not await _vivo(pid)
+
+
+async def test_urls_sobreviven_a_la_reconexion(cliente):
+    sid = await abrir(cliente, r'printf "Local: http://localhost:5173/\n"; sleep 0.3')
+    await cliente.reconectar()  # nadie enganchado cuando se detecta la URL
+    await asyncio.sleep(0.8)
+    r = await cliente.llamar("sesiones.adjuntar", sesion_id=sid)
+    assert r["urls"] == ["http://127.0.0.1:5173/"]
+    entrada = next(s for s in (await cliente.llamar("sesiones.listar"))["sesiones"] if s["sesion_id"] == sid)
+    assert entrada["urls"] == ["http://127.0.0.1:5173/"]
+
+
+def test_detector_escape_ansi_partido_entre_trozos():
+    d = DetectorUrls()
+    assert d.alimentar(b"  Local:   http://localhost:\x1b[1") == []
+    assert d.alimentar(b"m5173\x1b[22m/\n") == ["http://127.0.0.1:5173/"]
+
+
+def test_detector_utf8_partido_dentro_de_un_caracter():
+    d = DetectorUrls()
+    datos = "\x1b[32mñ http://localhost:8080/\n".encode()
+    assert datos[5:7] == "ñ".encode()
+    assert d.alimentar(datos[:6]) == []  # corta en mitad de «ñ»
+    assert d.alimentar(datos[6:]) == ["http://127.0.0.1:8080/"]
+
+
+async def test_aviso_desincronizada_pendiente_no_sobrevive_a_cerrar(crear_puente, crear_cliente):
+    servidor = await crear_puente(max_cola_eventos=5)
+    cliente = await crear_cliente(servidor)
+    sid = await abrir(cliente, "head -c 20000000 /dev/zero | tr '\\0' a")
+    cliente._ws.transport.pause_reading()
+    gestor = servidor.sesiones
+    await asyncio.wait_for(gestor._sesiones[sid].terminada.wait(), 30)
+    await asyncio.sleep(0.3)
+    assert gestor._tareas, "debería haber un aviso pendiente"
+    await gestor._m_cerrar({"sesion_id": sid}, None)
+    await asyncio.sleep(0.3)
+    assert not gestor._tareas
+    cliente._ws.transport.resume_reading()
+    await cliente.cerrar()
+    await asyncio.sleep(0.2)
+    assert not gestor._tareas
+
+
+async def test_el_hijo_restaura_las_senales_ignoradas(cliente):
+    sid = await abrir(cliente, "grep SigIgn /proc/self/status")
+    salida = await salida_hasta(cliente, sid, "SigIgn")
+    await terminada(cliente, sid)
+    ignoradas = int(salida.split("SigIgn:")[1].split()[0], 16)
+    assert ignoradas & 0x1000000 == 0  # SIGXFSZ
+    assert ignoradas & 0x1000 == 0  # SIGPIPE

@@ -70,20 +70,24 @@ class DetectorUrls:
 
     def __init__(self) -> None:
         self._decodificador = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        self._cola = ""
+        self._cola = ""  # texto crudo (con ANSI) de los últimos caracteres
         self._vistas: set[str] = set()
 
     def alimentar(self, datos: bytes) -> list[str]:
-        texto = self._cola + _ANSI.sub("", self._decodificador.decode(datos))
-        self._cola = texto[-_COLA_URL:]
+        crudo = self._cola + self._decodificador.decode(datos)
+        self._cola = crudo[-_COLA_URL:]
         # Un puerto pegado al final del texto puede continuar en el trozo
         # siguiente: se aplaza (la cola lo conserva).
-        return self._buscar(texto, aplazar_final=True)
+        return self._buscar(crudo, aplazar_final=True)
 
     def terminar(self) -> list[str]:
         return self._buscar(self._cola, aplazar_final=False)
 
-    def _buscar(self, texto: str, aplazar_final: bool) -> list[str]:
+    def _buscar(self, crudo: str, aplazar_final: bool) -> list[str]:
+        texto = _ANSI.sub("", crudo)
+        incompleto = texto.find("\x1b")  # secuencia ANSI cortada al final
+        if incompleto >= 0:
+            texto = texto[:incompleto]
         nuevas = []
         for m in _URL.finditer(texto):
             if aplazar_final and m.end() == len(texto):
@@ -108,6 +112,7 @@ class Sesion:
         self.codigo_salida: int | None = None
         self.historial = Historial()
         self.detector = DetectorUrls()
+        self.urls: list[str] = []
         self.conexiones: set["Conexion"] = set()
         self.desincronizadas: dict["Conexion", asyncio.Task] = {}
         self.terminada = asyncio.Event()
@@ -183,7 +188,7 @@ class GestorSesiones:
         sesiones = list(self._sesiones.values())
         await asyncio.gather(*(self._terminar(s) for s in sesiones))
         for s in sesiones:
-            self._sesiones.pop(s.id, None)
+            self._olvidar(s)
         for tarea in list(self._tareas):
             tarea.cancel()
 
@@ -197,12 +202,18 @@ class GestorSesiones:
         if pid == 0:  # hijo: líder de sesión con el PTY como terminal de control
             try:
                 fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", filas, columnas, 0, 0))
-                signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+                for senal in (signal.SIGPIPE, signal.SIGXFSZ):
+                    signal.signal(senal, signal.SIG_DFL)  # Python las ignora y exec las hereda
                 os.chdir(s.cwd)
                 os.execvpe(argv[0], argv, entorno)
             except BaseException as e:
-                os.write(2, f"No se pudo iniciar la sesión: {e}\n".encode())
-            os._exit(127)
+                try:
+                    os.write(2, f"No se pudo iniciar la sesión: {e}\n".encode())
+                except BaseException:
+                    pass
+            finally:
+                os._exit(127)
+        os.set_inheritable(fd, False)  # que otras sesiones no hereden este maestro
         s.pid, s.fd = pid, fd
         os.set_blocking(fd, False)
 
@@ -231,11 +242,15 @@ class GestorSesiones:
             pass
         s.viva = False
         s.codigo_salida = codigo
-        for url in s.detector.terminar():
-            self._emitir(s, "sesion.url", {"sesion_id": s.id, "url": url})
+        self._urls_nuevas(s, s.detector.terminar())
         self._avisar_vivas()
         self._emitir(s, "sesion.terminada", {"sesion_id": s.id, "codigo_salida": codigo})
         s.terminada.set()
+
+    def _urls_nuevas(self, s: Sesion, urls: list[str]) -> None:
+        for url in urls:
+            s.urls.append(url)
+            self._emitir(s, "sesion.url", {"sesion_id": s.id, "url": url})
 
     def _avisar_vivas(self) -> None:
         self._servidor.cambiar_procesos_vivos(sum(1 for s in self._sesiones.values() if s.viva))
@@ -248,23 +263,53 @@ class GestorSesiones:
         except ProcessLookupError:
             pass
 
+    @staticmethod
+    def _miembros(lider: int) -> list[int]:
+        """Procesos vivos cuya sesión (sid) es la del líder: incluye los trabajos
+        en segundo plano, que tienen su propio grupo de procesos."""
+        pids = []
+        for nombre in os.listdir("/proc"):
+            if not nombre.isdigit():
+                continue
+            try:
+                with open(f"/proc/{nombre}/stat") as f:
+                    campos = f.read().rsplit(")", 1)[1].split()
+            except (OSError, IndexError):
+                continue
+            if campos[0] != "Z" and int(campos[3]) == lider:
+                pids.append(int(nombre))
+        return pids
+
+    @staticmethod
+    def _matar(pids: list[int], senal: signal.Signals) -> None:
+        for pid in pids:
+            try:
+                os.kill(pid, senal)
+            except OSError:
+                pass
+
     async def _terminar(self, s: Sesion) -> None:
+        """TERM a toda la sesión del líder; KILL a los 2 s a lo que siga vivo."""
+        self._matar(self._miembros(s.pid), signal.SIGTERM)
         self._senalar(s, signal.SIGTERM)
+        limite = asyncio.get_running_loop().time() + TIEMPO_TERM
+        while asyncio.get_running_loop().time() < limite:
+            if s.terminada.is_set() and not self._miembros(s.pid):
+                return
+            await asyncio.sleep(0.05)
+        self._matar(self._miembros(s.pid), signal.SIGKILL)
+        self._senalar(s, signal.SIGKILL)
         try:
             await asyncio.wait_for(s.terminada.wait(), TIEMPO_TERM)
         except TimeoutError:
-            self._senalar(s, signal.SIGKILL)
-            try:
-                await asyncio.wait_for(s.terminada.wait(), TIEMPO_TERM)
-            except TimeoutError:
-                log.warning("La sesión %s no terminó tras KILL", s.id)
+            log.warning("La sesión %s no terminó tras KILL", s.id)
 
     def _hacer_sitio(self) -> None:
         if len(self._sesiones) < MAX_SESIONES:
             return
-        for sid, s in self._sesiones.items():  # insertadas por orden de creación
+        for s in list(self._sesiones.values()):  # insertadas por orden de creación
             if not s.viva:
-                del self._sesiones[sid]
+                self._olvidar(s)
                 return
         raise ErrorPuente(
             "DEMASIADAS_SESIONES", f"Ya hay {MAX_SESIONES} sesiones vivas; cierra alguna."
@@ -289,31 +334,40 @@ class GestorSesiones:
             self._emitir(
                 s, "sesion.salida", {"sesion_id": s.id, "datos_b64": base64.b64encode(datos).decode()}
             )
-            for url in s.detector.alimentar(datos):
-                self._emitir(s, "sesion.url", {"sesion_id": s.id, "url": url})
+            self._urls_nuevas(s, s.detector.alimentar(datos))
             if not hasta_agotar:
                 return
 
     def _emitir(self, s: Sesion, evento: str, params: dict) -> None:
+        # Síncrono con el añadido al historial: ``adjuntar`` nunca ve un trozo
+        # en la instantánea y luego otra vez como evento.
         for con in list(s.conexiones):
-            _tarea_fondo(self._tareas, self._emitir_a(s, con, evento, params))
-
-    async def _emitir_a(self, s: Sesion, con: "Conexion", evento: str, params: dict) -> None:
-        if not await con.emitir(evento, params):
-            self._marcar_desincronizada(s, con)
+            if not con.emitir_ya(evento, params):
+                self._marcar_desincronizada(s, con)
 
     def _marcar_desincronizada(self, s: Sesion, con: "Conexion") -> None:
-        if con in s.desincronizadas or con not in s.conexiones:
+        if con in s.desincronizadas:
             return
         s.desincronizadas[con] = _tarea_fondo(self._tareas, self._avisar_desincronizada(s, con))
 
     async def _avisar_desincronizada(self, s: Sesion, con: "Conexion") -> None:
-        """Reintenta sin bloquear hasta que la cola de la conexión admita el aviso."""
-        while con in s.conexiones:
-            if await con.emitir("sesion.desincronizada", {"sesion_id": s.id}):
-                break
-            await asyncio.sleep(REINTENTO_DESINCRONIZADA)
-        s.desincronizadas.pop(con, None)
+        """Reintenta sin bloquear hasta que la cola admita el aviso; se detiene si la
+        conexión se desengancha o la sesión deja de estar registrada."""
+        try:
+            while con in s.conexiones and self._sesiones.get(s.id) is s:
+                if con.emitir_ya("sesion.desincronizada", {"sesion_id": s.id}):
+                    break
+                await asyncio.sleep(REINTENTO_DESINCRONIZADA)
+        finally:
+            s.desincronizadas.pop(con, None)
+
+    def _olvidar(self, s: Sesion) -> None:
+        """Quita la sesión de la lista y cancela sus avisos pendientes."""
+        self._sesiones.pop(s.id, None)
+        for tarea in list(s.desincronizadas.values()):
+            tarea.cancel()
+        s.desincronizadas.clear()
+        s.conexiones.clear()
 
     # --- Conexiones ---------------------------------------------------------
 
@@ -403,6 +457,7 @@ class GestorSesiones:
             "historial_b64": base64.b64encode(s.historial.contenido()).decode(),
             "viva": s.viva,
             "codigo_salida": s.codigo_salida,
+            "urls": list(s.urls),
         }
 
     async def _m_escribir(self, params: dict, conexion: "Conexion") -> dict:
@@ -433,7 +488,7 @@ class GestorSesiones:
     async def _m_cerrar(self, params: dict, conexion: "Conexion") -> dict:
         s = self._obtener(params)
         await self._terminar(s)
-        self._sesiones.pop(s.id, None)
+        self._olvidar(s)
         return {}
 
     async def _m_listar(self, params: dict, conexion: "Conexion") -> dict:
@@ -454,6 +509,7 @@ class GestorSesiones:
                     "viva": s.viva,
                     "codigo_salida": s.codigo_salida,
                     "creada": s.creada,
+                    "urls": list(s.urls),
                 }
             )
         return {"sesiones": lista}

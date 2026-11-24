@@ -64,14 +64,18 @@ class Conexion:
         self._eventos_pendientes = 0
         self.al_cerrar: list[Callable[[], None]] = []
 
-    async def emitir(self, evento: str, params: dict) -> bool:
-        """Encola un evento sin bloquear; False (y se descarta) si la cola está llena."""
+    def emitir_ya(self, evento: str, params: dict) -> bool:
+        """Encola un evento sin ceder el control; False (y se descarta) si la cola está llena."""
         if self._ws.cerrada or self._eventos_pendientes >= self._max_cola_eventos:
             return False
         self._eventos_pendientes += 1
         texto = json.dumps({"evento": evento, "params": params}, ensure_ascii=False)
         self._salida.put_nowait(("evento", texto))
         return True
+
+    async def emitir(self, evento: str, params: dict) -> bool:
+        """Encola un evento sin bloquear; False (y se descarta) si la cola está llena."""
+        return self.emitir_ya(evento, params)
 
     def _responder(self, texto: str) -> None:
         # Las respuestas no cuentan para el límite: nunca se descartan.
