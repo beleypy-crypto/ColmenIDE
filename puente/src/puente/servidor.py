@@ -1,0 +1,223 @@
+"""Servidor del puente: conexiones WebSocket, enrutado y bloqueo de suspensión."""
+
+import asyncio
+import concurrent.futures
+import hmac
+import json
+import logging
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from puente import VERSION, VERSION_PROTOCOLO, archivos, git, paquetes, vigilante
+from puente.sesiones import GestorSesiones
+from puente.protocolo import Enrutador
+from puente.ws import ConexionWS, aceptar
+
+log = logging.getLogger("puente")
+
+
+def _shell_por_defecto() -> str:
+    prefijo = os.environ.get("PREFIX")
+    return f"{prefijo}/bin/bash" if prefijo else "/bin/bash"
+
+
+@dataclass
+class Config:
+    token: str
+    raiz: Path
+    dir_estado: Path
+    puerto: int = 48765
+    max_mensaje: int = 16 * 1024 * 1024
+    max_cola_eventos: int = 1000
+    comando_wake_lock: list[str] = field(default_factory=lambda: ["termux-wake-lock"])
+    comando_wake_unlock: list[str] = field(
+        default_factory=lambda: ["termux-wake-unlock"]
+    )
+    shell: str = field(default_factory=_shell_por_defecto)
+    comando_pkg: str = "pkg"
+    comando_dpkg_query: str = "dpkg-query"
+
+
+TIEMPO_CIERRE = 2.0
+TIEMPO_TAREAS = 2.0
+
+
+async def _cerrar_acotado(ws: ConexionWS, codigo: int = 1000) -> None:
+    """Cierra la conexión; si el par no responde, aborta el transporte."""
+    try:
+        await asyncio.wait_for(ws.cerrar(codigo), TIEMPO_CIERRE)
+    except TimeoutError:
+        ws.abortar()
+
+
+class Conexion:
+    """Una conexión de la app: cola de salida y ganchos de limpieza."""
+
+    def __init__(self, ws: ConexionWS, max_cola_eventos: int):
+        self._ws = ws
+        self._max_cola_eventos = max_cola_eventos
+        self._salida: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+        self._eventos_pendientes = 0
+        self.al_cerrar: list[Callable[[], None]] = []
+
+    def emitir_ya(self, evento: str, params: dict) -> bool:
+        """Encola un evento sin ceder el control; False (y se descarta) si la cola está llena."""
+        if self._ws.cerrada or self._eventos_pendientes >= self._max_cola_eventos:
+            return False
+        self._eventos_pendientes += 1
+        texto = json.dumps({"evento": evento, "params": params}, ensure_ascii=False)
+        self._salida.put_nowait(("evento", texto))
+        return True
+
+    async def emitir(self, evento: str, params: dict) -> bool:
+        """Encola un evento sin bloquear; False (y se descarta) si la cola está llena."""
+        return self.emitir_ya(evento, params)
+
+    def _responder(self, texto: str) -> None:
+        # Las respuestas no cuentan para el límite: nunca se descartan.
+        self._salida.put_nowait(("respuesta", texto))
+
+    async def _escribir(self) -> None:
+        while True:
+            tipo, texto = await self._salida.get()
+            if tipo == "evento":
+                self._eventos_pendientes -= 1
+            try:
+                await self._ws.enviar(texto)
+            except (ConnectionError, OSError):
+                return  # conexión perdida: terminar sin ruido
+            except Exception:
+                # Un mensaje defectuoso no debe matar al escritor.
+                log.exception("No se pudo enviar un mensaje; se descarta")
+
+    def _limpiar(self) -> None:
+        for gancho in self.al_cerrar:
+            try:
+                gancho()
+            except Exception:
+                log.exception("Error al limpiar una conexión")
+        self.al_cerrar.clear()
+
+
+class Servidor:
+    def __init__(self, config: Config):
+        self.config = config
+        self.enrutador = Enrutador()
+        self.puerto = 0
+        self._servidor: asyncio.Server | None = None
+        self._conexiones: set[Conexion] = set()
+        self._procesos_vivos = 0
+        self._ejecutor: concurrent.futures.ThreadPoolExecutor | None = None
+        self.enrutador.registrar("puente.info", self._info)
+        archivos.registrar(self)
+        vigilante.registrar(self)
+        git.registrar(self)
+        paquetes.registrar(self)
+        self.sesiones = GestorSesiones(self)
+        self.sesiones.registrar()
+
+    async def _info(self, params: dict, conexion: Conexion) -> dict:
+        return {
+            "version": VERSION,
+            "protocolo": VERSION_PROTOCOLO,
+            "raiz": str(self.config.raiz),
+            "python": sys.version.split()[0],
+            "termux": "TERMUX_VERSION" in os.environ,
+        }
+
+    async def iniciar(self) -> int:
+        self.config.raiz.mkdir(parents=True, exist_ok=True)
+        self.config.dir_estado.mkdir(parents=True, exist_ok=True)
+        git.crear_askpass(self.config.dir_estado)
+        self._servidor = await asyncio.start_server(
+            self._atender, "127.0.0.1", self.config.puerto
+        )
+        self.puerto = self._servidor.sockets[0].getsockname()[1]
+        return self.puerto
+
+    async def detener(self) -> None:
+        if self._servidor is None:
+            return
+        await self.sesiones.cerrar_todas()
+        self._servidor.close()
+        for con in list(self._conexiones):
+            await _cerrar_acotado(con._ws, 1001)
+        try:
+            await asyncio.wait_for(self._servidor.wait_closed(), 5)
+        except TimeoutError:
+            log.warning("Algunas conexiones tardaron en cerrarse")
+        self._servidor = None
+        if self._ejecutor is not None:
+            self._ejecutor.shutdown(wait=False)
+            self._ejecutor = None
+
+    def _autorizar(self, cabeceras: dict[str, str]) -> bool:
+        esperado = f"Bearer {self.config.token}".encode()
+        recibido = cabeceras.get("authorization", "").encode("utf-8", "replace")
+        return hmac.compare_digest(recibido, esperado)
+
+    async def _atender(
+        self, lector: asyncio.StreamReader, escritor: asyncio.StreamWriter
+    ) -> None:
+        ws = await aceptar(lector, escritor, self._autorizar, self.config.max_mensaje)
+        if ws is None:
+            return
+        con = Conexion(ws, self.config.max_cola_eventos)
+        self._conexiones.add(con)
+        escritora = asyncio.create_task(con._escribir())
+        tareas: set[asyncio.Task] = set()
+        try:
+            while (texto := await ws.recibir()) is not None:
+                tarea = asyncio.create_task(self._despachar(texto, con))
+                tareas.add(tarea)
+                tarea.add_done_callback(tareas.discard)
+        finally:
+            self._conexiones.discard(con)
+            pendientes = [*tareas, escritora]
+            for tarea in pendientes:
+                tarea.cancel()
+            # Esperar (acotado) a que los manejadores en vuelo terminen antes
+            # de ejecutar los ganchos de limpieza.
+            await asyncio.wait(pendientes, timeout=TIEMPO_TAREAS)
+            con._limpiar()
+            await _cerrar_acotado(ws)
+
+    async def _despachar(self, texto: str, con: Conexion) -> None:
+        con._responder(await self.enrutador.despachar(texto, con))
+
+    def cambiar_procesos_vivos(self, n: int) -> None:
+        """Mantiene el wake lock de Termux mientras haya procesos vivos."""
+        antes, self._procesos_vivos = self._procesos_vivos, max(0, n)
+        if antes == 0 and self._procesos_vivos >= 1:
+            self._lanzar(self.config.comando_wake_lock)
+        elif antes >= 1 and self._procesos_vivos == 0:
+            self._lanzar(self.config.comando_wake_unlock)
+
+    def _lanzar(self, comando: list[str]) -> None:
+        # Un solo hilo: lock/unlock se ejecutan en orden y sin bloquear el bucle.
+        if self._ejecutor is None:
+            self._ejecutor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self._ejecutor.submit(_ejecutar_comando, comando)
+
+
+def _ejecutar_comando(comando: list[str]) -> None:
+    try:
+        subprocess.run(
+            comando,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+            start_new_session=True,
+        )
+    except FileNotFoundError:
+        pass
+    except subprocess.TimeoutExpired:
+        log.warning("El comando %s tardó demasiado", comando[0])
+    except OSError as e:
+        log.warning("No se pudo ejecutar %s: %s", comando[0], e)

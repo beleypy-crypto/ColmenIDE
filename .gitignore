@@ -8,3 +8,6 @@ node_modules/
 .kotlin/
 prueba-editores/src/main/assets/web/
 prueba-editores/src/main/assets/textmate/
+puente/.venv/
+*.egg-info/
+__pycache__/
