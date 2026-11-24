@@ -35,22 +35,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.colmenide.app.R
+import dev.colmenide.app.ui.BotonIcono
 import dev.colmenide.app.ui.Colores
 
 @Composable
-fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit) {
+fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit, alAtras: (() -> Unit)? = null) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val estado by vm.estado.collectAsStateWithLifecycle()
     val conexion by vm.conexion.collectAsStateWithLifecycle()
     val registro by vm.registro.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
     var verRegistro by rememberSaveable { mutableStateOf(false) }
-    LifecycleResumeEffect(Unit) {
-        vm.alVolver()
-        onPauseOrDispose { }
-    }
 
     val (color, titulo, detalle) = when {
         estado is EstadoPuente.Listo && conexion == EstadoConexion.Conectado ->
@@ -66,8 +63,10 @@ fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit) {
         modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("ColmenIDE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Colores.miel)
-        Text("Puente", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (alAtras != null) BotonIcono(R.drawable.ic_arrow_back, "Volver", onClick = alAtras)
+            Text("Puente", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Colores.miel)
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth().background(Colores.fondo, RoundedCornerShape(12.dp)).padding(14.dp),

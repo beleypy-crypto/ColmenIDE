@@ -3,18 +3,23 @@ package dev.colmenide.app
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.colmenide.app.configuracion.ConfiguracionViewModel
 import dev.colmenide.app.configuracion.PantallaConfiguracion
 import dev.colmenide.app.configuracion.Paso
+import dev.colmenide.app.proyectos.InicioViewModel
+import dev.colmenide.app.proyectos.PantallaInicio
 import dev.colmenide.app.puente.PantallaPuente
 import dev.colmenide.app.puente.PuenteViewModel
 import dev.colmenide.app.ui.Tema
@@ -32,8 +37,32 @@ class MainActivity : ComponentActivity() {
                     if (ui.paso != Paso.LISTO) {
                         PantallaConfiguracion(configuracion)
                     } else {
+                        // El puente vive a nivel de la Activity: reconecta solo en cualquier pantalla.
                         val puente: PuenteViewModel = viewModel(factory = PuenteViewModel.fabrica(app))
-                        PantallaPuente(puente, alRepetirConfiguracion = configuracion::repetir)
+                        val navegacion: Navegacion = viewModel()
+                        val pila by navegacion.pila.collectAsStateWithLifecycle()
+                        LifecycleResumeEffect(Unit) {
+                            puente.alVolver()
+                            onPauseOrDispose { }
+                        }
+                        BackHandler(enabled = pila.size > 1) { navegacion.atras() }
+                        when (val pantalla = pila.last()) {
+                            Pantalla.Inicio -> {
+                                val inicio: InicioViewModel = viewModel(factory = InicioViewModel.fabrica(app.canal))
+                                PantallaInicio(
+                                    inicio,
+                                    puente,
+                                    alAbrir = { navegacion.ir(Pantalla.Espacio(it)) },
+                                    alPuente = { navegacion.ir(Pantalla.Puente) },
+                                )
+                            }
+                            is Pantalla.Espacio -> Text("Proyecto ${pantalla.proyecto}")
+                            Pantalla.Puente -> PantallaPuente(
+                                puente,
+                                alRepetirConfiguracion = configuracion::repetir,
+                                alAtras = { navegacion.atras() },
+                            )
+                        }
                     }
                 }
             }
