@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from puente import VERSION, VERSION_PROTOCOLO, archivos, vigilante
+from puente.sesiones import GestorSesiones
 from puente.protocolo import Enrutador
 from puente.ws import ConexionWS, aceptar
 
@@ -107,6 +108,8 @@ class Servidor:
         self.enrutador.registrar("puente.info", self._info)
         archivos.registrar(self)
         vigilante.registrar(self)
+        self.sesiones = GestorSesiones(self)
+        self.sesiones.registrar()
 
     async def _info(self, params: dict, conexion: Conexion) -> dict:
         return {
@@ -129,6 +132,7 @@ class Servidor:
     async def detener(self) -> None:
         if self._servidor is None:
             return
+        await self.sesiones.cerrar_todas()
         self._servidor.close()
         for con in list(self._conexiones):
             await _cerrar_acotado(con._ws, 1001)
