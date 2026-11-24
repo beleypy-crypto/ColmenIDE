@@ -5,6 +5,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 import kotlin.time.Duration
 
 /** Un comando de bash para ejecutar en Termux con RUN_COMMAND. */
@@ -32,7 +33,9 @@ interface Termux {
  * PendingIntent) y espera el Bundle "result" que Termux devuelve.
  */
 class EsperaResultados {
-    private val siguiente = AtomicInteger(1000)
+    // Base aleatoria: Android conserva los PendingIntent de procesos anteriores de la app, y un id
+    // repetido recibiría el resultado de un comando viejo (p. ej. el del puente que sigue en marcha).
+    private val siguiente = AtomicInteger(Random.nextInt(1, 2_000_000) * 1000)
     private val esperas = ConcurrentHashMap<Int, CompletableDeferred<ResultadoTermux>>()
 
     fun nuevaEjecucion(): Int {

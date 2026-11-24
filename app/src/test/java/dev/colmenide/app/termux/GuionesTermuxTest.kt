@@ -60,6 +60,9 @@ class GuionesTermuxTest {
         assertTrue("el puente no abrió el puerto", esperarPuerto(puerto, abierto = true))
         val (codigo, _) = bash(GuionesTermux.detenerPuente(), home)
         assertEquals(0, codigo)
+        // detener espera a que el puente termine: al volver, el proceso ya no existe.
+        val vivo = (1..20).any { puente!!.isAlive.also { if (it) Thread.sleep(10) } } && puente!!.isAlive
+        assertFalse("el puente seguía vivo al volver detener", vivo)
         assertTrue("el puerto sigue abierto", esperarPuerto(puerto, abierto = false))
         assertTrue(File(home, ".puente/puente.log").exists())
     }
@@ -71,11 +74,48 @@ class GuionesTermuxTest {
     }
 
     @Test fun test_paquetes_base_sin_preguntas() {
-        val guion = GuionesTermux.instalarPaquetesBase().joinToString(" ")
-        assertTrue(guion.contains("-y"))
-        assertTrue(guion.contains("DEBIAN_FRONTEND=noninteractive"))
-        assertTrue(guion.contains("--force-confold"))
-        assertTrue(guion.contains("python git"))
+        // pkg y dpkg falsos que anotan sus argumentos y si la entrada estándar está abierta.
+        val bin = File(home, "bin").apply { mkdirs() }
+        val anotar = "#!/bin/bash\nif read -t 1 x; then echo \"\${0##*/} STDIN_ABIERTA\" >> \$HOME/llamadas; fi\n" +
+            "echo \"\${0##*/} \$*\" >> \$HOME/llamadas\n"
+        listOf("pkg", "dpkg").forEach { File(bin, it).apply { writeText(anotar); setExecutable(true) } }
+        val pb = ProcessBuilder(listOf("/bin/bash") + GuionesTermux.instalarPaquetesBase()).directory(home).redirectErrorStream(true)
+        pb.environment()["HOME"] = home.path
+        pb.environment()["PATH"] = bin.path
+        val proceso = pb.start()
+        proceso.outputStream.close()
+        proceso.inputStream.readBytes()
+        assertEquals(0, proceso.waitFor())
+        val llamadas = File(home, "llamadas").readLines()
+        assertFalse(llamadas.joinToString("\n"), llamadas.any { it.contains("STDIN_ABIERTA") })
+        val pkg = llamadas.filter { it.startsWith("pkg ") }
+        assertTrue(llamadas.joinToString("\n"), pkg.any { it.contains("install") && it.contains("python git") })
+        pkg.forEach { assertTrue(it, it.contains("-y") && it.contains("--force-confdef") && it.contains("--force-confold")) }
+        assertTrue(llamadas.any { it.startsWith("dpkg --configure -a") })
+    }
+
+    @Test fun test_paquetes_base_no_reinstala_si_ya_estan() {
+        val bin = File(home, "bin").apply { mkdirs() }
+        listOf("python3", "git").forEach { File(bin, it).apply { writeText("#!/bin/bash\n"); setExecutable(true) } }
+        File(bin, "pkg").apply { writeText("#!/bin/bash\necho pkg >> \$HOME/llamadas\n"); setExecutable(true) }
+        val pb = ProcessBuilder(listOf("/bin/bash") + GuionesTermux.instalarPaquetesBase()).directory(home)
+        pb.environment()["HOME"] = home.path
+        pb.environment()["PATH"] = bin.path
+        assertEquals(0, pb.start().waitFor())
+        assertFalse(File(home, "llamadas").exists())
+    }
+
+    @Test fun test_detener_no_mata_un_proceso_ajeno_con_el_pid_guardado() {
+        val ajeno = ProcessBuilder("sleep", "30").start()
+        try {
+            File(home, ".puente").mkdirs()
+            val pid = Process::class.java.getMethod("pid").invoke(ajeno) as Long
+            File(home, ".puente/puente.pid").writeText("$pid\n")
+            bash(GuionesTermux.detenerPuente(), home)
+            assertTrue("detener mató un proceso que no era el puente", ajeno.isAlive)
+        } finally {
+            ajeno.destroyForcibly()
+        }
     }
 
     @Test fun test_leer_registro_pasa_las_lineas_como_argumento() {

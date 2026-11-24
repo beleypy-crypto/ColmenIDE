@@ -27,6 +27,7 @@ class GestorPuenteTest {
             val nombre = when (peticion.argumentos) {
                 GuionesTermux.arrancarPuente() -> "arrancar"
                 GuionesTermux.detenerPuente() -> "detener"
+                GuionesTermux.leerRegistroPuente(5) -> "registro"
                 else -> if (peticion.entrada != null) "instalar" else "otro"
             }
             llamadas += nombre
@@ -34,13 +35,26 @@ class GestorPuenteTest {
         }
     }
 
-    private class ClienteFalso(private val conecta: Boolean, private val version: String) : ClientePuente {
-        override val estado: StateFlow<EstadoConexion> = MutableStateFlow(EstadoConexion.Desconectado)
+    private class ClienteFalso(
+        private val conecta: Boolean,
+        private val version: String,
+        private val errorAlConectar: String? = null,
+    ) : ClientePuente {
+        val estadoMutable = MutableStateFlow<EstadoConexion>(EstadoConexion.Desconectado)
+        override val estado: StateFlow<EstadoConexion> = estadoMutable
         override val eventos: SharedFlow<Evento> = MutableSharedFlow()
-        override suspend fun conectar() = conecta
+        var cerrado = false
+        override suspend fun conectar(): Boolean {
+            estadoMutable.value = when {
+                conecta -> EstadoConexion.Conectado
+                errorAlConectar != null -> EstadoConexion.Error(errorAlConectar)
+                else -> EstadoConexion.Desconectado
+            }
+            return conecta
+        }
         override suspend fun llamar(metodo: String, params: JsonObject) =
             JsonObject(mapOf("version" to JsonPrimitive(version)))
-        override fun cerrar() {}
+        override fun cerrar() { cerrado = true; estadoMutable.value = EstadoConexion.Desconectado }
     }
 
     private val ok = ResultadoTermux.Terminado(0, "listo", "")
@@ -48,9 +62,12 @@ class GestorPuenteTest {
         (if (ruta.endsWith("version")) "0.1.0\n" else "pyz").byteInputStream()
     }
 
+    private var fabricados = 0
+    private val registro = mutableListOf<String>()
+
     private fun gestor(termux: Termux, clientes: List<ClientePuente>, prefs: Preferencias = Preferencias(AlmacenMemoria())): GestorPuente {
         val cola = ArrayDeque(clientes)
-        return GestorPuente(termux, empaquetado, { cola.removeFirstOrNull() ?: cola.lastOrNull() ?: clientes.last() }, prefs, {})
+        return GestorPuente(termux, empaquetado, { fabricados++; cola.removeFirstOrNull() ?: clientes.last() }, prefs, { registro += it })
     }
 
     @Test fun test_ya_conectado_con_misma_version_no_toca_termux() = runTest {
@@ -93,6 +110,57 @@ class GestorPuenteTest {
         val termux = TermuxFalso { ResultadoTermux.TiempoAgotado }
         val estado = gestor(termux, listOf(ClienteFalso(false, ""))).asegurar()
         assertTrue(estado.toString(), estado is EstadoPuente.Fallo && estado.pista.contains("allow-external-apps"))
+        assertTrue((estado as EstadoPuente.Fallo).termuxNoResponde)
+    }
+
+    @Test fun test_cliente_conectado_se_reutiliza() = runTest {
+        val g = gestor(TermuxFalso { ok }, listOf(ClienteFalso(true, "0.1.0")))
+        g.asegurar()
+        g.asegurar()
+        assertEquals(1, fabricados)
+    }
+
+    @Test fun test_cliente_anterior_se_cierra_al_cambiar() = runTest {
+        val primero = ClienteFalso(true, "0.1.0")
+        val g = gestor(TermuxFalso { ok }, listOf(primero, ClienteFalso(true, "0.1.0")))
+        g.asegurar()
+        primero.estadoMutable.value = EstadoConexion.Desconectado
+        g.asegurar()
+        assertTrue(primero.cerrado)
+    }
+
+    @Test fun test_salida_inesperada_al_arrancar_intenta_conectar() = runTest {
+        // Un resultado viejo o una salida rara al arrancar no basta para dar por fallado el puente.
+        val termux = TermuxFalso { if (it == "arrancar") ResultadoTermux.Terminado(0, "", "") else ok }
+        val estado = gestor(termux, listOf(ClienteFalso(false, ""), ClienteFalso(true, "0.1.0"))).asegurar()
+        assertEquals(EstadoPuente.Listo("0.1.0"), estado)
+    }
+
+    @Test fun test_fallo_al_arrancar_explica_codigo_y_trae_registro() = runTest {
+        val termux = TermuxFalso {
+            when (it) {
+                "arrancar" -> ResultadoTermux.Terminado(127, "", "")
+                "registro" -> ResultadoTermux.Terminado(0, "bash: python3: orden no encontrada\n", "")
+                else -> ok
+            }
+        }
+        val estado = gestor(termux, listOf(ClienteFalso(false, ""))).asegurar()
+        assertTrue(estado.toString(), estado is EstadoPuente.Fallo)
+        val fallo = estado as EstadoPuente.Fallo
+        assertTrue(fallo.mensaje, fallo.mensaje.contains("Python"))
+        assertTrue(fallo.mensaje, fallo.mensaje.contains("orden no encontrada"))
+    }
+
+    @Test fun test_version_anterior_sigue_en_marcha_reintenta() = runTest {
+        val termux = TermuxFalso { if (it == "arrancar") ResultadoTermux.TiempoAgotado else ok }
+        val clientes = listOf(ClienteFalso(false, ""), ClienteFalso(true, "0.0.9"), ClienteFalso(true, "0.1.0"))
+        assertEquals(EstadoPuente.Listo("0.1.0"), gestor(termux, clientes).asegurar())
+    }
+
+    @Test fun test_error_de_conexion_queda_en_el_registro() = runTest {
+        val termux = TermuxFalso { ResultadoTermux.TiempoAgotado }
+        gestor(termux, listOf(ClienteFalso(false, "", errorAlConectar = "El puente rechazó el token."))).asegurar()
+        assertTrue(registro.joinToString("\n"), registro.any { it.contains("El puente rechazó el token.") })
     }
 
     @Test fun test_token_se_genera_una_vez_y_se_reutiliza() = runTest {

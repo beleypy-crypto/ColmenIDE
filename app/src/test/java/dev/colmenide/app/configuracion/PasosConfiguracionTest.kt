@@ -1,6 +1,7 @@
 package dev.colmenide.app.configuracion
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PasosConfiguracionTest {
@@ -27,5 +28,24 @@ class PasosConfiguracionTest {
         assertEquals(1, Paso.INSTALAR_TERMUX.numero)
         assertEquals(8, Paso.PUENTE.numero)
         assertEquals(8, Paso.TOTAL)
+    }
+
+    @Test fun test_fallo_de_termux_vuelve_al_comando_de_apps_externas() {
+        assertEquals(todos - Paso.PERMITIR_APPS_EXTERNAS, trasFalloDeTermux(todos))
+        assertEquals(Paso.PERMITIR_APPS_EXTERNAS, siguiente(EstadoPasos(trasFalloDeTermux(todos)), termuxInstalado = true, tienePermiso = true))
+    }
+
+    @Test fun test_volver_quita_el_paso_anterior_marcado_a_mano() {
+        assertEquals(todos - Paso.BATERIA, quitarAnterior(todos, Paso.PAQUETES_BASE))
+        // El permiso se comprueba solo: volver desde PROCESOS_SECUNDARIOS va al comando de Termux.
+        assertEquals(todos - Paso.PERMITIR_APPS_EXTERNAS, quitarAnterior(todos, Paso.PROCESOS_SECUNDARIOS))
+        assertEquals(todos, quitarAnterior(todos, Paso.INSTALAR_TERMUX))
+    }
+
+    @Test fun test_pista_de_paquetes_no_culpa_a_allow_external_apps_por_tardar() {
+        val texto = pistaPaquetes(dev.colmenide.app.termux.ResultadoTermux.TiempoAgotado)
+        assertTrue(texto, texto.contains("20 minutos") && !texto.contains("allow-external-apps"))
+        val fallo = pistaPaquetes(dev.colmenide.app.termux.ResultadoTermux.Terminado(100, "", "E: Could not get lock"))
+        assertTrue(fallo, fallo.contains("100") && fallo.contains("Could not get lock"))
     }
 }

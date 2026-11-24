@@ -181,6 +181,10 @@ fun PantallaConfiguracion(vm: ConfiguracionViewModel) {
             Paso.LISTO -> Unit
         }
 
+        if (ui.paso.numero > 1 && !ui.trabajando) {
+            androidx.compose.material3.TextButton(onClick = vm::volver) { Text("Volver al paso anterior") }
+        }
+
         ui.error?.let { error ->
             Text(
                 error,

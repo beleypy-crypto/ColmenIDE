@@ -9,10 +9,14 @@ import dev.colmenide.app.termux.EsperaResultados
 import dev.colmenide.app.termux.GuionesTermux
 import dev.colmenide.app.termux.Termux
 import dev.colmenide.app.termux.TermuxAndroid
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /** Objetos compartidos por toda la app (se crean una vez por proceso). */
 class Aplicacion : Application() {
     val esperas = EsperaResultados()
+    /** Un solo cliente HTTP para todas las conexiones con el puente. */
+    private val http by lazy { OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build() }
     val registro = Registro()
     val termux: Termux by lazy { TermuxAndroid(this, esperas) }
     val preferencias: Preferencias by lazy { Preferencias(AlmacenAndroid(this)) }
@@ -20,7 +24,7 @@ class Aplicacion : Application() {
         GestorPuente(
             termux = termux,
             empaquetado = PuenteEmpaquetado { ruta -> assets.open(ruta) },
-            fabrica = { token -> ClientePuenteOkHttp(GuionesTermux.PUERTO, token) },
+            fabrica = { token -> ClientePuenteOkHttp(GuionesTermux.PUERTO, token, http) },
             preferencias = preferencias,
             registro = registro::agregar,
         )

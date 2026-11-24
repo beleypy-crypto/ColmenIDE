@@ -25,7 +25,7 @@ class ConfiguracionViewModel(private val app: Aplicacion) : ViewModel() {
     val estadoPuente: StateFlow<EstadoPuente> = app.gestor.estado
 
     private fun calcular(): Paso = siguiente(
-        EstadoPasos(app.preferencias.pasosHechos.mapNotNull { n -> Paso.entries.find { it.name == n } }.toSet()),
+        EstadoPasos(hechos()),
         termuxInstalado = app.termux.instalado(),
         tienePermiso = app.termux.tienePermiso(),
     )
@@ -57,13 +57,19 @@ class ConfiguracionViewModel(private val app: Aplicacion) : ViewModel() {
         if (r is ResultadoTermux.Terminado) {
             app.registro.agregar("pkg terminó con código ${r.codigo}.\n${r.stdout.takeLast(1500)}\n${r.stderr.takeLast(1500)}")
         }
-        if (r is ResultadoTermux.Terminado && r.codigo == 0) marcarHecho(Paso.PAQUETES_BASE) else fallar(pista(r))
+        when {
+            r is ResultadoTermux.Terminado && r.codigo == 0 -> marcarHecho(Paso.PAQUETES_BASE)
+            r is ResultadoTermux.FalloTermux -> volverAlComando(pista(r))
+            else -> fallar(pistaPaquetes(r))
+        }
     }
 
     fun instalarPuente() = trabajar {
         when (val estado = app.gestor.asegurar()) {
             is EstadoPuente.Listo -> marcarHecho(Paso.PUENTE)
-            is EstadoPuente.Fallo -> fallar("${estado.mensaje}\n${estado.pista}")
+            is EstadoPuente.Fallo ->
+                if (estado.termuxNoResponde) volverAlComando("${estado.mensaje}\n${estado.pista}")
+                else fallar("${estado.mensaje}\n${estado.pista}")
             else -> fallar("El puente no terminó de prepararse. Vuelve a intentarlo.")
         }
     }
@@ -81,6 +87,23 @@ class ConfiguracionViewModel(private val app: Aplicacion) : ViewModel() {
     }
 
     private fun fallar(mensaje: String) = _ui.update { it.copy(error = mensaje) }
+
+    /** Termux rechazó la orden: se vuelve al paso del comando allow-external-apps con el motivo. */
+    private fun volverAlComando(mensaje: String) {
+        app.preferencias.pasosHechos = trasFalloDeTermux(hechos()).map { it.name }.toSet()
+        app.registro.agregar("Termux rechazó la orden; se vuelve al paso del comando allow-external-apps.")
+        _ui.value = Ui(calcular(), error = "$mensaje\nVuelve a pegar el comando en Termux y pulsa «Hecho».")
+    }
+
+    /** "Volver al paso anterior". */
+    fun volver() {
+        if (_ui.value.trabajando) return
+        app.preferencias.pasosHechos = quitarAnterior(hechos(), _ui.value.paso).map { it.name }.toSet()
+        _ui.value = Ui(calcular())
+    }
+
+    private fun hechos(): Set<Paso> =
+        app.preferencias.pasosHechos.mapNotNull { n -> Paso.entries.find { it.name == n } }.toSet()
 
     companion object {
         fun fabrica(app: Aplicacion) = viewModelFactory { initializer { ConfiguracionViewModel(app) } }

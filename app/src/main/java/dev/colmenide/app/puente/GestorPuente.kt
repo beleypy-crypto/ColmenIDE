@@ -20,7 +20,7 @@ sealed interface EstadoPuente {
     data object SinComprobar : EstadoPuente
     data class Trabajando(val paso: String) : EstadoPuente
     data class Listo(val version: String) : EstadoPuente
-    data class Fallo(val mensaje: String, val pista: String) : EstadoPuente
+    data class Fallo(val mensaje: String, val pista: String, val termuxNoResponde: Boolean = false) : EstadoPuente
 }
 
 /** Se asegura de que el puente esté instalado, en marcha, actualizado y conectado. */
@@ -42,13 +42,17 @@ class GestorPuente(
     suspend fun asegurar(): EstadoPuente = candado.withLock {
         val token = tokenGuardado()
         val esperada = empaquetado.version()
-        paso("Conectando con el puente")
-        val actual = conectar(token)
-        if (actual != null) {
+        cliente?.takeIf { it.estado.value == EstadoConexion.Conectado }?.let { actual ->
             val version = versionDe(actual)
             if (version == esperada) return@withLock listo(actual, version)
+        }
+        paso("Conectando con el puente")
+        val nuevo = conectar(token)
+        if (nuevo != null) {
+            val version = versionDe(nuevo)
+            if (version == esperada) return@withLock listo(nuevo, version)
             registro("El puente en marcha es la versión $version; se actualiza a la $esperada.")
-            actual.cerrar()
+            nuevo.cerrar()
         } else {
             registro("No hay puente en marcha.")
         }
@@ -72,7 +76,8 @@ class GestorPuente(
             60.seconds,
         )
         if (!(instalado is ResultadoTermux.Terminado && instalado.codigo == 0)) {
-            return fallo("No se pudo instalar el puente en Termux.", pista(instalado))
+            val noResponde = instalado is ResultadoTermux.TiempoAgotado || instalado is ResultadoTermux.FalloTermux
+            return fallo("No se pudo instalar el puente en Termux.", pista(instalado), noResponde)
         }
         termux.ejecutar(PeticionTermux(GuionesTermux.detenerPuente(), etiqueta = "ColmenIDE: detener el puente"), 15.seconds)
 
@@ -81,32 +86,63 @@ class GestorPuente(
             PeticionTermux(GuionesTermux.arrancarPuente(), etiqueta = "ColmenIDE: puente"),
             3.seconds,
         )
+        var salidaInesperada: ResultadoTermux.Terminado? = null
         when {
             arranque == ResultadoTermux.TiempoAgotado -> registro("El puente sigue en marcha (esperado).")
             arranque is ResultadoTermux.Terminado && arranque.codigo == 3 -> registro("El puente ya estaba en marcha.")
             arranque is ResultadoTermux.Terminado -> {
-                val detalle = arranque.stderr.trim().lines().lastOrNull().orEmpty()
-                return fallo("El puente se detuvo al arrancar: $detalle", pista(arranque))
+                // Puede ser un resultado viejo o una salida real: se comprueba si responde antes de fallar.
+                registro("El puente terminó con el código ${arranque.codigo} al arrancar; se comprueba si responde.")
+                salidaInesperada = arranque
             }
-            else -> return fallo("Termux no pudo arrancar el puente.", pista(arranque))
+            else -> return fallo("Termux no pudo arrancar el puente.", pista(arranque), termuxNoResponde = true)
         }
 
         paso("Conectando con el puente")
-        repeat(INTENTOS) { intento ->
+        val intentos = if (salidaInesperada != null) 2 else INTENTOS
+        repeat(intentos) { intento ->
             val nuevo = conectar(token)
-            if (nuevo != null) return listo(nuevo, versionDe(nuevo))
-            registro("Intento ${intento + 1} de $INTENTOS: todavía no responde.")
+            if (nuevo != null) {
+                val actual = versionDe(nuevo)
+                if (actual == version) return listo(nuevo, actual)
+                registro("Todavía responde la versión $actual; se espera a que termine.")
+                nuevo.cerrar()
+            } else {
+                registro("Intento ${intento + 1} de $intentos: todavía no responde.")
+            }
             delay(700)
         }
+
+        val registroPuente = ultimasLineasDelPuente()
+        val final = if (registroPuente.isBlank()) "" else "\nÚltimas líneas del registro del puente:\n$registroPuente"
+        if (salidaInesperada != null) {
+            val detalle = salidaInesperada.stderr.trim().lines().lastOrNull().orEmpty()
+            return fallo(
+                "El puente se detuvo al arrancar: ${explicarSalida(salidaInesperada.codigo)}." +
+                    (if (detalle.isBlank()) "" else "\n$detalle") + final,
+                "Pulsa «Copiar registro» y envíalo. También puedes probar «Reinstalar el puente».",
+            )
+        }
         return fallo(
-            "No se pudo conectar con el puente.",
-            "Abre Termux, mira si muestra algún error y luego pulsa «Reconectar».",
+            "No se pudo conectar con el puente.$final",
+            "Pulsa «Copiar registro» y envíalo. También puedes probar «Reinstalar el puente».",
         )
+    }
+
+    private suspend fun ultimasLineasDelPuente(): String {
+        val r = termux.ejecutar(
+            PeticionTermux(GuionesTermux.leerRegistroPuente(5), etiqueta = "ColmenIDE: leer registro"),
+            10.seconds,
+        )
+        return (r as? ResultadoTermux.Terminado)?.stdout?.trim().orEmpty()
     }
 
     private suspend fun conectar(token: String): ClientePuente? {
         val nuevo = fabrica(token)
-        return if (nuevo.conectar()) nuevo else null
+        if (nuevo.conectar()) return nuevo
+        (nuevo.estado.value as? EstadoConexion.Error)?.let { registro("No se pudo conectar: ${it.mensaje}") }
+        nuevo.cerrar()
+        return null
     }
 
     private suspend fun versionDe(c: ClientePuente): String =
@@ -123,14 +159,24 @@ class GestorPuente(
     }
 
     private fun listo(c: ClientePuente, version: String): EstadoPuente {
+        if (cliente !== c) cliente?.cerrar()
         cliente = c
         registro("Puente listo (versión $version).")
         return EstadoPuente.Listo(version).also { _estado.value = it }
     }
 
-    private fun fallo(mensaje: String, pista: String): EstadoPuente {
+    private fun fallo(mensaje: String, pista: String, termuxNoResponde: Boolean = false): EstadoPuente {
         registro("$mensaje $pista")
-        return EstadoPuente.Fallo(mensaje, pista).also { _estado.value = it }
+        return EstadoPuente.Fallo(mensaje, pista, termuxNoResponde).also { _estado.value = it }
+    }
+
+    /** Códigos de salida del puente (puente/README.md) en palabras. */
+    private fun explicarSalida(codigo: Int): String = when (codigo) {
+        1 -> "error interno del puente"
+        2 -> "el puente recibió opciones no válidas"
+        4 -> "problema con el archivo del token (vacío o con permisos abiertos)"
+        126, 127 -> "no se encontró Python (python3); repite el paso «Instalar Python y Git»"
+        else -> "terminó con el código $codigo"
     }
 
     companion object {

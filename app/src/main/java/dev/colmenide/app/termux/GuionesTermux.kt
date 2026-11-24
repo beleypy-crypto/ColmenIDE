@@ -17,11 +17,22 @@ object GuionesTermux {
     private fun bash(guion: String, vararg argumentos: String): List<String> =
         listOf("-c", guion.trimIndent(), NOMBRE) + argumentos
 
-    /** Instala Python y Git sin preguntas (necesita internet; puede tardar varios minutos). */
+    /**
+     * Instala Python y Git sin preguntas (necesita internet; puede tardar varios minutos).
+     * La entrada estándar se cierra para que ninguna pregunta de dpkg pueda dejarlo esperando para
+     * siempre, y todas las llamadas a pkg conservan los archivos de configuración sin preguntar.
+     */
     fun instalarPaquetesBase(): List<String> = bash(
         """
+        exec </dev/null
+        if command -v python3 >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
+          echo "Python y Git ya están instalados."
+          exit 0
+        fi
         export DEBIAN_FRONTEND=noninteractive
-        pkg update -y && pkg install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold python git
+        set -- -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
+        dpkg --configure -a --force-confdef --force-confold || true
+        pkg upgrade -y "${'$'}@" && pkg install -y "${'$'}@" python git
         """,
     )
 
@@ -56,12 +67,32 @@ object GuionesTermux {
         puerto.toString(),
     )
 
-    /** Detiene el puente: primero por su archivo pid, y si no, por el nombre del pyz. */
+    /**
+     * Detiene el puente y espera (hasta 5 s) a que termine. El pid guardado solo se usa si ese
+     * proceso es de verdad el puente: tras un reinicio el número puede ser de otro programa.
+     */
     fun detenerPuente(): List<String> = bash(
         """
         d="${'$'}HOME/.puente"
-        if [ -f "${'$'}d/puente.pid" ]; then kill "${'$'}(cat "${'$'}d/puente.pid")" 2>/dev/null; fi
-        pkill -f "${'$'}d/puente.pyz" 2>/dev/null
+        pids=""
+        if [ -f "${'$'}d/puente.pid" ]; then
+          p=${'$'}(cat "${'$'}d/puente.pid")
+          case "${'$'}p" in
+            ''|*[!0-9]*) ;;
+            *) if tr '\0' ' ' < "/proc/${'$'}p/cmdline" 2>/dev/null | grep -q "puente.pyz"; then pids="${'$'}p"; fi ;;
+          esac
+        fi
+        for p in ${'$'}(pgrep -f "${'$'}d/puente.pyz" 2>/dev/null); do pids="${'$'}pids ${'$'}p"; done
+        if [ -n "${'$'}pids" ]; then
+          kill ${'$'}pids 2>/dev/null
+          for i in ${'$'}(seq 1 50); do
+            vivos=""
+            for p in ${'$'}pids; do kill -0 "${'$'}p" 2>/dev/null && vivos="${'$'}vivos ${'$'}p"; done
+            [ -z "${'$'}vivos" ] && break
+            sleep 0.1
+          done
+          for p in ${'$'}pids; do kill -0 "${'$'}p" 2>/dev/null && kill -9 "${'$'}p" 2>/dev/null; done
+        fi
         true
         """,
     )

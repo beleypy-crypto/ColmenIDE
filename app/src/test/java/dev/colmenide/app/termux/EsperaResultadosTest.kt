@@ -54,4 +54,10 @@ class EsperaResultadosTest {
         val texto = pista(ResultadoTermux.Terminado(4, "", "línea 1\nEl archivo de token está vacío."))
         assertTrue(texto, texto.contains("4") && texto.contains("token está vacío"))
     }
+
+    @Test fun test_ids_de_procesos_distintos_no_coinciden() {
+        // Cada proceso de la app empieza en un id distinto: Android conserva los PendingIntent entre procesos.
+        val primeros = (1..20).map { EsperaResultados().nuevaEjecucion() }.toSet()
+        assertEquals(20, primeros.size)
+    }
 }

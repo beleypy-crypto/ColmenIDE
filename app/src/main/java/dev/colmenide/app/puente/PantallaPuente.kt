@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.colmenide.app.ui.Colores
 
@@ -46,6 +47,10 @@ fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit) {
     val registro by vm.registro.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
     var verRegistro by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        vm.alVolver()
+        onPauseOrDispose { }
+    }
 
     val (color, titulo, detalle) = when {
         estado is EstadoPuente.Listo && conexion == EstadoConexion.Conectado ->

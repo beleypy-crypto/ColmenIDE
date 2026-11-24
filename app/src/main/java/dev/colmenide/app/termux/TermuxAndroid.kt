@@ -19,7 +19,7 @@ class TermuxAndroid(private val contexto: Context, private val esperas: EsperaRe
     override suspend fun ejecutar(peticion: PeticionTermux, espera: Duration): ResultadoTermux {
         val id = esperas.nuevaEjecucion()
         val respuesta = Intent(contexto, ReceptorResultados::class.java).putExtra(ReceptorResultados.EXTRA_ID, id)
-        val banderas = PendingIntent.FLAG_ONE_SHOT or
+        val banderas = PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_CANCEL_CURRENT or
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
         val alTerminar = PendingIntent.getBroadcast(contexto, id, respuesta, banderas)
         val intent = Intent().apply {

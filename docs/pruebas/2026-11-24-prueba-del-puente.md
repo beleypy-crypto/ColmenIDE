@@ -30,6 +30,11 @@ Abre **ColmenIDE**. Te guiará en 8 pasos:
 
 Al terminar aparece la pantalla **Puente**.
 
+Notas:
+- Si te equivocas en un paso, usa **Volver al paso anterior**. Si Termux rechaza una orden, ColmenIDE te devuelve sola al paso del comando.
+- Si en el paso 4 no aparece la ventana del permiso, y en Ajustes → Aplicaciones → ColmenIDE → Permisos no está "Ejecutar comandos en el entorno de Termux", desinstala ColmenIDE y vuelve a instalarla (con Termux ya instalado).
+- Cuando el puente está en marcha, Termux muestra una notificación con "1 tarea". Es normal: es el puente.
+
 ## 3. Pulsar «Probar»
 
 En la pantalla Puente, el punto de arriba debe estar **verde** ("Conectado").

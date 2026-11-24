@@ -1,5 +1,8 @@
 package dev.colmenide.app.configuracion
 
+import dev.colmenide.app.termux.ResultadoTermux
+import dev.colmenide.app.termux.pista
+
 /** Pasos de la configuración guiada, en el orden en que se muestran. */
 enum class Paso {
     INSTALAR_TERMUX, ABRIR_TERMUX, PERMITIR_APPS_EXTERNAS, PERMISO_COMANDOS,
@@ -31,4 +34,30 @@ fun siguiente(estado: EstadoPasos, termuxInstalado: Boolean, tienePermiso: Boole
         if (!hecho) return paso
     }
     return Paso.LISTO
+}
+
+/** Termux no aceptó o no respondió a una orden: se vuelve al paso del comando allow-external-apps. */
+fun trasFalloDeTermux(hechos: Set<Paso>): Set<Paso> = hechos - Paso.PERMITIR_APPS_EXTERNAS
+
+/** Pasos que la app comprueba sola (no se pueden "deshacer" a mano). */
+private val AUTOMATICOS = setOf(Paso.INSTALAR_TERMUX, Paso.PERMISO_COMANDOS, Paso.LISTO)
+
+/** "Volver al paso anterior": quita el último paso confirmado a mano antes de [actual]. */
+fun quitarAnterior(hechos: Set<Paso>, actual: Paso): Set<Paso> {
+    val anterior = Paso.entries
+        .filter { it.ordinal < actual.ordinal && it !in AUTOMATICOS }
+        .lastOrNull { it in hechos } ?: return hechos
+    return hechos - anterior
+}
+
+/** Explicación del resultado de instalar Python y Git. */
+fun pistaPaquetes(resultado: ResultadoTermux): String = when (resultado) {
+    ResultadoTermux.TiempoAgotado ->
+        "La instalación tardó más de 20 minutos. Abre Termux para ver si sigue instalando; cuando termine, " +
+            "pulsa «Instalar» otra vez."
+    is ResultadoTermux.FalloTermux -> pista(resultado)
+    is ResultadoTermux.Terminado ->
+        if (resultado.codigo == 0) ""
+        else "La instalación falló (código ${resultado.codigo}). Comprueba la conexión a internet y pulsa «Instalar» otra vez." +
+            resultado.stderr.trim().lines().takeLast(5).joinToString("\n").let { if (it.isBlank()) "" else "\n$it" }
 }

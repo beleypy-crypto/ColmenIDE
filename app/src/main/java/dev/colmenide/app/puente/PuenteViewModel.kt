@@ -9,6 +9,7 @@ import dev.colmenide.app.termux.GuionesTermux
 import dev.colmenide.app.termux.PeticionTermux
 import dev.colmenide.app.termux.ResultadoTermux
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,20 @@ class PuenteViewModel(private val app: Aplicacion) : ViewModel() {
     init {
         // Al abrir la app, reconecta sola (y arranca o actualiza el puente si hace falta).
         reconectar()
+        // Si la conexión se pierde estando listo, vuelve a intentarlo solo.
+        viewModelScope.launch {
+            conexion.collect {
+                if (necesitaReconectar(estado.value, it)) {
+                    delay(1500)
+                    if (necesitaReconectar(estado.value, conexion.value)) reconectar()
+                }
+            }
+        }
+    }
+
+    /** Al volver a la app (desbloquear el teléfono, cambiar de app). */
+    fun alVolver() {
+        if (necesitaReconectar(estado.value, conexion.value)) reconectar()
     }
 
     fun reconectar() = ocupado { app.gestor.asegurar() }

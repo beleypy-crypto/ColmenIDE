@@ -68,7 +68,6 @@ class ClientePuenteOkHttp(
             _estado.value = EstadoConexion.Error("El puente no respondió al conectar.")
             false
         }
-        if (ok) socket = nuevo
         return ok
     }
 
@@ -107,6 +106,9 @@ class ClientePuenteOkHttp(
 
     private inner class Oyente(private val abierto: CompletableDeferred<Boolean>) : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            // Se guarda el socket antes de anunciar Conectado: si el servidor cierra enseguida,
+            // terminado() lo reconoce y el estado no queda en Conectado.
+            socket = webSocket
             _estado.value = EstadoConexion.Conectado
             abierto.complete(true)
         }
