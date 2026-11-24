@@ -1,0 +1,152 @@
+package dev.colmenide.app.puente
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+
+sealed interface EstadoConexion {
+    data object Desconectado : EstadoConexion
+    data object Conectando : EstadoConexion
+    data object Conectado : EstadoConexion
+    data class Error(val mensaje: String) : EstadoConexion
+}
+
+interface ClientePuente {
+    val estado: StateFlow<EstadoConexion>
+    val eventos: SharedFlow<Evento>
+    suspend fun conectar(): Boolean
+    suspend fun llamar(metodo: String, params: JsonObject = JsonObject(emptyMap())): JsonObject
+    fun cerrar()
+}
+
+/** Cliente del puente sobre WebSocket (OkHttp), en `ws://127.0.0.1:<puerto>` con token Bearer. */
+class ClientePuenteOkHttp(
+    private val puerto: Int,
+    private val token: String,
+    private val http: OkHttpClient = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build(),
+    private val esperaRespuesta: Long = 30_000,
+) : ClientePuente {
+    private val _estado = MutableStateFlow<EstadoConexion>(EstadoConexion.Desconectado)
+    override val estado: StateFlow<EstadoConexion> = _estado.asStateFlow()
+
+    private val _eventos = MutableSharedFlow<Evento>(extraBufferCapacity = 256)
+    override val eventos: SharedFlow<Evento> = _eventos.asSharedFlow()
+
+    private val ids = AtomicLong()
+    private val pendientes = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
+
+    @Volatile private var socket: WebSocket? = null
+
+    override suspend fun conectar(): Boolean {
+        if (_estado.value == EstadoConexion.Conectado && socket != null) return true
+        _estado.value = EstadoConexion.Conectando
+        val abierto = CompletableDeferred<Boolean>()
+        val peticion = Request.Builder()
+            .url("ws://127.0.0.1:$puerto")
+            .header("Authorization", "Bearer $token")
+            .build()
+        val nuevo = http.newWebSocket(peticion, Oyente(abierto))
+        val ok = try {
+            withTimeout(10_000) { abierto.await() }
+        } catch (e: TimeoutCancellationException) {
+            nuevo.cancel()
+            _estado.value = EstadoConexion.Error("El puente no respondió al conectar.")
+            false
+        }
+        if (ok) socket = nuevo
+        return ok
+    }
+
+    override suspend fun llamar(metodo: String, params: JsonObject): JsonObject {
+        val ws = socket
+        if (ws == null || _estado.value != EstadoConexion.Conectado) {
+            throw ErrorPuente("DESCONECTADO", "No hay conexión con el puente.")
+        }
+        val id = ids.incrementAndGet()
+        val respuesta = CompletableDeferred<JsonObject>()
+        pendientes[id] = respuesta
+        try {
+            if (!ws.send(Protocolo.peticion(id, metodo, params))) {
+                throw ErrorPuente("DESCONECTADO", "No hay conexión con el puente.")
+            }
+            return withTimeout(esperaRespuesta) { respuesta.await() }
+        } catch (e: TimeoutCancellationException) {
+            throw ErrorPuente("TIEMPO_AGOTADO", "El puente no respondió a tiempo.")
+        } finally {
+            pendientes.remove(id)
+        }
+    }
+
+    override fun cerrar() {
+        socket?.close(1000, null)
+        socket = null
+        perderConexion()
+    }
+
+    private fun perderConexion() {
+        _estado.value = EstadoConexion.Desconectado
+        val error = ErrorPuente("DESCONECTADO", "Se perdió la conexión con el puente.")
+        pendientes.values.forEach { it.completeExceptionally(error) }
+        pendientes.clear()
+    }
+
+    private inner class Oyente(private val abierto: CompletableDeferred<Boolean>) : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            _estado.value = EstadoConexion.Conectado
+            abierto.complete(true)
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            when (val mensaje = Protocolo.interpretar(text)) {
+                is Mensaje.Respuesta -> pendientes[mensaje.id]?.complete(mensaje.resultado)
+                is Mensaje.Fallo -> mensaje.id?.let { pendientes[it]?.completeExceptionally(mensaje.error) }
+                is Mensaje.Aviso -> _eventos.tryEmit(mensaje.evento)
+                Mensaje.Desconocido -> Unit
+            }
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
+            terminado(webSocket)
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = terminado(webSocket)
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (!abierto.isCompleted) {
+                _estado.value = EstadoConexion.Error(
+                    when (response?.code) {
+                        401 -> "El puente rechazó el token. Reinstala el puente desde la pantalla Puente."
+                        null -> "No se pudo conectar con el puente (${t.message ?: "sin respuesta"})."
+                        else -> "El puente respondió con un error ${response.code}."
+                    },
+                )
+                abierto.complete(false)
+                return
+            }
+            terminado(webSocket)
+        }
+
+        private fun terminado(webSocket: WebSocket) {
+            if (socket === webSocket) {
+                socket = null
+                perderConexion()
+            }
+        }
+    }
+}
