@@ -1,0 +1,89 @@
+"""Línea de comandos: python -m puente --token-archivo RUTA [opciones]."""
+
+import argparse
+import asyncio
+import errno
+import logging
+import signal
+import stat
+import sys
+from pathlib import Path
+
+from puente import VERSION
+from puente.servidor import Config, Servidor
+
+
+def _leer_token(ruta: Path) -> str | None:
+    try:
+        modo = ruta.stat().st_mode
+        if modo & 0o077:
+            print(
+                f"El archivo de token {ruta} tiene permisos de grupo u otros; "
+                "usa chmod 600.",
+                file=sys.stderr,
+            )
+            return None
+        if not stat.S_ISREG(modo):
+            print(f"{ruta} no es un archivo.", file=sys.stderr)
+            return None
+        token = ruta.read_text(encoding="utf-8").strip()
+    except OSError as e:
+        print(f"No se puede leer el archivo de token {ruta}: {e.strerror}.", file=sys.stderr)
+        return None
+    if not token:
+        print(f"El archivo de token {ruta} está vacío.", file=sys.stderr)
+        return None
+    return token
+
+
+async def _servir(config: Config) -> int:
+    servidor = Servidor(config)
+    try:
+        puerto = await servidor.iniciar()
+    except OSError as e:
+        if e.errno == errno.EADDRINUSE:
+            print(f"El puerto {config.puerto} ya está en uso.", file=sys.stderr)
+            return 3
+        print(f"No se pudo iniciar el servidor: {e}", file=sys.stderr)
+        return 1
+    parar = asyncio.Event()
+    bucle = asyncio.get_running_loop()
+    for senal in (signal.SIGTERM, signal.SIGINT):
+        bucle.add_signal_handler(senal, parar.set)
+    print(f"puente {VERSION} escuchando en 127.0.0.1:{puerto}", flush=True)
+    await parar.wait()
+    await servidor.detener()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="puente")
+    parser.add_argument("--token-archivo", type=Path, required=True)
+    parser.add_argument("--puerto", type=int, default=48765)
+    parser.add_argument("--raiz", type=Path, default=Path("~/proyectos"))
+    parser.add_argument("--dir-estado", type=Path, default=Path("~/.puente"))
+    parser.add_argument("--version", action="version", version=f"puente {VERSION}")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as e:
+        return e.code if isinstance(e.code, int) else 2
+    if not 0 <= args.puerto <= 65535:
+        print("El puerto debe estar entre 0 y 65535.", file=sys.stderr)
+        return 2
+    token = _leer_token(args.token_archivo.expanduser())
+    if token is None:
+        return 4
+    logging.basicConfig(
+        stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(message)s"
+    )
+    config = Config(
+        token=token,
+        raiz=args.raiz.expanduser(),
+        dir_estado=args.dir_estado.expanduser(),
+        puerto=args.puerto,
+    )
+    return asyncio.run(_servir(config))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

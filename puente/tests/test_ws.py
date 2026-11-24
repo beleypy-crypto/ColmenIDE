@@ -4,7 +4,8 @@ import pytest
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from puente.ws import aceptar
+from puente import ws as ws_modulo
+from puente.ws import ConexionWS, aceptar
 
 CABECERAS = {"Authorization": "Bearer t"}
 
@@ -99,3 +100,76 @@ async def test_demasiado_grande_cierra_1009(servidor):
         with pytest.raises(ConnectionClosed):
             await ws.recv()
         assert ws.close_code == 1009
+
+
+async def test_enviar_tras_cerrar_lanza_connectionerror():
+    class Escritor:
+        def __init__(self):
+            self.escrito = []
+
+        def write(self, datos):
+            self.escrito.append(datos)
+
+        async def drain(self):
+            pass
+
+        def close(self):
+            pass
+
+        async def wait_closed(self):
+            pass
+
+    escritor = Escritor()
+    ws = ConexionWS(asyncio.StreamReader(), escritor, 1024)
+    await ws.cerrar()
+    antes = len(escritor.escrito)
+    with pytest.raises(ConnectionError):
+        await ws.enviar("hola")
+    assert len(escritor.escrito) == antes
+
+
+async def test_clave_no_ascii_da_400(servidor):
+    puerto = await servidor()
+    lector, escritor = await asyncio.open_connection("127.0.0.1", puerto)
+    escritor.write(
+        "GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        "Sec-WebSocket-Version: 13\r\nAuthorization: Bearer t\r\n"
+        "Sec-WebSocket-Key: ñandú\r\n\r\n".encode("latin-1")
+    )
+    await escritor.drain()
+    assert b"400" in await lector.readline()
+    escritor.close()
+
+
+async def test_oserror_al_leer_cuenta_como_cierre():
+    class Lector:
+        async def readexactly(self, n):
+            raise TimeoutError
+
+    class Escritor:
+        def write(self, datos):
+            raise OSError
+
+        async def drain(self):
+            pass
+
+        def close(self):
+            pass
+
+        async def wait_closed(self):
+            raise OSError
+
+    ws = ConexionWS(Lector(), Escritor(), 1024)
+    assert await ws.recibir() is None
+    assert ws.cerrada
+    await ws.cerrar()
+
+
+async def test_handshake_inactivo_expira(servidor, monkeypatch):
+    monkeypatch.setattr(ws_modulo, "TIEMPO_HANDSHAKE", 0.2)
+    puerto = await servidor()
+    lector, escritor = await asyncio.open_connection("127.0.0.1", puerto)
+    # No enviamos nada: el servidor debe cerrar por sí mismo.
+    datos = await asyncio.wait_for(lector.read(), 3)
+    assert b"408" in datos
+    escritor.close()

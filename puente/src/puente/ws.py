@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_CABECERAS = 64 * 1024
+TIEMPO_HANDSHAKE = 10.0
 
 OP_CONTINUACION = 0x0
 OP_TEXTO = 0x1
@@ -36,7 +37,9 @@ class ConexionWS:
         self._candado = asyncio.Lock()
         self.cerrada = False
 
-    async def _escribir_trama(self, opcode: int, carga: bytes) -> None:
+    async def _escribir_trama(
+        self, opcode: int, carga: bytes, cierre: bool = False
+    ) -> None:
         n = len(carga)
         if n < 126:
             cabecera = struct.pack("!BB", 0x80 | opcode, n)
@@ -45,6 +48,8 @@ class ConexionWS:
         else:
             cabecera = struct.pack("!BBQ", 0x80 | opcode, 127, n)
         async with self._candado:
+            if self.cerrada and not cierre:
+                raise ConnectionError("conexión cerrada")
             self._escritor.write(cabecera + carga)
             await self._escritor.drain()
 
@@ -114,11 +119,12 @@ class ConexionWS:
         except _ErrorProtocolo as e:
             await self.cerrar(e.codigo)
             return None
-        except (asyncio.IncompleteReadError, ConnectionError):
+        except (asyncio.IncompleteReadError, OSError):
             self._marcar_cerrada()
             return None
 
     async def enviar(self, texto: str) -> None:
+        """Envía un texto; lanza ConnectionError si la conexión ya se cerró."""
         await self._escribir_trama(OP_TEXTO, texto.encode("utf-8"))
 
     async def cerrar(self, codigo: int = 1000) -> None:
@@ -126,13 +132,13 @@ class ConexionWS:
             return
         self.cerrada = True
         try:
-            await self._escribir_trama(OP_CIERRE, struct.pack("!H", codigo))
-        except ConnectionError:
+            await self._escribir_trama(OP_CIERRE, struct.pack("!H", codigo), cierre=True)
+        except OSError:
             pass
         self._escritor.close()
         try:
             await self._escritor.wait_closed()
-        except ConnectionError:
+        except OSError:
             pass
 
     def _marcar_cerrada(self) -> None:
@@ -146,12 +152,12 @@ async def _responder(escritor: asyncio.StreamWriter, estado: str) -> None:
     )
     try:
         await escritor.drain()
-    except ConnectionError:
+    except OSError:
         pass
     escritor.close()
     try:
         await escritor.wait_closed()
-    except ConnectionError:
+    except OSError:
         pass
 
 
@@ -163,8 +169,13 @@ async def aceptar(
 ) -> ConexionWS | None:
     """Realiza el handshake. Devuelve None (tras responder 400/401) si se rechaza."""
     try:
-        crudo = await lector.readuntil(b"\r\n\r\n")
-    except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionError):
+        crudo = await asyncio.wait_for(
+            lector.readuntil(b"\r\n\r\n"), TIEMPO_HANDSHAKE
+        )
+    except TimeoutError:
+        await _responder(escritor, "408 Request Timeout")
+        return None
+    except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError):
         await _responder(escritor, "400 Bad Request")
         return None
     if len(crudo) > MAX_CABECERAS:
@@ -185,6 +196,7 @@ async def aceptar(
         and "upgrade" in cabeceras.get("connection", "").lower()
         and cabeceras.get("sec-websocket-version") == "13"
         and clave != ""
+        and clave.isascii()
     )
     if not valida:
         await _responder(escritor, "400 Bad Request")

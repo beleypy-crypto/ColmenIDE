@@ -2,3 +2,4 @@
 .superpowers/
 puente/.venv/
 *.egg-info/
+__pycache__/
