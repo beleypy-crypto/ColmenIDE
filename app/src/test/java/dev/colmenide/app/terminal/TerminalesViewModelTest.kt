@@ -95,9 +95,10 @@ class TerminalesViewModelTest {
         vm1.usarProyecto("q")
         vm1.nuevaTerminal()
         esperar("terminal de q") { vm1.pestanas.value.size == 1 }
+        val idQ = vm1.pestanas.value.single().id
         vm1.usarProyecto("p")
         vm1.nuevaTerminal()
-        esperar("terminal de p") { vm1.pestanas.value.size == 1 }
+        esperar("terminal de p") { vm1.pestanas.value.let { it.size == 1 && it.single().id != idQ } }
         val idP = vm1.pestanas.value.single().id
         val vm2 = TerminalesViewModel(canal)
         vm2.usarProyecto("p")
