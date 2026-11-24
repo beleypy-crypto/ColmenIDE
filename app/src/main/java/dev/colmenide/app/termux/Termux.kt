@@ -87,3 +87,16 @@ fun pista(resultado: ResultadoTermux): String = when (resultado) {
         else "El comando terminó con el código ${resultado.codigo}." +
             resultado.stderr.trim().lines().takeLast(5).joinToString("\n").let { if (it.isBlank()) "" else "\n$it" }
 }
+
+/** Prefijo de los extras de RUN_COMMAND: Termux espera "com.termux.RUN_COMMAND_PATH", etc. (con guion bajo). */
+private const val PREFIJO_EXTRA = "com.termux.RUN_COMMAND_"
+
+/** Extras del intent RUN_COMMAND, con los nombres exactos que lee RunCommandService de Termux. */
+fun extrasRunCommand(peticion: PeticionTermux, alTerminar: Any): Map<String, Any?> = buildMap {
+    put("${PREFIJO_EXTRA}PATH", GuionesTermux.BASH)
+    put("${PREFIJO_EXTRA}ARGUMENTS", peticion.argumentos.toTypedArray())
+    put("${PREFIJO_EXTRA}BACKGROUND", peticion.segundoPlano)
+    put("${PREFIJO_EXTRA}COMMAND_LABEL", peticion.etiqueta)
+    put("${PREFIJO_EXTRA}PENDING_INTENT", alTerminar)
+    peticion.entrada?.let { put("${PREFIJO_EXTRA}STDIN", it) }
+}

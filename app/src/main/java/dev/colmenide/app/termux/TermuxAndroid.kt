@@ -25,12 +25,14 @@ class TermuxAndroid(private val contexto: Context, private val esperas: EsperaRe
         val intent = Intent().apply {
             setClassName(PAQUETE, SERVICIO)
             action = ACCION
-            putExtra("$EXTRA.PATH", GuionesTermux.BASH)
-            putExtra("$EXTRA.ARGUMENTS", peticion.argumentos.toTypedArray())
-            putExtra("$EXTRA.BACKGROUND", peticion.segundoPlano)
-            putExtra("$EXTRA.COMMAND_LABEL", peticion.etiqueta)
-            putExtra("$EXTRA.PENDING_INTENT", alTerminar)
-            peticion.entrada?.let { putExtra("$EXTRA.STDIN", it) }
+            for ((clave, valor) in extrasRunCommand(peticion, alTerminar)) {
+                when (valor) {
+                    is String -> putExtra(clave, valor)
+                    is Boolean -> putExtra(clave, valor)
+                    is Array<*> -> putExtra(clave, valor.map { it.toString() }.toTypedArray())
+                    is PendingIntent -> putExtra(clave, valor)
+                }
+            }
         }
         try {
             contexto.startForegroundService(intent)
@@ -45,6 +47,5 @@ class TermuxAndroid(private val contexto: Context, private val esperas: EsperaRe
         const val PERMISO = "com.termux.permission.RUN_COMMAND"
         private const val SERVICIO = "com.termux.app.RunCommandService"
         private const val ACCION = "com.termux.RUN_COMMAND"
-        private const val EXTRA = "com.termux.RUN_COMMAND"
     }
 }
