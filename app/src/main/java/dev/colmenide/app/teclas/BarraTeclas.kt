@@ -44,8 +44,8 @@ fun BarraTeclas(
                     val encendida = (t.tecla == Tecla.Ctrl && modificadores.ctrl) || (t.tecla == Tecla.Alt && modificadores.alt)
                     Box(
                         Modifier
+                            .padding(1.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .padding(2.dp)
                             .background(if (encendida) Colores.ambar else Color.Transparent, RoundedCornerShape(8.dp))
                             .clickable(role = Role.Button) { alPulsar(t.tecla) }
                             .semantics { contentDescription = t.descripcion },

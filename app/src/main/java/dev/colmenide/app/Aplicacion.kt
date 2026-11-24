@@ -2,6 +2,7 @@ package dev.colmenide.app
 
 import android.app.Application
 import android.content.Context
+import dev.colmenide.app.espacio.Borradores
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ClientePuenteOkHttp
 import dev.colmenide.app.puente.GestorPuente
@@ -12,6 +13,7 @@ import dev.colmenide.app.termux.GuionesTermux
 import dev.colmenide.app.termux.Termux
 import dev.colmenide.app.termux.TermuxAndroid
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** Objetos compartidos por toda la app (se crean una vez por proceso). */
@@ -31,6 +33,9 @@ class Aplicacion : Application() {
             registro = registro::agregar,
         )
     }
+
+    /** Cambios sin guardar, en la memoria privada de la app. */
+    val borradores: Borradores by lazy { Borradores(File(filesDir, "borradores")) }
 
     /** Acceso al puente para proyectos, archivos, terminal y Git. */
     val canal: CanalPuente by lazy { PuenteCompartido(gestor) }

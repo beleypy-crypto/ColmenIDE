@@ -43,4 +43,19 @@ class BorradoresTest {
         carpeta.listFiles()!!.single().writeText("{no es json")
         assertNull(b.leer("p/a.py"))
     }
+
+    @Test fun test_mover_borrar_y_listar_bajo() {
+        val b = Borradores(temporal.newFolder("borradores"))
+        b.guardar(Borrador("p/src/a.py", 1L, "a"))
+        b.guardar(Borrador("p/src/sub/b.py", 2L, "b"))
+        b.guardar(Borrador("p/srcx/c.py", 3L, "c"))
+        b.guardar(Borrador("q/d.py", 4L, "d"))
+        assertEquals(setOf("p/src/a.py", "p/src/sub/b.py", "p/srcx/c.py"), b.listarBajo("p").map { it.ruta }.toSet())
+        b.moverBajo("p/src", "p/lib")
+        assertEquals(setOf("p/lib/a.py", "p/lib/sub/b.py", "p/srcx/c.py"), b.listarBajo("p").map { it.ruta }.toSet())
+        assertEquals("b", b.leer("p/lib/sub/b.py")?.texto)
+        b.borrarBajo("p")
+        assertEquals(emptyList<Borrador>(), b.listarBajo("p"))
+        assertEquals("d", b.leer("q/d.py")?.texto)
+    }
 }

@@ -113,4 +113,19 @@ class ArbolArchivosTest {
         assertTrue(arbol.rutas().contains("p/src/util/b.py"))
         assertEquals(2, arbol.nodos.value.single { it.ruta == "p/src/util/b.py" }.nivel)
     }
+
+    @Test fun test_primera_carga_fallida_se_reintenta() = runTest {
+        val l = listador()
+        val sinConexion = Listador { ruta -> if (falla) throw ErrorPuente("DESCONECTADO", "sin conexión") else l.listar(ruta) }
+        val arbol = ArbolArchivos("p", sinConexion)
+        falla = true
+        try { arbol.cargar() } catch (e: ErrorPuente) { }
+        assertFalse(arbol.cargado.value)
+        falla = false
+        arbol.refrescar(emptyList(), todo = true)
+        assertTrue(arbol.cargado.value)
+        assertEquals(listOf("p/src", "p/.gitignore", "p/main.py"), arbol.rutas())
+    }
+
+    private var falla = false
 }

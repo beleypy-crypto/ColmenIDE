@@ -30,6 +30,9 @@ class ArbolArchivos(private val raiz: String, private val listador: Listador) {
 
     private val _nodos = MutableStateFlow<List<Nodo>>(emptyList())
     val nodos: StateFlow<List<Nodo>> = _nodos.asStateFlow()
+    private val _cargado = MutableStateFlow(false)
+    /** Si ya se listó la raíz alguna vez (antes, «vacío» no quiere decir nada). */
+    val cargado: StateFlow<Boolean> = _cargado.asStateFlow()
 
     suspend fun cargar() = candado.withLock {
         listarEn(raiz)
@@ -48,9 +51,11 @@ class ArbolArchivos(private val raiz: String, private val listador: Listador) {
     /** Vuelve a listar las carpetas abiertas afectadas por [rutas] (o todas con [todo]). */
     suspend fun refrescar(rutas: Collection<String>, todo: Boolean = false) = candado.withLock {
         val cargadas = hijos.keys.toSet()
-        val aListar = if (todo) cargadas else rutas.map(::padreDe).filter { it in cargadas }.toSet()
+        // La raíz se lista siempre que no se haya podido cargar (p. ej. sin conexión al abrir).
+        val aListar = (if (todo) cargadas else rutas.map(::padreDe).filter { it in cargadas }.toSet()) +
+            (if (todo || raiz !in hijos) setOf(raiz) else emptySet())
         aListar.sortedBy { it.length }.forEach { carpeta ->
-            if (carpeta in hijos) listarEn(carpeta)
+            if (carpeta in hijos || carpeta == raiz) listarEn(carpeta)
         }
         podar()
         publicar()
@@ -73,6 +78,7 @@ class ArbolArchivos(private val raiz: String, private val listador: Listador) {
     /** Lista una carpeta y la guarda; `false` si ya no existe. */
     private suspend fun listarEn(carpeta: String): Boolean = try {
         hijos[carpeta] = listador.listar(carpeta).filterNot { it.tipo == TipoEntrada.CARPETA && it.nombre == ".git" }
+        if (carpeta == raiz) _cargado.value = true
         true
     } catch (e: ErrorPuente) {
         if (e.codigo != "NO_EXISTE" && e.codigo != "NO_ES_CARPETA") throw e

@@ -89,6 +89,7 @@ fun PantallaEspacio(
     val documentos by vm.documentos.collectAsStateWithLifecycle()
     val noEditables by vm.noEditables.collectAsStateWithLifecycle()
     val aviso by vm.aviso.collectAsStateWithLifecycle()
+    val arbolCargado by vm.arbolCargado.collectAsStateWithLifecycle()
     val teclas = remember { EstadoTeclas() }
     var buscando by rememberSaveable { mutableStateOf(false) }
     val editores = remember(proyecto) {
@@ -136,6 +137,7 @@ fun PantallaEspacio(
                 alCrear = vm::crear,
                 alRenombrar = vm::renombrar,
                 alBorrar = vm::borrar,
+                cargado = arbolCargado,
             )
         }
         val contenido = @Composable {

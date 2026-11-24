@@ -4,6 +4,7 @@ import dev.colmenide.app.archivos.ArchivoLeido
 import dev.colmenide.app.archivos.ArchivosDeTexto
 import dev.colmenide.app.puente.ErrorPuente
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -258,5 +259,53 @@ class GuardadoDocumentosTest {
         g.cerrar("p/a.py")
         assertEquals("dos", archivos.texto("p/a.py"))
         assertFalse(g.documentos.value.containsKey("p/a.py"))
+    }
+
+    @Test fun test_renombrado_mueve_borradores_de_archivos_cerrados() = runTest {
+        val g = guardado()
+        borradores.guardar(Borrador("p/src/cerrado.py", 1L, "sin guardar"))
+        g.renombrado("p/src", "p/lib")
+        assertNull(borradores.leer("p/src/cerrado.py"))
+        assertEquals("sin guardar", borradores.leer("p/lib/cerrado.py")?.texto)
+        g.olvidarBajo("p/lib")
+        assertNull(borradores.leer("p/lib/cerrado.py"))
+    }
+
+    @Test fun test_borrador_y_guardado_con_escritura_continua() = runTest {
+        val g = guardado()
+        g.abrir("p/a.py")
+        // Se teclea sin parar (cada 100 ms) durante 8 s.
+        var hayBorrador = false
+        var escrituraA = -1L
+        for (i in 1..80) {
+            g.editar("p/a.py", "v$i")
+            advanceTimeBy(100); runCurrent()
+            if (!hayBorrador && borradores.leer("p/a.py") != null) hayBorrador = i <= 4
+            if (escrituraA < 0 && archivos.escrituras > 0) escrituraA = i * 100L
+        }
+        assertTrue("el borrador debe escribirse antes de 0,5 s aunque no se pare de teclear", hayBorrador)
+        assertTrue("debe guardarse en Termux aunque no se pare de teclear (fue a los $escrituraA ms)", escrituraA in 1..6100)
+    }
+
+    @Test fun test_recarga_no_pisa_lo_recien_tecleado() = runTest {
+        val lento = object : ArchivosDeTexto by archivos {
+            var espera: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+            override suspend fun leer(ruta: String): ArchivoLeido {
+                espera?.await()
+                return archivos.leer(ruta)
+            }
+        }
+        borradores = Borradores(temporal.root.resolve("borradores"))
+        val g = GuardadoDocumentos(lento, borradores, backgroundScope, io = StandardTestDispatcher(testScheduler))
+        g.abrir("p/a.py")
+        archivos.cambiarFuera("p/a.py", "de fuera")
+        lento.espera = kotlinx.coroutines.CompletableDeferred()
+        val recarga = launch { g.cambioExterno("p/a.py") }
+        runCurrent()
+        g.editar("p/a.py", "lo que tecleé")
+        lento.espera!!.complete(Unit)
+        recarga.join()
+        assertEquals("lo que tecleé", g.doc().texto)
+        assertTrue(g.doc().conflicto)
     }
 }

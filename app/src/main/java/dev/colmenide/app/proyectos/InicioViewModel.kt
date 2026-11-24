@@ -5,15 +5,19 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.colmenide.app.archivos.ArchivosRemotos
+import dev.colmenide.app.espacio.Borradores
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
-class InicioViewModel(canal: CanalPuente) : ViewModel() {
+class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : ViewModel() {
     data class Ui(
         val proyectos: List<Proyecto> = emptyList(),
         val cargado: Boolean = false,
@@ -38,13 +42,18 @@ class InicioViewModel(canal: CanalPuente) : ViewModel() {
         alCrear(nombre)
     }
 
-    fun renombrar(viejo: String, nuevo: String) = trabajar {
+    /** [antes] cierra el proyecto si está abierto (y espera a que se guarde). Los borradores lo siguen. */
+    fun renombrar(viejo: String, nuevo: String, antes: suspend (String) -> Unit = {}) = trabajar {
+        antes(viejo)
         proyectos.renombrar(viejo, nuevo)
+        withContext(Dispatchers.IO) { borradores.moverBajo(viejo, nuevo) }
         cargar()
     }
 
-    fun borrar(nombre: String) = trabajar {
+    fun borrar(nombre: String, antes: suspend (String) -> Unit = {}) = trabajar {
+        antes(nombre)
         proyectos.borrar(nombre)
+        withContext(Dispatchers.IO) { borradores.borrarBajo(nombre) }
         cargar()
     }
 
@@ -62,6 +71,8 @@ class InicioViewModel(canal: CanalPuente) : ViewModel() {
                 bloque()
             } catch (e: ErrorPuente) {
                 _ui.update { it.copy(error = explicar(e)) }
+            } catch (e: IOException) {
+                _ui.update { it.copy(error = "No se pudo escribir en la memoria del teléfono (¿está llena?).") }
             } finally {
                 _ui.update { it.copy(ocupado = false) }
             }
@@ -75,6 +86,6 @@ class InicioViewModel(canal: CanalPuente) : ViewModel() {
             else -> e.message ?: "Algo salió mal."
         }
 
-        fun fabrica(canal: CanalPuente) = viewModelFactory { initializer { InicioViewModel(canal) } }
+        fun fabrica(canal: CanalPuente, borradores: Borradores) = viewModelFactory { initializer { InicioViewModel(canal, borradores) } }
     }
 }

@@ -49,6 +49,24 @@ class Borradores(private val carpeta: File) {
         borrar(desde)
     }
 
+    /** Borradores de [ruta] y de todo lo que hay dentro (archivo o carpeta). */
+    @Synchronized
+    fun listarBajo(ruta: String): List<Borrador> =
+        carpeta.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
+            runCatching { json.decodeFromString(Borrador.serializer(), f.readText()) }.getOrNull()
+        }.filter { estaDentro(it.ruta, ruta) }
+
+    /** Sigue a una carpeta o archivo renombrado (también los borradores de archivos cerrados). */
+    @Synchronized
+    fun moverBajo(desde: String, hasta: String) {
+        listarBajo(desde).forEach { mover(it.ruta, hasta + it.ruta.removePrefix(desde)) }
+    }
+
+    @Synchronized
+    fun borrarBajo(ruta: String) {
+        listarBajo(ruta).forEach { borrar(it.ruta) }
+    }
+
     private fun archivo(ruta: String): File {
         val resumen = MessageDigest.getInstance("SHA-256").digest(ruta.toByteArray(Charsets.UTF_8))
         return File(carpeta, resumen.joinToString("") { "%02x".format(it) } + ".json")

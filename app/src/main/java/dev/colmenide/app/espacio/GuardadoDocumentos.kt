@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Un archivo abierto. [base] es el `modificado` de la versión del disco en la que se basa [texto];
@@ -49,13 +50,17 @@ class GuardadoDocumentos(
     private val scope: CoroutineScope,
     private val retardoBorrador: Duration = 300.milliseconds,
     private val retardoGuardado: Duration = 1500.milliseconds,
-    private val io: CoroutineContext = Dispatchers.IO,
+    // Un solo hilo para los borradores: un borrado nunca adelanta a una escritura anterior.
+    private val io: CoroutineContext = Dispatchers.IO.limitedParallelism(1),
+    /** Aunque no se pare de teclear, se guarda en Termux como mucho cada [retardoMaximo]. */
+    private val retardoMaximo: Duration = 6.seconds,
 ) {
     private val _documentos = MutableStateFlow<Map<String, Documento>>(emptyMap())
     val documentos: StateFlow<Map<String, Documento>> = _documentos.asStateFlow()
 
     private val esperasBorrador = mutableMapOf<String, Job>()
     private val esperasGuardado = mutableMapOf<String, Job>()
+    private val esperasMaximas = mutableMapOf<String, Job>()
     private val escritura = Mutex()
 
     suspend fun abrir(ruta: String): Apertura {
@@ -108,13 +113,15 @@ class GuardadoDocumentos(
 
     /** El vigilante avisó de que [ruta] cambió en el disco (puede ser nuestro propio guardado). */
     suspend fun cambioExterno(ruta: String) = escritura.withLock {
-        val doc = _documentos.value[ruta] ?: return@withLock
+        if (_documentos.value[ruta] == null) return@withLock
         val disco = try {
             archivos.leer(ruta)
         } catch (e: ErrorPuente) {
             if (e.codigo == "NO_EXISTE") actualizar(ruta) { it.copy(error = "Este archivo se borró fuera del editor.") }
             return@withLock
         }
+        // Se decide con el documento de ahora: mientras se leía, el usuario pudo teclear.
+        val doc = _documentos.value[ruta] ?: return@withLock
         if (disco.modificado == doc.base) return@withLock
         val texto = disco.texto ?: return@withLock
         when {
@@ -170,11 +177,12 @@ class GuardadoDocumentos(
     /** Un archivo o carpeta se renombró: los documentos y borradores lo siguen. */
     fun renombrado(desde: String, hasta: String) {
         val afectados = _documentos.value.keys.filter { estaDentro(it, desde) }
+        // Los borradores de archivos cerrados también siguen al renombrado.
+        runCatching { borradores.moverBajo(desde, hasta) }
         afectados.forEach { viejo ->
             val nuevo = hasta + viejo.removePrefix(desde)
             val pendiente = esperasGuardado.containsKey(viejo)
             cancelarEsperas(viejo)
-            borradores.mover(viejo, nuevo)
             _documentos.update { mapa ->
                 val doc = mapa.getValue(viejo)
                 mapa - viejo + (nuevo to doc.copy(ruta = nuevo))
@@ -187,9 +195,9 @@ class GuardadoDocumentos(
     fun olvidarBajo(ruta: String) {
         _documentos.value.keys.filter { estaDentro(it, ruta) }.forEach { r ->
             cancelarEsperas(r)
-            borradores.borrar(r)
             _documentos.update { it - r }
         }
+        runCatching { borradores.borrarBajo(ruta) }
     }
 
     private suspend fun guardarAhora(ruta: String) = escritura.withLock {
@@ -203,7 +211,8 @@ class GuardadoDocumentos(
             actualizar(ruta) { it.copy(base = nuevo, sucio = !limpio, guardando = false, error = null) }
             if (limpio) {
                 esperasBorrador.remove(ruta)?.cancel()
-                withContext(io) { borradores.borrar(ruta) }
+                esperasMaximas.remove(ruta)?.cancel()
+                runCatching { withContext(io) { borradores.borrar(ruta) } }
             }
         } catch (e: ErrorPuente) {
             actualizar(ruta) {
@@ -216,14 +225,19 @@ class GuardadoDocumentos(
         }
     }
 
+    /** El borrador no se aplaza con cada tecla: sale como mucho [retardoBorrador] después del primer cambio. */
     private fun programarBorrador(ruta: String) {
-        esperasBorrador.remove(ruta)?.cancel()
-        esperasBorrador[ruta] = scope.launch {
+        if (esperasBorrador[ruta]?.isActive == true) return
+        lateinit var espera: Job
+        espera = scope.launch {
             delay(retardoBorrador)
+            if (esperasBorrador[ruta] === espera) esperasBorrador.remove(ruta)
             escribirBorrador(ruta)
         }
+        esperasBorrador[ruta] = espera
     }
 
+    /** Guarda tras una pausa de [retardoGuardado], o a los [retardoMaximo] si no se para de teclear. */
     private fun programarGuardado(ruta: String) {
         esperasGuardado.remove(ruta)?.cancel()
         lateinit var espera: Job
@@ -233,6 +247,15 @@ class GuardadoDocumentos(
             guardarAhora(ruta)
         }
         esperasGuardado[ruta] = espera
+        if (esperasMaximas[ruta]?.isActive != true) {
+            lateinit var maxima: Job
+            maxima = scope.launch {
+                delay(retardoMaximo)
+                if (esperasMaximas[ruta] === maxima) esperasMaximas.remove(ruta)
+                guardarAhora(ruta)
+            }
+            esperasMaximas[ruta] = maxima
+        }
     }
 
     private suspend fun escribirBorrador(ruta: String) {
@@ -244,6 +267,7 @@ class GuardadoDocumentos(
     private fun cancelarEsperas(ruta: String) {
         esperasBorrador.remove(ruta)?.cancel()
         esperasGuardado.remove(ruta)?.cancel()
+        esperasMaximas.remove(ruta)?.cancel()
     }
 
     private fun actualizar(ruta: String, cambio: (Documento) -> Documento) {

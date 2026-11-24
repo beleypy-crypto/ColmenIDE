@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
@@ -150,5 +151,55 @@ class EspacioViewModelTest {
         esperar("renombrado") { vm.pestanas.value.activa == "p/src/otro.py" }
         assertTrue(File(puente.raiz, "p/src/otro.py").exists())
         assertTrue(vm.documentos.value.containsKey("p/src/otro.py"))
+    }
+
+    @Test fun test_nuevo_archivo_no_vacia_uno_existente() = runBlocking<Unit> {
+        val vm = vm()
+        vm.abrirProyecto("p")
+        esperar("árbol cargado") { vm.arbol.value.isNotEmpty() }
+        vm.crear("p", "a.py", carpeta = false)
+        esperar("aviso") { vm.aviso.value != null }
+        assertEquals("a = 1\n", File(puente.raiz, "p/a.py").readText())
+        assertTrue(vm.aviso.value!!.contains("Ya existe"))
+        // Tampoco en una carpeta contraída (el explorador no conoce sus archivos).
+        vm.descartarAviso()
+        vm.crear("p/src", "c.py", carpeta = false)
+        esperar("aviso en src") { vm.aviso.value != null }
+        assertEquals("c = 1\n", File(puente.raiz, "p/src/c.py").readText())
+    }
+
+    @Test fun test_cambio_mientras_no_hay_conexion_se_recarga() = runBlocking<Unit> {
+        val vm = vm()
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("documento abierto") { vm.documentos.value.containsKey("p/a.py") }
+        clientes.last().cerrar()
+        File(puente.raiz, "p/a.py").writeText("a = 3\n") // p. ej. git pull mientras la app estaba cortada
+        conectarNuevo()
+        esperar("recargado al reconectar") { vm.documentos.value["p/a.py"]?.texto == "a = 3\n" }
+    }
+
+    @Test fun test_borradores_del_proyecto_se_reabren() = runBlocking<Unit> {
+        val base = File(puente.raiz, "p/b.py").let { java.nio.file.Files.getLastModifiedTime(it.toPath()) }
+        val modificado = base.to(java.util.concurrent.TimeUnit.NANOSECONDS)
+        borradores.guardar(Borrador("p/b.py", modificado, "b = 99\n"))
+        borradores.guardar(Borrador("otro/x.py", 1L, "no es de p"))
+        val vm = vm()
+        vm.abrirProyecto("p")
+        esperar("borrador reabierto") { vm.documentos.value["p/b.py"]?.recuperado == true }
+        assertEquals("b = 99\n", vm.documentos.value["p/b.py"]?.texto)
+        assertTrue(vm.pestanas.value.abiertas.contains("p/b.py"))
+        assertFalse(vm.pestanas.value.abiertas.contains("otro/x.py"))
+    }
+
+    @Test fun test_olvidar_proyecto_espera_los_guardados() = runBlocking<Unit> {
+        val vm = vm(retardoGuardado = 60.seconds)
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("a.py abierto") { vm.documentos.value.containsKey("p/a.py") }
+        vm.editar("p/a.py", "a = 5\n")
+        withContext(Dispatchers.Main) { vm.olvidarProyecto("p") }
+        assertEquals("a = 5\n", File(puente.raiz, "p/a.py").readText())
+        assertNull(vm.proyecto.value)
     }
 }

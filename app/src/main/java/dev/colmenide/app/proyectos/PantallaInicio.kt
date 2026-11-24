@@ -59,7 +59,7 @@ fun PantallaInicio(
     puente: PuenteViewModel,
     alAbrir: (String) -> Unit,
     alPuente: () -> Unit,
-    alQuitarProyecto: (String) -> Unit = {},
+    alQuitarProyecto: suspend (String) -> Unit = {},
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var creando by rememberSaveable { mutableStateOf(false) }
@@ -143,10 +143,7 @@ fun PantallaInicio(
             alCancelar = { renombrando = null },
             alConfirmar = { nuevo ->
                 renombrando = null
-                if (nuevo != viejo) {
-                    alQuitarProyecto(viejo)
-                    vm.renombrar(viejo, nuevo)
-                }
+                if (nuevo != viejo) vm.renombrar(viejo, nuevo, antes = alQuitarProyecto)
             },
         )
     }
@@ -158,8 +155,7 @@ fun PantallaInicio(
             alCancelar = { borrando = null },
             alConfirmar = {
                 borrando = null
-                alQuitarProyecto(nombre)
-                vm.borrar(nombre)
+                vm.borrar(nombre, antes = alQuitarProyecto)
             },
         )
     }

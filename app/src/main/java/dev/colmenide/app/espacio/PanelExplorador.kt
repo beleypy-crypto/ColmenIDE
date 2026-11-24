@@ -52,6 +52,7 @@ fun PanelExplorador(
     alRenombrar: (ruta: String, nombre: String) -> Unit,
     alBorrar: (ruta: String) -> Unit,
     modifier: Modifier = Modifier,
+    cargado: Boolean = true,
 ) {
     var creando by remember { mutableStateOf<Creacion?>(null) }
     var renombrando by remember { mutableStateOf<Nodo?>(null) }
@@ -72,7 +73,9 @@ fun PanelExplorador(
             BotonIcono(R.drawable.ic_create_new_folder, "Nueva carpeta") { creando = Creacion(proyecto, carpeta = true) }
         }
         HorizontalDivider()
-        if (nodos.isEmpty()) {
+        if (!cargado) {
+            Text("Cargando los archivos…", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+        } else if (nodos.isEmpty()) {
             Text("Carpeta vacía.", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
         }
         LazyColumn(Modifier.weight(1f)) {
