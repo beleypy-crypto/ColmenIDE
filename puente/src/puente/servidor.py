@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from puente import VERSION, VERSION_PROTOCOLO, archivos, vigilante
+from puente import VERSION, VERSION_PROTOCOLO, archivos, git, vigilante
 from puente.sesiones import GestorSesiones
 from puente.protocolo import Enrutador
 from puente.ws import ConexionWS, aceptar
@@ -112,6 +112,7 @@ class Servidor:
         self.enrutador.registrar("puente.info", self._info)
         archivos.registrar(self)
         vigilante.registrar(self)
+        git.registrar(self)
         self.sesiones = GestorSesiones(self)
         self.sesiones.registrar()
 
@@ -127,6 +128,7 @@ class Servidor:
     async def iniciar(self) -> int:
         self.config.raiz.mkdir(parents=True, exist_ok=True)
         self.config.dir_estado.mkdir(parents=True, exist_ok=True)
+        git.crear_askpass(self.config.dir_estado)
         self._servidor = await asyncio.start_server(
             self._atender, "127.0.0.1", self.config.puerto
         )
