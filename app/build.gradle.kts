@@ -55,6 +55,9 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
     implementation(libs.okhttp)
+    implementation(platform(libs.sora.bom))
+    implementation(libs.sora.editor)
+    implementation(libs.sora.textmate)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
@@ -97,8 +100,39 @@ val empaquetarPuente = tasks.register<EmpaquetarPuente>("empaquetarPuente") {
     fuentes.from(raiz.asFileTree.matching { include("src/**/*.py", "tools/*.py") })
 }
 
+/** Copia gramáticas y temas TextMate (npm) y app/textmate/ a assets/textmate al compilar. */
+abstract class CopiarGramaticas : DefaultTask() {
+    @get:InputFiles
+    abstract val fuentes: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val raiz: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val salida: DirectoryProperty
+
+    @get:Inject
+    abstract val ejecutor: ExecOperations
+
+    @TaskAction
+    fun copiar() {
+        ejecutor.exec {
+            commandLine("bash", raiz.get().asFile.resolve("scripts/copiar-gramaticas.sh").path, salida.get().asFile.resolve("textmate").path)
+        }
+    }
+}
+
+val copiarGramaticas = tasks.register<CopiarGramaticas>("copiarGramaticas") {
+    raiz.set(rootProject.layout.projectDirectory)
+    fuentes.from(rootProject.file("scripts/copiar-gramaticas.sh"), layout.projectDirectory.dir("textmate"))
+}
+
 androidComponents {
     onVariants { variante ->
         variante.sources.assets?.addGeneratedSourceDirectory(empaquetarPuente, EmpaquetarPuente::salida)
+        variante.sources.assets?.addGeneratedSourceDirectory(copiarGramaticas, CopiarGramaticas::salida)
     }
 }
+
+// GramaticasTest revisa los assets generados.
+tasks.withType<Test>().configureEach { dependsOn(copiarGramaticas) }
