@@ -1,6 +1,6 @@
 # Diseño: entorno de programación para Android apoyado en Termux
 
-Fecha: 2026-11-24 · Estado: borrador para revisión · Nombre de la app: por definir
+Fecha: 2026-11-24 · Estado: pendiente de aprobación · Nombre de la app: por definir
 
 ## 1. Intención
 
@@ -52,6 +52,9 @@ Play Store.
 - Compilar apps Android (APK) desde el teléfono.
 - Ejecución en la nube o servidores remotos.
 - Compatibilidad con extensiones de VS Code.
+- Frameworks web que dependen de binarios nativos sin versión para Android
+  (p. ej. **Next.js, Prisma**). No se añade un segundo Linux (`proot-distro`)
+  para ellos.
 
 **Anti-objetivos (sería un fracaso aunque "funcione")**
 
@@ -85,6 +88,25 @@ Play Store.
 - Android puede matar procesos en segundo plano; el puente debe poder
   arrancarse de nuevo automáticamente y la app debe reconectar.
 - Procesadores: ARM64 (aarch64) como objetivo principal.
+
+**Dispositivo objetivo:** Samsung Galaxy con **Android 14** (One UI 6). El
+dueño hace las pruebas en ese teléfono. Consecuencias:
+
+- **Restricción de procesos secundarios** ("phantom process killer"): el dueño
+  **acepta desactivarla** una vez desde Opciones de desarrollador
+  (interruptor "Desactivar restricciones de procesos secundarios" en
+  Android 14). La configuración inicial guiada incluye este paso y comprueba
+  que se haya hecho.
+- **Ahorro de batería de Samsung**: Samsung duerme apps en segundo plano por
+  su cuenta. La configuración guiada pide poner **Termux y la app** en
+  batería "Sin restricciones" y en la lista de "Aplicaciones que nunca se
+  suspenden".
+- **Teclado**: la prueba del editor (§6.2) se hace con el **Teclado Samsung**
+  (el de serie) y con Gboard si está instalado.
+
+**Webs que deben funcionar:** Node.js, Express, páginas estáticas y
+**React con Vite** (Vite usa esbuild y Rollup, que publican binarios para
+Android ARM64).
 
 ## 4. Enfoques considerados
 
@@ -179,6 +201,7 @@ Pantallas y piezas:
 - **Configuración inicial guiada**: comprueba si Termux está instalado (si no,
   enlaza a F-Droid/GitHub); explica y verifica `allow-external-apps`; pide el
   permiso `RUN_COMMAND`; instala el puente; deja elegir qué lenguajes instalar.
+  Incluye el ajuste de procesos secundarios y la batería de Samsung (§3).
   Debe poder retomarse si se interrumpe.
 - **Inicio / proyectos**: lista de proyectos, crear (vacío o plantilla por
   lenguaje), clonar con Git, abrir.
@@ -206,7 +229,7 @@ un intervalo corto) para cumplir el anti-objetivo de no perder trabajo.
 ### 6.2 Editor de código
 
 *Decisión del diseñador:* el editor se elige con una **prueba comparativa en
-el teléfono real** del dueño, con su teclado (Gboard u otro): escribir,
+el teléfono real** del dueño, con su teclado (Teclado Samsung y Gboard): escribir,
 borrar, seleccionar con el dedo, autocorrección/predicción, pegar, archivos
 de varios miles de líneas. Candidatos, en orden de preferencia previa:
 
