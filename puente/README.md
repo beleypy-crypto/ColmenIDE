@@ -1,0 +1,110 @@
+# puente
+
+Programa en Python (solo biblioteca estándar, Python 3.11+) que corre dentro de
+Termux y da a la app IDE de Android acceso a archivos, terminales, Git y
+paquetes mediante un WebSocket local protegido con token.
+
+- Escucha solo en `127.0.0.1` (puerto por defecto `48765`).
+- Cada conexión debe enviar `Authorization: Bearer <token>`.
+- Todas las rutas del protocolo son relativas a la raíz de proyectos.
+
+## Empaquetado
+
+```bash
+python tools/empaquetar.py            # genera dist/puente.pyz (< 200 KiB)
+python tools/empaquetar.py --salida /otra/ruta/puente.pyz
+```
+
+## Ejecución en Termux
+
+```bash
+mkdir -p ~/.puente && cp puente.pyz ~/.puente/
+python3 ~/.puente/puente.pyz --token-archivo ~/.puente/token
+```
+
+Opciones: `--puerto` (48765; `0` elige uno libre), `--raiz` (`~/proyectos`),
+`--dir-estado` (`~/.puente`), `--version`. Al arrancar imprime
+`puente 0.1.0 escuchando en 127.0.0.1:<puerto>`. `SIGTERM`/`SIGINT` lo detienen
+limpiamente (código 0).
+
+### Archivo de token
+
+Debe ser un archivo regular, no vacío, con permisos `0600` (sin acceso para
+grupo ni otros): `chmod 600 ~/.puente/token`. Se usa su contenido sin espacios
+laterales.
+
+### Códigos de salida
+
+| Código | Significado |
+|---|---|
+| 0 | Parada limpia |
+| 1 | Error al iniciar el servidor |
+| 2 | Argumentos inválidos (p. ej. puerto fuera de 0–65535) |
+| 3 | Puerto en uso |
+| 4 | Archivo de token ilegible, vacío o con permisos inseguros |
+
+## Protocolo
+
+- Petición: `{"id": 1, "metodo": "archivos.leer", "params": {"ruta": "a.txt"}}`
+- Respuesta: `{"id": 1, "resultado": {...}}` o
+  `{"id": 1, "error": {"codigo": "NO_EXISTE", "mensaje": "..."}}`
+- Evento (sin `id`): `{"evento": "sesion.salida", "params": {...}}`
+- `modificado` es siempre `st_mtime_ns` (entero). `""` es la raíz.
+- Códigos de error: `MENSAJE_INVALIDO`, `METODO_DESCONOCIDO`, `PARAMS_INVALIDOS`,
+  `RUTA_INVALIDA`, `NO_EXISTE`, `YA_EXISTE`, `ES_CARPETA`, `NO_ES_CARPETA`,
+  `CONFLICTO`, `ARCHIVO_DEMASIADO_GRANDE`, `SESION_NO_EXISTE`,
+  `DEMASIADAS_SESIONES`, `NO_ES_REPO`, `SIN_IDENTIDAD`, `GIT_ERROR`,
+  `LENGUAJE_DESCONOCIDO`, `REQUERIDO_POR_PUENTE`, `INTERNO`.
+
+### Métodos
+
+| Método | Parámetros | Resultado |
+|---|---|---|
+| `puente.info` | – | `version`, `protocolo`, `raiz`, `python`, `termux` |
+| `archivos.listar` | `ruta` | entradas de la carpeta |
+| `archivos.leer` | `ruta` | contenido y `modificado` |
+| `archivos.escribir` | `ruta`, `contenido`, `codificacion` (`utf-8`\|`base64`), `modificado_esperado?` | `modificado`; `CONFLICTO` si cambió |
+| `archivos.crear` | `ruta`, `tipo` (`archivo`\|`carpeta`) | – |
+| `archivos.renombrar` | `desde`, `hasta` | – |
+| `archivos.borrar` | `ruta` | – |
+| `archivos.vigilar` | `ruta`, `intervalo?` (s) | `vigilancia_id` |
+| `archivos.dejar_de_vigilar` | `vigilancia_id` | – |
+| `sesiones.abrir` | `tipo` (`terminal`\|`proceso`), `comando?` (obligatorio en `proceso`), `cwd?`, `columnas?`, `filas?` | `sesion_id` |
+| `sesiones.adjuntar` | `sesion_id` | `historial_b64`, `viva`, `codigo_salida`, `urls` |
+| `sesiones.escribir` | `sesion_id`, `datos_b64` | – |
+| `sesiones.redimensionar` | `sesion_id`, `columnas`, `filas` | – |
+| `sesiones.senal` | `sesion_id`, `senal` (`INT`\|`TERM`\|`KILL`) | – |
+| `sesiones.cerrar` | `sesion_id` | – |
+| `sesiones.listar` | – | `sesiones` (`sesion_id`, `tipo`, `comando`, `cwd`, `viva`, `codigo_salida`, `creada`, `urls`) |
+| `git.estado` | `repo` | estado del repositorio |
+| `git.diff` | `repo`, `ruta`, `preparado?` | diferencia |
+| `git.preparar` / `git.quitar` | `repo`, `rutas` | – |
+| `git.commit` | `repo`, `mensaje` | `hash`; `SIN_IDENTIDAD` si falta identidad |
+| `git.configurar_identidad` | `nombre`, `correo` | – (configuración global) |
+| `git.ramas` | `repo` | `ramas` (`nombre`, `actual`) |
+| `git.cambiar_rama` | `repo`, `nombre`, `crear?` | – |
+| `git.iniciar` | `repo` | – (crea la carpeta si falta; rama `main`) |
+| `git.clonar` | `url`, `destino`, `credenciales?` (`{usuario, token}`) | `sesion_id` (proceso) |
+| `git.push` / `git.pull` | `repo`, `credenciales?` (`{usuario, token}`) | `sesion_id` (proceso) |
+| `paquetes.catalogo` | – | `lenguajes` (`instalado`, `version`, `tamano_kib`, …) |
+| `paquetes.instalar` / `paquetes.quitar` | `lenguaje` | `sesion_id` (proceso); quitar Python da `REQUERIDO_POR_PUENTE` |
+
+### Eventos
+
+| Evento | Parámetros |
+|---|---|
+| `archivos.cambio` | `vigilancia_id`, `rutas`, `truncado` |
+| `sesion.salida` | `sesion_id`, `datos_b64` |
+| `sesion.terminada` | `sesion_id`, `codigo_salida` |
+| `sesion.url` | `sesion_id`, `url` (una vez por URL distinta) |
+| `sesion.desincronizada` | `sesion_id` (se descartó salida; volver a llamar a `sesiones.adjuntar`) |
+
+## Pruebas
+
+```bash
+cd puente
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/pytest
+```
+
+Incluye una prueba de punta a punta que empaqueta `puente.pyz` y lo ejecuta
+como proceso aparte.
