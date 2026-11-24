@@ -6,6 +6,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.colmenide.app.Aplicacion
 import dev.colmenide.app.archivos.ArchivosRemotos
+import dev.colmenide.app.ejecucion.PlanEjecucion
+import dev.colmenide.app.ejecucion.detectarEjecucion
 import dev.colmenide.app.proyectos.InicioViewModel
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
@@ -177,6 +179,27 @@ class EspacioViewModel(
     }
 
     fun descartarRecuperado(ruta: String) = guardado.descartarRecuperado(ruta)
+
+    /** Guarda todo y decide qué ejecuta ▶ (§6.4). `null` y un aviso si no hay nada que ejecutar. */
+    suspend fun prepararEjecucion(): PlanEjecucion? {
+        val nombre = _proyecto.value ?: return null
+        var plan: PlanEjecucion? = null
+        intentar {
+            guardado.guardarTodo()
+            val raiz = archivos.listar(nombre).map { it.nombre }.toSet()
+            val contenidos = mutableMapOf<String, String?>()
+            for (n in listOf("colmenide.json", "package.json", "CMakeLists.txt", "Makefile", "makefile", "GNUmakefile")) {
+                if (n in raiz) contenidos[n] = runCatching { archivos.leer(archivos.unir(nombre, n)).texto }.getOrNull()
+            }
+            val activo = _pestanas.value.activa?.takeIf { estaDentro(it, nombre) }?.removePrefix("$nombre/")
+            plan = detectarEjecucion(raiz, activo) { contenidos[it] }
+            if (plan == null) {
+                _aviso.value = "No sé cómo ejecutar este proyecto. Abre el archivo que quieres ejecutar o crea " +
+                    "colmenide.json con {\"ejecutar\": \"tu comando\"}."
+            }
+        }
+        return plan
+    }
 
     fun descartarAviso() {
         _aviso.value = null

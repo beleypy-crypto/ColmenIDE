@@ -50,6 +50,13 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
     val urls: SharedFlow<String> = _urls.asSharedFlow()
     private val _aviso = MutableStateFlow<String?>(null)
     val aviso: StateFlow<String?> = _aviso.asStateFlow()
+    private val _revision = MutableStateFlow(0)
+    /** Sube cuando cambia algún motor (la vista vuelve a pedir el de la pestaña activa). */
+    val revision: StateFlow<Int> = _revision.asStateFlow()
+    private val _ultimaUrl = MutableStateFlow<String?>(null)
+    /** La última web local que publicó el proyecto (para abrir la vista previa a mano). */
+    val ultimaUrl: StateFlow<String?> = _ultimaUrl.asStateFlow()
+    private val urlsVistas = mutableSetOf<String>()
 
     private var proyecto: String? = null
     private var contador = 0
@@ -77,6 +84,7 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
         viewModelScope.launch {
             if (proyecto == nombre) return@launch
             proyecto = nombre
+            _ultimaUrl.value = null
             motores.clear()
             apartadas.clear()
             _pestanas.value = emptyList()
@@ -179,7 +187,8 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
         motor.reiniciar(a.historial)
         apartadas.remove(id)?.let { motor.recibir(it.toByteArray()) }
         _pestanas.update { lista -> lista.map { if (it.id == id) it.copy(viva = a.viva, codigoSalida = a.codigoSalida) else it } }
-        a.urls.forEach { _urls.tryEmit(it) }
+        _revision.update { it + 1 }
+        a.urls.forEach(::publicarUrl)
     }
 
     private fun registrar(id: String, tipo: TipoSesion, titulo: String) {
@@ -193,6 +202,12 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
         val codigo = terminadasHuerfanas.remove(id)
         _pestanas.update { it + PestanaTerminal(id, tipo, titulo, viva = codigo == null, codigoSalida = codigo) }
         _activa.value = id
+        _revision.update { it + 1 }
+    }
+
+    private fun publicarUrl(url: String) {
+        _ultimaUrl.value = url
+        if (urlsVistas.add(url)) _urls.tryEmit(url)
     }
 
     private fun nuevoMotor(id: String) = MotorTerminal(columnas, filas) { respuesta -> escribir(id, respuesta) }
@@ -227,7 +242,7 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
                     terminadasHuerfanas[e.id] = e.codigo
                 }
             }
-            is EventoSesion.Url -> if (conocida) _urls.tryEmit(e.url)
+            is EventoSesion.Url -> if (conocida) publicarUrl(e.url)
             is EventoSesion.Desincronizada -> if (conocida && e.id !in apartadas) {
                 apartadas[e.id] = ByteArrayOutputStream()
                 viewModelScope.launch { intentar { adjuntar(e.id) } }

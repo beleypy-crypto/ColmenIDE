@@ -44,6 +44,7 @@ class VistaTerminal(context: Context) : View(context) {
             invalidate()
         }
 
+    private var tamanoSp = 14f
     private var tamanoPx = sp(14f)
     private var renderizador = TerminalRenderer(tamanoPx, Typeface.MONOSPACE)
     private var ascensoYEspacio = calcularAscenso(tamanoPx)
@@ -83,6 +84,8 @@ class VistaTerminal(context: Context) : View(context) {
     }
 
     fun tamanoLetra(sp: Float) {
+        if (sp == tamanoSp) return
+        tamanoSp = sp
         tamanoPx = sp(sp)
         renderizador = TerminalRenderer(tamanoPx, Typeface.MONOSPACE)
         ascensoYEspacio = calcularAscenso(tamanoPx)

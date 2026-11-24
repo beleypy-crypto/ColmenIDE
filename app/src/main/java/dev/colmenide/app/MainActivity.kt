@@ -22,6 +22,8 @@ import dev.colmenide.app.espacio.PantallaEspacio
 import dev.colmenide.app.proyectos.InicioViewModel
 import dev.colmenide.app.proyectos.PantallaInicio
 import dev.colmenide.app.puente.PantallaPuente
+import dev.colmenide.app.terminal.TerminalesViewModel
+import dev.colmenide.app.vista.PantallaVistaPrevia
 import dev.colmenide.app.puente.PuenteViewModel
 import dev.colmenide.app.ui.Tema
 
@@ -42,6 +44,7 @@ class MainActivity : ComponentActivity() {
                         val puente: PuenteViewModel = viewModel(factory = PuenteViewModel.fabrica(app))
                         val navegacion: Navegacion = viewModel()
                         val espacio: EspacioViewModel = viewModel(factory = EspacioViewModel.fabrica(app))
+                        val terminales: TerminalesViewModel = viewModel(factory = TerminalesViewModel.fabrica(app.canal))
                         val pila by navegacion.pila.collectAsStateWithLifecycle()
                         LifecycleResumeEffect(Unit) {
                             puente.alVolver()
@@ -61,11 +64,14 @@ class MainActivity : ComponentActivity() {
                             }
                             is Pantalla.Espacio -> PantallaEspacio(
                                 espacio,
+                                terminales,
                                 pantalla.proyecto,
                                 puente,
                                 alAtras = { navegacion.atras() },
                                 alPuente = { navegacion.ir(Pantalla.Puente) },
+                                alVistaPrevia = { navegacion.ir(Pantalla.VistaPrevia(it)) },
                             )
+                            is Pantalla.VistaPrevia -> PantallaVistaPrevia(pantalla.url, alAtras = { navegacion.atras() })
                             Pantalla.Puente -> PantallaPuente(
                                 puente,
                                 alRepetirConfiguracion = configuracion::repetir,

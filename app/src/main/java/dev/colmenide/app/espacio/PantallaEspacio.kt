@@ -3,15 +3,14 @@ package dev.colmenide.app.espacio
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,14 +19,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -42,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,35 +66,57 @@ import dev.colmenide.app.R
 import dev.colmenide.app.editor.BarraBuscar
 import dev.colmenide.app.editor.EditorCodigo
 import dev.colmenide.app.editor.aplicar
+import dev.colmenide.app.ejecucion.PlanEjecucion
 import dev.colmenide.app.proyectos.EstadoDelPuente
 import dev.colmenide.app.puente.PuenteViewModel
 import dev.colmenide.app.teclas.BarraTeclas
 import dev.colmenide.app.teclas.Modificadores
 import dev.colmenide.app.teclas.Tecla
 import dev.colmenide.app.teclas.atajoEditor
+import dev.colmenide.app.terminal.PanelTerminales
+import dev.colmenide.app.terminal.TerminalesViewModel
+import dev.colmenide.app.terminal.VistaTerminal
 import dev.colmenide.app.ui.BotonIcono
 import dev.colmenide.app.ui.Colores
+import dev.colmenide.app.ui.Icono
 import kotlinx.coroutines.launch
 
+/** Cuánto ocupa el panel de terminales. */
+enum class Panel { OCULTO, MITAD, COMPLETO }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PantallaEspacio(
     vm: EspacioViewModel,
+    terminales: TerminalesViewModel,
     proyecto: String,
     puente: PuenteViewModel,
     alAtras: () -> Unit,
     alPuente: () -> Unit,
+    alVistaPrevia: (String) -> Unit,
+    tamanoLetra: Float = 15f,
 ) {
     val contexto = LocalContext.current
-    LaunchedEffect(proyecto) { vm.abrirProyecto(proyecto) }
+    LaunchedEffect(proyecto) {
+        vm.abrirProyecto(proyecto)
+        terminales.usarProyecto(proyecto)
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.guardarTodo() }
     val arbol by vm.arbol.collectAsStateWithLifecycle()
+    val arbolCargado by vm.arbolCargado.collectAsStateWithLifecycle()
     val pestanas by vm.pestanas.collectAsStateWithLifecycle()
     val documentos by vm.documentos.collectAsStateWithLifecycle()
     val noEditables by vm.noEditables.collectAsStateWithLifecycle()
     val aviso by vm.aviso.collectAsStateWithLifecycle()
-    val arbolCargado by vm.arbolCargado.collectAsStateWithLifecycle()
+    val ultimaUrl by terminales.ultimaUrl.collectAsStateWithLifecycle()
     val teclas = remember { EstadoTeclas() }
     var buscando by rememberSaveable { mutableStateOf(false) }
+    var panel by rememberSaveable { mutableStateOf(Panel.OCULTO) }
+    var planPendiente by remember { mutableStateOf<PlanEjecucion?>(null) }
+    var urlNueva by remember { mutableStateOf<String?>(null) }
+    var vistaTerminal by remember { mutableStateOf<VistaTerminal?>(null) }
+    var terminalEnfocada by remember { mutableStateOf(false) }
+    val alcance = rememberCoroutineScope()
     val editores = remember(proyecto) {
         EditoresAbiertos(
             contexto,
@@ -107,15 +132,31 @@ fun PantallaEspacio(
         }
     }
     LaunchedEffect(pestanas.abiertas) { editores.retener(pestanas.abiertas) }
+    LaunchedEffect(tamanoLetra) { editores.tamanoLetra = tamanoLetra }
+    LaunchedEffect(terminales) { terminales.urls.collect { urlNueva = it } }
 
     val activa = pestanas.activa
     val doc = activa?.let { documentos[it] }
     val editor: EditorCodigo? = doc?.let { editores.editor(it) }
 
+    fun lanzar(plan: PlanEjecucion, comando: String) {
+        alcance.launch {
+            terminales.ejecutar(plan.titulo, comando)
+            if (panel == Panel.OCULTO) panel = Panel.MITAD
+        }
+    }
+    val ejecutar = {
+        alcance.launch {
+            val plan = vm.prepararEjecucion() ?: return@launch
+            if (plan.preparacion != null) planPendiente = plan else lanzar(plan, plan.comando)
+        }
+        Unit
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val ancho = maxWidth >= 700.dp
+        val compacto = maxWidth < 600.dp
         val cajon = rememberDrawerState(DrawerValue.Closed)
-        val alcance = rememberCoroutineScope()
         var panelFijo by rememberSaveable { mutableStateOf(true) }
         BackHandler(enabled = cajon.isOpen) { alcance.launch { cajon.close() } }
         BackHandler(enabled = buscando) { buscando = false }
@@ -133,6 +174,7 @@ fun PantallaEspacio(
                 alAbrir = { ruta ->
                     vm.abrirArchivo(ruta)
                     if (!ancho) alcance.launch { cajon.close() }
+                    if (panel == Panel.COMPLETO) panel = Panel.MITAD
                 },
                 alCrear = vm::crear,
                 alRenombrar = vm::renombrar,
@@ -147,41 +189,79 @@ fun PantallaEspacio(
                     doc = doc,
                     activa = activa,
                     puente = puente,
+                    compacto = compacto,
+                    panel = panel,
+                    urlVista = ultimaUrl,
                     alAtras = alAtras,
                     alExplorador = alternarExplorador,
                     alPuente = alPuente,
+                    alEjecutar = ejecutar,
+                    alPanel = {
+                        panel = when (panel) {
+                            Panel.OCULTO -> Panel.MITAD
+                            Panel.MITAD -> Panel.COMPLETO
+                            Panel.COMPLETO -> Panel.OCULTO
+                        }
+                    },
                     alBuscar = { buscando = !buscando },
                     alDeshacer = { editor?.aplicar(Tecla.Deshacer) },
                     alRehacer = { editor?.aplicar(Tecla.Rehacer) },
                     alGuardar = { vm.guardar() },
+                    alVistaPrevia = { ultimaUrl?.let(alVistaPrevia) },
                 )
-                if (pestanas.abiertas.isNotEmpty()) {
-                    FilaPestanas(pestanas, documentos, alActivar = vm::activar, alCerrar = vm::cerrarPestana)
-                }
-                HorizontalDivider()
-                Avisos(doc, aviso, vm)
-                if (buscando && editor != null) {
-                    androidx.compose.runtime.key(activa) { BarraBuscar(editor, alCerrar = { buscando = false }) }
-                }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when {
-                        activa == null -> SinArchivo(alExplorador = alternarExplorador)
-                        noEditables[activa] != null -> Mensaje(noEditables.getValue(activa))
-                        editor == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                        else -> AndroidView(
-                            factory = { FrameLayout(it) },
-                            update = { marco ->
-                                if (editor.parent !== marco) {
-                                    (editor.parent as? ViewGroup)?.removeView(editor)
-                                    marco.removeAllViews()
-                                    marco.addView(editor, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                if (panel != Panel.COMPLETO) {
+                    if (pestanas.abiertas.isNotEmpty()) {
+                        FilaPestanas(pestanas, documentos, alActivar = vm::activar, alCerrar = vm::cerrarPestana)
+                    }
+                    HorizontalDivider()
+                    Avisos(doc, aviso, vm)
+                    urlNueva?.let { url ->
+                        Aviso("Hay una web en marcha en $url", Colores.exito) {
+                            TextButton(onClick = { urlNueva = null }) { Text("Ahora no") }
+                            TextButton(onClick = { urlNueva = null; alVistaPrevia(url) }) { Text("Ver la vista previa") }
+                        }
+                    }
+                    if (buscando && editor != null) {
+                        key(activa) { BarraBuscar(editor, alCerrar = { buscando = false }) }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when {
+                            activa == null -> SinArchivo(alExplorador = alternarExplorador)
+                            noEditables[activa] != null -> Mensaje(noEditables.getValue(activa))
+                            editor == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            else -> AndroidView(
+                                factory = { FrameLayout(it) },
+                                update = { marco ->
+                                    if (editor.parent !== marco) {
+                                        (editor.parent as? ViewGroup)?.removeView(editor)
+                                        marco.removeAllViews()
+                                        marco.addView(editor, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
-                if (editor != null && !buscando) BarraTeclasEditor(editor, teclas, alGuardar = { vm.guardar() }, alBuscar = { buscando = true })
+                if (panel != Panel.OCULTO) {
+                    HorizontalDivider(color = Colores.ambar.copy(alpha = 0.5f))
+                    PanelTerminales(
+                        vm = terminales,
+                        teclas = teclas,
+                        tamanoLetra = tamanoLetra - 1,
+                        alVista = { vistaTerminal = it },
+                        alEnfocar = { terminalEnfocada = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (WindowInsets.isImeVisible) {
+                    val terminal = vistaTerminal
+                    if (panel != Panel.OCULTO && terminal != null && (terminalEnfocada || panel == Panel.COMPLETO)) {
+                        BarraTeclasTerminal(terminal, teclas)
+                    } else if (editor != null && !buscando && panel != Panel.COMPLETO) {
+                        BarraTeclasEditor(editor, teclas, alGuardar = { vm.guardar() }, alBuscar = { buscando = true })
+                    }
+                }
             }
         }
 
@@ -201,22 +281,39 @@ fun PantallaEspacio(
             ) { contenido() }
         }
     }
+
+    planPendiente?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { planPendiente = null },
+            title = { Text("¿Instalar las dependencias?") },
+            text = { Text("Este proyecto tiene dependencias. ¿Instalarlas antes de ejecutar?\n\n${plan.preparacion}") },
+            confirmButton = {
+                TextButton(onClick = {
+                    planPendiente = null
+                    lanzar(plan, "${plan.preparacion} && ${plan.comando}")
+                }) { Text("Instalar y ejecutar") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    planPendiente = null
+                    lanzar(plan, plan.comando)
+                }) { Text("Solo ejecutar") }
+            },
+        )
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Barra de teclas para la terminal: Ctrl y Alt se aplican a la siguiente tecla o letra. */
 @Composable
-private fun BarraTeclasEditor(editor: EditorCodigo, teclas: EstadoTeclas, alGuardar: () -> Unit, alBuscar: () -> Unit) {
-    if (!WindowInsets.isImeVisible) return
+private fun BarraTeclasTerminal(vista: VistaTerminal, teclas: EstadoTeclas) {
     BarraTeclas(
         modificadores = teclas.modificadores,
+        mostrarDeshacer = false,
         alPulsar = { tecla ->
             if (tecla == Tecla.Ctrl || tecla == Tecla.Alt) {
                 teclas.modificadores = teclas.modificadores.pulsar(tecla)
             } else {
-                val m = teclas.modificadores
-                teclas.modificadores = Modificadores()
-                val atajo = if (m.ctrl && tecla is Tecla.Texto && tecla.texto.length == 1) atajoEditor(tecla.texto[0]) else null
-                if (atajo != null) editor.aplicar(atajo, alGuardar, alBuscar) else editor.aplicar(tecla)
+                vista.teclaBarra(tecla)
             }
         },
     )
@@ -228,14 +325,21 @@ private fun BarraSuperior(
     doc: Documento?,
     activa: String?,
     puente: PuenteViewModel,
+    compacto: Boolean,
+    panel: Panel,
+    urlVista: String?,
     alAtras: () -> Unit,
     alExplorador: () -> Unit,
     alPuente: () -> Unit,
+    alEjecutar: () -> Unit,
+    alPanel: () -> Unit,
     alBuscar: () -> Unit,
     alDeshacer: () -> Unit,
     alRehacer: () -> Unit,
     alGuardar: () -> Unit,
+    alVistaPrevia: () -> Unit,
 ) {
+    var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         BotonIcono(R.drawable.ic_arrow_back, "Volver a los proyectos", onClick = alAtras)
         BotonIcono(R.drawable.ic_menu, "Archivos del proyecto", onClick = alExplorador)
@@ -259,15 +363,67 @@ private fun BarraSuperior(
                 maxLines = 1,
             )
         }
-        if (doc != null) {
+        BotonIcono(R.drawable.ic_play_arrow, "Ejecutar", tint = Colores.exito, onClick = alEjecutar)
+        BotonIcono(
+            R.drawable.ic_terminal,
+            when (panel) {
+                Panel.OCULTO -> "Mostrar la terminal"
+                Panel.MITAD -> "Terminal a pantalla completa"
+                Panel.COMPLETO -> "Ocultar la terminal"
+            },
+            tint = if (panel == Panel.OCULTO) MaterialTheme.colorScheme.onSurface else Colores.ambar,
+            onClick = alPanel,
+        )
+        if (!compacto && doc != null) {
             BotonIcono(R.drawable.ic_search, "Buscar y reemplazar", onClick = alBuscar)
             BotonIcono(R.drawable.ic_undo, "Deshacer", onClick = alDeshacer)
             BotonIcono(R.drawable.ic_redo, "Rehacer", onClick = alRehacer)
             BotonIcono(R.drawable.ic_save, "Guardar", enabled = doc.sucio && !doc.conflicto, onClick = alGuardar)
-        } else {
-            EstadoDelPuente(puente, alPuente)
         }
+        Box {
+            BotonIcono(R.drawable.ic_more_vert, "Más opciones") { menu = true }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (compacto && doc != null) {
+                    DropdownMenuItem(text = { Text("Buscar y reemplazar") }, leadingIcon = { Icono(R.drawable.ic_search, null) }, onClick = { menu = false; alBuscar() })
+                    DropdownMenuItem(text = { Text("Deshacer") }, leadingIcon = { Icono(R.drawable.ic_undo, null) }, onClick = { menu = false; alDeshacer() })
+                    DropdownMenuItem(text = { Text("Rehacer") }, leadingIcon = { Icono(R.drawable.ic_redo, null) }, onClick = { menu = false; alRehacer() })
+                    DropdownMenuItem(
+                        text = { Text("Guardar") },
+                        leadingIcon = { Icono(R.drawable.ic_save, null) },
+                        enabled = doc.sucio && !doc.conflicto,
+                        onClick = { menu = false; alGuardar() },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(if (urlVista != null) "Vista previa ($urlVista)" else "Vista previa (no hay web en marcha)") },
+                    leadingIcon = { Icono(R.drawable.ic_public, null) },
+                    enabled = urlVista != null,
+                    onClick = { menu = false; alVistaPrevia() },
+                )
+                DropdownMenuItem(text = { Text("Estado del puente") }, leadingIcon = { Icono(R.drawable.ic_hub, null) }, onClick = { menu = false; alPuente() })
+            }
+        }
+        if (doc == null && !compacto) EstadoDelPuente(puente, alPuente)
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BarraTeclasEditor(editor: EditorCodigo, teclas: EstadoTeclas, alGuardar: () -> Unit, alBuscar: () -> Unit) {
+    if (!WindowInsets.isImeVisible) return
+    BarraTeclas(
+        modificadores = teclas.modificadores,
+        alPulsar = { tecla ->
+            if (tecla == Tecla.Ctrl || tecla == Tecla.Alt) {
+                teclas.modificadores = teclas.modificadores.pulsar(tecla)
+            } else {
+                val m = teclas.modificadores
+                teclas.modificadores = Modificadores()
+                val atajo = if (m.ctrl && tecla is Tecla.Texto && tecla.texto.length == 1) atajoEditor(tecla.texto[0]) else null
+                if (atajo != null) editor.aplicar(atajo, alGuardar, alBuscar) else editor.aplicar(tecla)
+            }
+        },
+    )
 }
 
 @Composable
