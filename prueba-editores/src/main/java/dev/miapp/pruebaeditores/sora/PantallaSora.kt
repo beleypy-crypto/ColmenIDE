@@ -29,7 +29,7 @@ import org.eclipse.tm4e.core.registry.IThemeSource
 
 private const val TEMA = "textmate/themes/dark-plus.json"
 
-private fun Lenguaje.scopeName(): String = when (this) {
+internal fun Lenguaje.scopeName(): String = when (this) {
     Lenguaje.PYTHON -> "source.python"
     Lenguaje.JAVASCRIPT -> "source.js"
     Lenguaje.JAVA -> "source.java"
