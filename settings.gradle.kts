@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "mi-app-con-rea"
-include(":prueba-editores")
+include(":app")
