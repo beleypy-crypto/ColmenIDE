@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from puente import VERSION, VERSION_PROTOCOLO, archivos
+from puente import VERSION, VERSION_PROTOCOLO, archivos, vigilante
 from puente.protocolo import Enrutador
 from puente.ws import ConexionWS, aceptar
 
@@ -106,6 +106,7 @@ class Servidor:
         self._ejecutor: concurrent.futures.ThreadPoolExecutor | None = None
         self.enrutador.registrar("puente.info", self._info)
         archivos.registrar(self)
+        vigilante.registrar(self)
 
     async def _info(self, params: dict, conexion: Conexion) -> dict:
         return {
