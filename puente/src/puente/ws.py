@@ -141,6 +141,11 @@ class ConexionWS:
         except OSError:
             pass
 
+    def abortar(self) -> None:
+        """Corta el transporte sin esperar (par que no lee, cierre atascado)."""
+        self.cerrada = True
+        self._escritor.transport.abort()
+
     def _marcar_cerrada(self) -> None:
         self.cerrada = True
         self._escritor.close()

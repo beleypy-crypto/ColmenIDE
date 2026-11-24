@@ -1,6 +1,7 @@
 """Servidor del puente: conexiones WebSocket, enrutado y bloqueo de suspensión."""
 
 import asyncio
+import concurrent.futures
 import hmac
 import json
 import logging
@@ -38,6 +39,18 @@ class Config:
     shell: str = field(default_factory=_shell_por_defecto)
     comando_pkg: str = "pkg"
     comando_dpkg_query: str = "dpkg-query"
+
+
+TIEMPO_CIERRE = 2.0
+TIEMPO_TAREAS = 2.0
+
+
+async def _cerrar_acotado(ws: ConexionWS, codigo: int = 1000) -> None:
+    """Cierra la conexión; si el par no responde, aborta el transporte."""
+    try:
+        await asyncio.wait_for(ws.cerrar(codigo), TIEMPO_CIERRE)
+    except TimeoutError:
+        ws.abortar()
 
 
 class Conexion:
@@ -90,6 +103,7 @@ class Servidor:
         self._servidor: asyncio.Server | None = None
         self._conexiones: set[Conexion] = set()
         self._procesos_vivos = 0
+        self._ejecutor: concurrent.futures.ThreadPoolExecutor | None = None
         self.enrutador.registrar("puente.info", self._info)
 
     async def _info(self, params: dict, conexion: Conexion) -> dict:
@@ -115,12 +129,15 @@ class Servidor:
             return
         self._servidor.close()
         for con in list(self._conexiones):
-            await con._ws.cerrar(1001)
+            await _cerrar_acotado(con._ws, 1001)
         try:
             await asyncio.wait_for(self._servidor.wait_closed(), 5)
         except TimeoutError:
             log.warning("Algunas conexiones tardaron en cerrarse")
         self._servidor = None
+        if self._ejecutor is not None:
+            self._ejecutor.shutdown(wait=False)
+            self._ejecutor = None
 
     def _autorizar(self, cabeceras: dict[str, str]) -> bool:
         esperado = f"Bearer {self.config.token}".encode()
@@ -144,11 +161,14 @@ class Servidor:
                 tarea.add_done_callback(tareas.discard)
         finally:
             self._conexiones.discard(con)
-            for tarea in tareas:
+            pendientes = [*tareas, escritora]
+            for tarea in pendientes:
                 tarea.cancel()
-            escritora.cancel()
+            # Esperar (acotado) a que los manejadores en vuelo terminen antes
+            # de ejecutar los ganchos de limpieza.
+            await asyncio.wait(pendientes, timeout=TIEMPO_TAREAS)
             con._limpiar()
-            await ws.cerrar()
+            await _cerrar_acotado(ws)
 
     async def _despachar(self, texto: str, con: Conexion) -> None:
         con._responder(await self.enrutador.despachar(texto, con))
@@ -161,16 +181,27 @@ class Servidor:
         elif antes >= 1 and self._procesos_vivos == 0:
             self._lanzar(self.config.comando_wake_unlock)
 
-    @staticmethod
-    def _lanzar(comando: list[str]) -> None:
-        try:
-            subprocess.run(
-                comando,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=5,
-                check=False,
-            )
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            pass
+    def _lanzar(self, comando: list[str]) -> None:
+        # Un solo hilo: lock/unlock se ejecutan en orden y sin bloquear el bucle.
+        if self._ejecutor is None:
+            self._ejecutor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self._ejecutor.submit(_ejecutar_comando, comando)
+
+
+def _ejecutar_comando(comando: list[str]) -> None:
+    try:
+        subprocess.run(
+            comando,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+            start_new_session=True,
+        )
+    except FileNotFoundError:
+        pass
+    except subprocess.TimeoutExpired:
+        log.warning("El comando %s tardó demasiado", comando[0])
+    except OSError as e:
+        log.warning("No se pudo ejecutar %s: %s", comando[0], e)
