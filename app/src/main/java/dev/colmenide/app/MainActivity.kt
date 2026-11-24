@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -18,6 +17,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.colmenide.app.configuracion.ConfiguracionViewModel
 import dev.colmenide.app.configuracion.PantallaConfiguracion
 import dev.colmenide.app.configuracion.Paso
+import dev.colmenide.app.espacio.EspacioViewModel
+import dev.colmenide.app.espacio.PantallaEspacio
 import dev.colmenide.app.proyectos.InicioViewModel
 import dev.colmenide.app.proyectos.PantallaInicio
 import dev.colmenide.app.puente.PantallaPuente
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
                         // El puente vive a nivel de la Activity: reconecta solo en cualquier pantalla.
                         val puente: PuenteViewModel = viewModel(factory = PuenteViewModel.fabrica(app))
                         val navegacion: Navegacion = viewModel()
+                        val espacio: EspacioViewModel = viewModel(factory = EspacioViewModel.fabrica(app))
                         val pila by navegacion.pila.collectAsStateWithLifecycle()
                         LifecycleResumeEffect(Unit) {
                             puente.alVolver()
@@ -54,9 +56,16 @@ class MainActivity : ComponentActivity() {
                                     puente,
                                     alAbrir = { navegacion.ir(Pantalla.Espacio(it)) },
                                     alPuente = { navegacion.ir(Pantalla.Puente) },
+                                    alQuitarProyecto = espacio::olvidarProyecto,
                                 )
                             }
-                            is Pantalla.Espacio -> Text("Proyecto ${pantalla.proyecto}")
+                            is Pantalla.Espacio -> PantallaEspacio(
+                                espacio,
+                                pantalla.proyecto,
+                                puente,
+                                alAtras = { navegacion.atras() },
+                                alPuente = { navegacion.ir(Pantalla.Puente) },
+                            )
                             Pantalla.Puente -> PantallaPuente(
                                 puente,
                                 alRepetirConfiguracion = configuracion::repetir,

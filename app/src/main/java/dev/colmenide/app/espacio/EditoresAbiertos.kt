@@ -1,0 +1,98 @@
+package dev.colmenide.app.espacio
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.colmenide.app.editor.EditorCodigo
+import dev.colmenide.app.editor.LenguajeArchivo
+import dev.colmenide.app.editor.RegistroTextMate
+import dev.colmenide.app.teclas.Atajo
+import dev.colmenide.app.teclas.Modificadores
+import dev.colmenide.app.teclas.atajoEditor
+import io.github.rosemoe.sora.event.ContentChangeEvent
+
+/** Ctrl y Alt de la barra, compartidos por el editor y (en el plan 5) la terminal. */
+class EstadoTeclas {
+    var modificadores by mutableStateOf(Modificadores())
+}
+
+/**
+ * Un editor Sora por pestaña abierta (conserva deshacer/rehacer y la posición). El editor es la
+ * fuente del texto mientras está abierto; cada cambio se pasa a [alEditar].
+ */
+class EditoresAbiertos(
+    private val contexto: Context,
+    private val teclas: EstadoTeclas,
+    private val alEditar: (ruta: String, texto: String) -> Unit,
+    private val alAtajo: (EditorCodigo, Atajo) -> Unit,
+) {
+    private val editores = mutableMapOf<String, EditorCodigo>()
+    private val revisiones = mutableMapOf<String, Int>()
+    private val rutas = mutableMapOf<EditorCodigo, String>()
+    private var cargando = false
+    var tamanoLetra: Float = 15f
+        set(valor) {
+            field = valor
+            editores.values.forEach { it.setTextSize(valor) }
+        }
+
+    /** El editor de [doc], creado la primera vez; si el disco cambió (revisionDisco), se recarga. */
+    fun editor(doc: Documento): EditorCodigo {
+        val e = editores.getOrPut(doc.ruta) { crear(doc) }
+        if (revisiones[doc.ruta] != doc.revisionDisco) {
+            recargar(e, doc.texto)
+            revisiones[doc.ruta] = doc.revisionDisco
+        }
+        return e
+    }
+
+    /** Libera los editores de pestañas que ya no están abiertas. */
+    fun retener(abiertas: Collection<String>) {
+        (editores.keys - abiertas.toSet()).forEach { ruta ->
+            editores.remove(ruta)?.let { rutas.remove(it); it.release() }
+            revisiones.remove(ruta)
+        }
+    }
+
+    fun cerrarTodos() = retener(emptyList())
+
+    private fun crear(doc: Documento): EditorCodigo {
+        RegistroTextMate.asegurar(contexto)
+        val e = EditorCodigo(contexto)
+        e.colorScheme = RegistroTextMate.esquema()
+        e.setEditorLanguage(RegistroTextMate.lenguaje(LenguajeArchivo.alcance(doc.ruta)))
+        e.setTextSize(tamanoLetra)
+        cargando = true
+        e.setText(doc.texto)
+        cargando = false
+        revisiones[doc.ruta] = doc.revisionDisco
+        rutas[e] = doc.ruta
+        e.subscribeAlways(ContentChangeEvent::class.java) {
+            if (!cargando) rutas[e]?.let { ruta -> alEditar(ruta, e.text.toString()) }
+        }
+        e.interceptor = interceptor@{ texto ->
+            val m = teclas.modificadores
+            if (!m.activo) return@interceptor false
+            teclas.modificadores = Modificadores()
+            if (m.ctrl && texto.length == 1) {
+                val atajo = atajoEditor(texto[0]) ?: return@interceptor false
+                alAtajo(e, atajo)
+                true
+            } else {
+                false
+            }
+        }
+        return e
+    }
+
+    /** Sustituye el texto por el del disco, intentando dejar el cursor en la misma línea. */
+    private fun recargar(e: EditorCodigo, texto: String) {
+        val linea = e.cursor.leftLine
+        cargando = true
+        e.setText(texto)
+        cargando = false
+        val lineas = e.text.lineCount
+        if (lineas > 0) e.setSelection(linea.coerceAtMost(lineas - 1), 0)
+    }
+}

@@ -1,0 +1,222 @@
+package dev.colmenide.app.espacio
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.colmenide.app.Aplicacion
+import dev.colmenide.app.archivos.ArchivosRemotos
+import dev.colmenide.app.proyectos.InicioViewModel
+import dev.colmenide.app.puente.CanalPuente
+import dev.colmenide.app.puente.ErrorPuente
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Estado del proyecto abierto: árbol, pestañas, documentos y vigilancia de cambios. Uno por Activity. */
+class EspacioViewModel(
+    private val canal: CanalPuente,
+    borradores: Borradores,
+    retardoGuardado: Duration = 1500.milliseconds,
+    io: CoroutineContext = Dispatchers.IO,
+) : ViewModel() {
+    private val archivos = ArchivosRemotos(canal)
+    private val guardado = GuardadoDocumentos(archivos, borradores, viewModelScope, retardoGuardado = retardoGuardado, io = io)
+
+    private val _proyecto = MutableStateFlow<String?>(null)
+    val proyecto: StateFlow<String?> = _proyecto.asStateFlow()
+    private val _arbol = MutableStateFlow<List<Nodo>>(emptyList())
+    val arbol: StateFlow<List<Nodo>> = _arbol.asStateFlow()
+    private val _pestanas = MutableStateFlow(Pestanas())
+    val pestanas: StateFlow<Pestanas> = _pestanas.asStateFlow()
+    val documentos: StateFlow<Map<String, Documento>> = guardado.documentos
+    private val _noEditables = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Pestañas de archivos que no se pueden editar (ruta → motivo). */
+    val noEditables: StateFlow<Map<String, String>> = _noEditables.asStateFlow()
+    private val _aviso = MutableStateFlow<String?>(null)
+    val aviso: StateFlow<String?> = _aviso.asStateFlow()
+
+    private var arbolActual: ArbolArchivos? = null
+    private var trabajos: List<Job> = emptyList()
+    @Volatile private var vigilancia: String? = null
+
+    fun abrirProyecto(nombre: String) {
+        if (_proyecto.value == nombre) return
+        cerrarProyecto()
+        _proyecto.value = nombre
+        val arbol = ArbolArchivos(nombre, archivos::listar)
+        arbolActual = arbol
+        trabajos = listOf(
+            viewModelScope.launch { arbol.nodos.collect { _arbol.value = it } },
+            // Con cada conexión nueva: vigilar de nuevo, recargar el árbol y reintentar lo no guardado.
+            viewModelScope.launch {
+                canal.clientes.collect {
+                    intentar {
+                        vigilancia = archivos.vigilar(nombre, 1.0)
+                        arbol.refrescar(emptyList(), todo = true)
+                    }
+                    guardado.guardarTodo()
+                }
+            },
+            viewModelScope.launch {
+                canal.eventos.collect { evento ->
+                    if (evento.nombre != "archivos.cambio") return@collect
+                    if (evento.params["vigilancia_id"]?.jsonPrimitive?.content != vigilancia) return@collect
+                    val rutas = evento.params["rutas"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+                    val truncado = evento.params["truncado"]?.jsonPrimitive?.booleanOrNull == true
+                    intentar { arbol.refrescar(rutas, todo = truncado) }
+                    val abiertas = guardado.documentos.value.keys
+                    val afectadas = if (truncado) abiertas else abiertas.filter { it in rutas }
+                    afectadas.forEach { intentar { guardado.cambioExterno(it) } }
+                }
+            },
+            viewModelScope.launch { intentar { arbol.cargar() } },
+        )
+    }
+
+    fun cerrarProyecto() {
+        if (_proyecto.value == null) return
+        trabajos.forEach { it.cancel() }
+        trabajos = emptyList()
+        val abiertas = _pestanas.value.abiertas
+        val id = vigilancia
+        vigilancia = null
+        viewModelScope.launch {
+            abiertas.forEach { runCatching { guardado.cerrar(it) } }
+            if (id != null) runCatching { archivos.dejarDeVigilar(id) }
+        }
+        _proyecto.value = null
+        arbolActual = null
+        _arbol.value = emptyList()
+        _pestanas.value = Pestanas()
+        _noEditables.value = emptyMap()
+        _aviso.value = null
+    }
+
+    /** El proyecto se va a renombrar o borrar desde Inicio: si es el abierto, se cierra. */
+    fun olvidarProyecto(nombre: String) {
+        if (_proyecto.value == nombre) cerrarProyecto()
+    }
+
+    fun abrirArchivo(ruta: String) {
+        val anterior = _pestanas.value.activa
+        viewModelScope.launch {
+            if (anterior != null && anterior != ruta) intentar { guardado.guardar(anterior) }
+            intentar {
+                when (val apertura = guardado.abrir(ruta)) {
+                    is Apertura.Abierto -> _noEditables.update { it - ruta }
+                    is Apertura.NoEditable -> _noEditables.update { it + (ruta to apertura.motivo) }
+                }
+                _pestanas.update { it.abrir(ruta) }
+            }
+        }
+    }
+
+    fun activar(ruta: String) {
+        val anterior = _pestanas.value.activa
+        _pestanas.update { it.activar(ruta) }
+        if (anterior != null && anterior != ruta) viewModelScope.launch { intentar { guardado.guardar(anterior) } }
+    }
+
+    fun cerrarPestana(ruta: String) {
+        _pestanas.update { it.cerrar(ruta) }
+        _noEditables.update { it - ruta }
+        viewModelScope.launch { intentar { guardado.cerrar(ruta) } }
+    }
+
+    fun editar(ruta: String, texto: String) = guardado.editar(ruta, texto)
+
+    fun guardar(ruta: String? = _pestanas.value.activa) {
+        if (ruta != null) viewModelScope.launch { intentar { guardado.guardar(ruta) } }
+    }
+
+    fun guardarTodo() {
+        viewModelScope.launch { intentar { guardado.guardarTodo() } }
+    }
+
+    fun resolver(ruta: String, conservarMio: Boolean) {
+        viewModelScope.launch { intentar { guardado.resolver(ruta, conservarMio) } }
+    }
+
+    fun descartarRecuperado(ruta: String) = guardado.descartarRecuperado(ruta)
+
+    fun descartarAviso() {
+        _aviso.value = null
+    }
+
+    fun alternarCarpeta(ruta: String) {
+        val arbol = arbolActual ?: return
+        viewModelScope.launch { intentar { arbol.alternar(ruta) } }
+    }
+
+    fun crear(padre: String, nombre: String, carpeta: Boolean) {
+        val arbol = arbolActual ?: return
+        val ruta = archivos.unir(padre, nombre)
+        viewModelScope.launch {
+            intentar {
+                if (carpeta) archivos.crear(ruta, carpeta = true) else archivos.escribir(ruta, "")
+                arbol.refrescar(listOf(ruta))
+                arbol.revelar(ruta)
+                if (!carpeta) abrirArchivo(ruta)
+            }
+        }
+    }
+
+    fun renombrar(ruta: String, nombreNuevo: String) {
+        val arbol = arbolActual ?: return
+        val nueva = archivos.unir(padreDe(ruta), nombreNuevo)
+        viewModelScope.launch {
+            intentar {
+                // Lo que esté pendiente se guarda antes con la ruta vieja.
+                guardado.documentos.value.keys.filter { estaDentro(it, ruta) }.forEach { guardado.guardar(it) }
+                archivos.renombrar(ruta, nueva)
+                guardado.renombrado(ruta, nueva)
+                _pestanas.update { it.renombrar(ruta, nueva) }
+                _noEditables.update { m -> m.mapKeys { (k, _) -> if (estaDentro(k, ruta)) nueva + k.removePrefix(ruta) else k } }
+                arbol.refrescar(listOf(ruta, nueva))
+            }
+        }
+    }
+
+    fun borrar(ruta: String) {
+        val arbol = arbolActual ?: return
+        viewModelScope.launch {
+            intentar {
+                archivos.borrar(ruta)
+                guardado.olvidarBajo(ruta)
+                _pestanas.update { it.quitarBajo(ruta) }
+                _noEditables.update { m -> m.filterKeys { !estaDentro(it, ruta) } }
+                arbol.refrescar(listOf(ruta))
+            }
+        }
+    }
+
+    private suspend fun intentar(bloque: suspend () -> Unit) {
+        try {
+            bloque()
+        } catch (e: ErrorPuente) {
+            _aviso.value = InicioViewModel.explicar(e)
+        }
+    }
+
+    override fun onCleared() {
+        cerrarProyecto()
+    }
+
+    companion object {
+        fun fabrica(app: Aplicacion) = viewModelFactory {
+            initializer { EspacioViewModel(app.canal, Borradores(File(app.filesDir, "borradores"))) }
+        }
+    }
+}

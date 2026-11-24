@@ -1,0 +1,154 @@
+package dev.colmenide.app.espacio
+
+import dev.colmenide.app.PuenteDePrueba
+import dev.colmenide.app.puente.CanalPuente
+import dev.colmenide.app.puente.ClientePuente
+import dev.colmenide.app.puente.ClientePuenteOkHttp
+import dev.colmenide.app.puente.ErrorPuente
+import dev.colmenide.app.puente.Evento
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class EspacioViewModelTest {
+    @get:Rule val temporal = TemporaryFolder()
+
+    /** Canal cuyo cliente se puede cambiar, como cuando la app reconecta. */
+    private class CanalCambiable : CanalPuente {
+        val actual = MutableStateFlow<ClientePuente?>(null)
+        override suspend fun llamar(metodo: String, params: JsonObject): JsonObject =
+            (actual.value ?: throw ErrorPuente("DESCONECTADO", "sin conexión")).llamar(metodo, params)
+        override val eventos: Flow<Evento> = actual.flatMapLatest { it?.eventos ?: emptyFlow() }
+        override val clientes: Flow<ClientePuente> = actual.filterNotNull()
+    }
+
+    private lateinit var principal: ExecutorCoroutineDispatcher
+    private lateinit var puente: PuenteDePrueba.EnMarcha
+    private val canal = CanalCambiable()
+    private val clientes = mutableListOf<ClientePuenteOkHttp>()
+    private lateinit var borradores: Borradores
+
+    private suspend fun conectarNuevo() {
+        val c = ClientePuenteOkHttp(puente.puerto, puente.token)
+        assertTrue(c.conectar())
+        clientes += c
+        canal.actual.value = c
+    }
+
+    @Before fun preparar() = runBlocking {
+        principal = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        Dispatchers.setMain(principal)
+        puente = PuenteDePrueba.arrancar()
+        File(puente.raiz, "p/src").mkdirs()
+        File(puente.raiz, "p/a.py").writeText("a = 1\n")
+        File(puente.raiz, "p/b.py").writeText("b = 1\n")
+        File(puente.raiz, "p/src/c.py").writeText("c = 1\n")
+        borradores = Borradores(temporal.newFolder("borradores"))
+        conectarNuevo()
+    }
+
+    @After fun terminar() {
+        clientes.forEach { it.cerrar() }
+        puente.detener()
+        Dispatchers.resetMain()
+        principal.close()
+    }
+
+    private suspend fun esperar(motivo: String, condicion: () -> Boolean) {
+        try {
+            withTimeout(8.seconds) { while (!condicion()) delay(50) }
+        } catch (e: Exception) {
+            throw AssertionError("No pasó a tiempo: $motivo")
+        }
+    }
+
+    private fun vm(retardoGuardado: kotlin.time.Duration = 1.5.seconds) =
+        EspacioViewModel(canal, borradores, retardoGuardado = retardoGuardado)
+
+    @Test fun test_abre_el_proyecto_y_sus_archivos() = runBlocking<Unit> {
+        val vm = vm()
+        vm.abrirProyecto("p")
+        esperar("árbol cargado") { vm.arbol.value.map { it.ruta } == listOf("p/src", "p/a.py", "p/b.py") }
+        vm.abrirArchivo("p/a.py")
+        esperar("pestaña abierta") { vm.documentos.value["p/a.py"]?.texto == "a = 1\n" }
+        assertEquals("p/a.py", vm.pestanas.value.activa)
+    }
+
+    @Test fun test_al_reconectar_se_vuelve_a_vigilar() = runBlocking<Unit> {
+        val vm = vm()
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("documento abierto") { vm.documentos.value.containsKey("p/a.py") }
+        // Se corta la conexión: la vigilancia del cliente viejo muere con él.
+        clientes.last().cerrar()
+        conectarNuevo()
+        delay(1500) // la nueva vigilancia toma su foto inicial
+        File(puente.raiz, "p/a.py").writeText("a = 2\n")
+        esperar("cambio externo recargado") { vm.documentos.value["p/a.py"]?.texto == "a = 2\n" }
+        File(puente.raiz, "p/nuevo.py").writeText("")
+        esperar("árbol refrescado") { vm.arbol.value.any { it.ruta == "p/nuevo.py" } }
+    }
+
+    @Test fun test_cambiar_de_pestana_guarda_la_anterior() = runBlocking<Unit> {
+        val vm = vm(retardoGuardado = 60.seconds)
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("a.py abierto") { vm.documentos.value.containsKey("p/a.py") }
+        vm.editar("p/a.py", "a = 99\n")
+        vm.abrirArchivo("p/b.py")
+        esperar("a.py guardado al cambiar") { File(puente.raiz, "p/a.py").readText() == "a = 99\n" }
+        assertEquals("p/b.py", vm.pestanas.value.activa)
+    }
+
+    @Test fun test_borrar_carpeta_cierra_sus_pestanas_y_borradores() = runBlocking<Unit> {
+        val vm = vm(retardoGuardado = 60.seconds)
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/src/c.py")
+        esperar("c.py abierto") { vm.documentos.value.containsKey("p/src/c.py") }
+        vm.editar("p/src/c.py", "c = 2\n")
+        esperar("borrador escrito") { borradores.leer("p/src/c.py") != null }
+        vm.borrar("p/src")
+        esperar("pestaña cerrada") { vm.pestanas.value.abiertas.isEmpty() }
+        assertFalse(File(puente.raiz, "p/src").exists())
+        assertNull(borradores.leer("p/src/c.py"))
+        assertFalse(vm.documentos.value.containsKey("p/src/c.py"))
+    }
+
+    @Test fun test_crear_y_renombrar_archivo() = runBlocking<Unit> {
+        val vm = vm()
+        vm.abrirProyecto("p")
+        esperar("árbol cargado") { vm.arbol.value.isNotEmpty() }
+        vm.crear("p/src", "nuevo.py", carpeta = false)
+        esperar("nuevo abierto") { vm.pestanas.value.activa == "p/src/nuevo.py" }
+        assertTrue(vm.arbol.value.any { it.ruta == "p/src/nuevo.py" })
+        vm.renombrar("p/src/nuevo.py", "otro.py")
+        esperar("renombrado") { vm.pestanas.value.activa == "p/src/otro.py" }
+        assertTrue(File(puente.raiz, "p/src/otro.py").exists())
+        assertTrue(vm.documentos.value.containsKey("p/src/otro.py"))
+    }
+}

@@ -54,7 +54,13 @@ import dev.colmenide.app.ui.DialogoTexto
 import dev.colmenide.app.ui.Icono
 
 @Composable
-fun PantallaInicio(vm: InicioViewModel, puente: PuenteViewModel, alAbrir: (String) -> Unit, alPuente: () -> Unit) {
+fun PantallaInicio(
+    vm: InicioViewModel,
+    puente: PuenteViewModel,
+    alAbrir: (String) -> Unit,
+    alPuente: () -> Unit,
+    alQuitarProyecto: (String) -> Unit = {},
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var creando by rememberSaveable { mutableStateOf(false) }
     var renombrando by rememberSaveable { mutableStateOf<String?>(null) }
@@ -137,7 +143,10 @@ fun PantallaInicio(vm: InicioViewModel, puente: PuenteViewModel, alAbrir: (Strin
             alCancelar = { renombrando = null },
             alConfirmar = { nuevo ->
                 renombrando = null
-                if (nuevo != viejo) vm.renombrar(viejo, nuevo)
+                if (nuevo != viejo) {
+                    alQuitarProyecto(viejo)
+                    vm.renombrar(viejo, nuevo)
+                }
             },
         )
     }
@@ -149,6 +158,7 @@ fun PantallaInicio(vm: InicioViewModel, puente: PuenteViewModel, alAbrir: (Strin
             alCancelar = { borrando = null },
             alConfirmar = {
                 borrando = null
+                alQuitarProyecto(nombre)
                 vm.borrar(nombre)
             },
         )
