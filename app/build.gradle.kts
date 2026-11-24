@@ -34,6 +34,13 @@ android {
         compose = true
     }
 
+    // La terminal de Termux trae libtermux.so para crear procesos locales; aquí los crea el puente.
+    packaging {
+        jniLibs {
+            excludes += "**/libtermux.so"
+        }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -58,6 +65,7 @@ dependencies {
     implementation(platform(libs.sora.bom))
     implementation(libs.sora.editor)
     implementation(libs.sora.textmate)
+    implementation(libs.termux.terminal.view)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

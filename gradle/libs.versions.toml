@@ -8,6 +8,7 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 okhttp = "5.5.1"
 sora = "0.24.7"
+termux = "v0.118.3"
 junit = "4.13.2"
 
 [libraries]
@@ -25,6 +26,7 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 sora-bom = { group = "io.github.rosemoe", name = "editor-bom", version.ref = "sora" }
 sora-editor = { group = "io.github.rosemoe", name = "editor" }
 sora-textmate = { group = "io.github.rosemoe", name = "language-textmate" }
+termux-terminal-view = { group = "com.github.termux.termux-app", name = "terminal-view", version.ref = "termux" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

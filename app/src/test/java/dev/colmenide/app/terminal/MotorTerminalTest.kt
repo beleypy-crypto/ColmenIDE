@@ -1,0 +1,60 @@
+package dev.colmenide.app.terminal
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+
+class MotorTerminalTest {
+    private val enviado = ByteArrayOutputStream()
+    private val motor = MotorTerminal(40, 10) { enviado.write(it) }
+
+    @Test fun test_texto_y_saltos_de_linea() {
+        motor.recibir("hola\r\nmundo".toByteArray())
+        val texto = motor.texto()
+        assertTrue(texto, texto.contains("hola"))
+        assertTrue(texto, texto.contains("mundo"))
+    }
+
+    @Test fun test_colores_ansi_no_ensucian_el_texto() {
+        motor.recibir("\u001b[31mrojo\u001b[0m normal".toByteArray())
+        val texto = motor.texto()
+        assertTrue(texto, texto.contains("rojo normal"))
+        assertFalse(texto, texto.contains("[31m"))
+    }
+
+    @Test fun test_utf8_partido_entre_eventos() {
+        val bytes = "ñ😀".toByteArray(Charsets.UTF_8)
+        motor.recibir(bytes.copyOfRange(0, 1))
+        motor.recibir(bytes.copyOfRange(1, 4))
+        motor.recibir(bytes.copyOfRange(4, bytes.size))
+        assertTrue(motor.texto(), motor.texto().contains("ñ😀"))
+    }
+
+    @Test fun test_redimensionar() {
+        assertTrue(motor.redimensionar(50, 12))
+        assertFalse(motor.redimensionar(50, 12))
+        assertEquals(50, motor.emulador.mColumns)
+        assertEquals(12, motor.emulador.mRows)
+    }
+
+    @Test fun test_reiniciar_con_historial() {
+        motor.recibir("viejo".toByteArray())
+        motor.reiniciar("nuevo\r\n".toByteArray())
+        assertTrue(motor.texto().contains("nuevo"))
+        assertFalse(motor.texto().contains("viejo"))
+    }
+
+    @Test fun test_respuestas_del_emulador_van_al_puente() {
+        motor.recibir("\u001b[6n".toByteArray())
+        assertEquals("\u001b[1;1R", enviado.toString(Charsets.UTF_8))
+    }
+
+    @Test fun test_avisa_de_cambios() {
+        var cambios = 0
+        motor.alCambiar = { cambios++ }
+        motor.recibir("x".toByteArray())
+        assertEquals(1, cambios)
+    }
+}

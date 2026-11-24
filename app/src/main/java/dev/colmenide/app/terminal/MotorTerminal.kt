@@ -1,0 +1,102 @@
+package dev.colmenide.app.terminal
+
+import com.termux.terminal.TerminalColors
+import com.termux.terminal.TerminalEmulator
+import com.termux.terminal.TerminalOutput
+import com.termux.terminal.TerminalSession
+import com.termux.terminal.TerminalSessionClient
+import com.termux.terminal.TextStyle
+
+/** Filas de historial que guarda cada terminal en la app. */
+private const val FILAS_HISTORIAL = 5000
+
+/**
+ * Emulador de terminal de Termux alimentado con la salida que llega del puente. Lo que el
+ * emulador tiene que contestar (p. ej. la posición del cursor) va a [alEnviar].
+ * Se usa siempre desde el hilo principal.
+ */
+class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray) -> Unit) {
+    private var columnas = columnas
+    private var filas = filas
+    private var anchoCelda = 10
+    private var altoCelda = 20
+
+    /** Se llama cada vez que cambia la pantalla (para redibujar). */
+    var alCambiar: () -> Unit = {}
+
+    private val salida = object : TerminalOutput() {
+        override fun write(data: ByteArray, offset: Int, count: Int) = alEnviar(data.copyOfRange(offset, offset + count))
+        override fun titleChanged(oldTitle: String?, newTitle: String?) = Unit
+        override fun onCopyTextToClipboard(text: String?) = Unit
+        override fun onPasteTextFromClipboard() = Unit
+        override fun onBell() = Unit
+        override fun onColorsChanged() = alCambiar()
+    }
+
+    var emulador: TerminalEmulator = nuevo()
+        private set
+
+    fun recibir(datos: ByteArray) {
+        if (datos.isEmpty()) return
+        emulador.append(datos, datos.size)
+        alCambiar()
+    }
+
+    /** Empieza de cero con la salida guardada por el puente (al adjuntar o resincronizar). */
+    fun reiniciar(historial: ByteArray) {
+        emulador = nuevo()
+        recibir(historial)
+        alCambiar()
+    }
+
+    /** Cambia el tamaño en caracteres; devuelve si cambió (hay que avisar al puente). */
+    fun redimensionar(columnas: Int, filas: Int, anchoCelda: Int = this.anchoCelda, altoCelda: Int = this.altoCelda): Boolean {
+        this.anchoCelda = anchoCelda
+        this.altoCelda = altoCelda
+        if (columnas == this.columnas && filas == this.filas) return false
+        this.columnas = columnas
+        this.filas = filas
+        emulador.resize(columnas, filas, anchoCelda, altoCelda)
+        alCambiar()
+        return true
+    }
+
+    /** Todo el texto (historial y pantalla), para copiarlo. */
+    fun texto(): String = emulador.screen.transcriptText
+
+    /** Pega texto como lo hace Termux (con «bracketed paste» si el programa lo pidió). */
+    fun pegar(texto: String) = emulador.paste(texto)
+
+    private fun nuevo() = TerminalEmulator(salida, columnas, filas, anchoCelda, altoCelda, FILAS_HISTORIAL, ClienteMudo)
+
+    companion object {
+        init {
+            // Colores de la marca para todas las terminales.
+            TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_BACKGROUND] = 0xFF1A1209.toInt()
+            TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_FOREGROUND] = 0xFFFFF3D1.toInt()
+            TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_CURSOR] = 0xFFF5A800.toInt()
+        }
+
+        const val COLOR_FONDO: Int = 0xFF1A1209.toInt()
+    }
+}
+
+/** El emulador pide un cliente para avisos y registros; aquí no se necesitan. */
+private object ClienteMudo : TerminalSessionClient {
+    override fun onTextChanged(changedSession: TerminalSession) = Unit
+    override fun onTitleChanged(changedSession: TerminalSession) = Unit
+    override fun onSessionFinished(finishedSession: TerminalSession) = Unit
+    override fun onCopyTextToClipboard(session: TerminalSession, text: String?) = Unit
+    override fun onPasteTextFromClipboard(session: TerminalSession?) = Unit
+    override fun onBell(session: TerminalSession) = Unit
+    override fun onColorsChanged(session: TerminalSession) = Unit
+    override fun onTerminalCursorStateChange(state: Boolean) = Unit
+    override fun getTerminalCursorStyle(): Int? = null
+    override fun logError(tag: String?, message: String?) = Unit
+    override fun logWarn(tag: String?, message: String?) = Unit
+    override fun logInfo(tag: String?, message: String?) = Unit
+    override fun logDebug(tag: String?, message: String?) = Unit
+    override fun logVerbose(tag: String?, message: String?) = Unit
+    override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) = Unit
+    override fun logStackTrace(tag: String?, e: Exception?) = Unit
+}
