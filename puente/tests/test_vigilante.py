@@ -162,3 +162,12 @@ async def test_conserva_cambios_si_la_cola_esta_llena(crear_puente, crear_client
     (puente.config.raiz / "p" / "b.txt").write_text("x")
     ev = await cliente.esperar_evento("archivos.cambio", _con(["p/b.txt"]))
     assert "p/a.txt" in ev["rutas"]
+
+
+def test_escanear_ignora_los_temporales_del_puente(tmp_path):
+    carpeta = tmp_path / "p"
+    carpeta.mkdir()
+    (carpeta / "a.py").write_text("x")
+    (carpeta / ".puente-84b8706e9e8d7fce.tmp").write_text("x")
+    snap, _ = escanear(carpeta, carpeta)
+    assert list(snap) == ["a.py"]

@@ -46,6 +46,8 @@ def escanear(base: Path, inicio: Path, limite: int = MAX_ENTRADAS) -> tuple[Inst
         except OSError:
             continue
         for entrada in entradas:
+            if entrada.name.startswith(".puente-") and entrada.name.endswith(".tmp"):
+                continue  # temporal de escritura atómica del propio puente
             try:
                 es_carpeta = entrada.is_dir(follow_symlinks=False)
                 if es_carpeta and entrada.name in IGNORADAS:

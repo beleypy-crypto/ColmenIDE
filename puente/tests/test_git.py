@@ -309,7 +309,7 @@ async def test_comando_lento_da_git_error_por_tiempo(cliente, puente, monkeypatc
     gancho.chmod(0o755)
     (puente.config.raiz / "p" / "a.txt").write_text("x")
     await cliente.llamar("git.preparar", repo="p", rutas=["a.txt"])
-    monkeypatch.setattr(modulo, "TIEMPO_COMANDO", 0.5)
+    monkeypatch.setattr(modulo, "TIEMPO_COMMIT", 0.5)
     with pytest.raises(ErrorRemoto) as e:
         await cliente.llamar("git.commit", repo="p", mensaje="lento")
     assert e.value.codigo == "GIT_ERROR"
@@ -374,3 +374,109 @@ async def test_ramas_en_repo_recien_iniciado(cliente):
     await cliente.llamar("git.iniciar", repo="p")
     r = await cliente.llamar("git.ramas", repo="p")
     assert r["ramas"] == [{"nombre": "main", "actual": True}]
+
+
+# --- ronda final de correcciones ---------------------------------------
+
+
+def _gancho(repo: Path, cuerpo: str) -> None:
+    ruta = repo / ".git" / "hooks" / "pre-commit"
+    ruta.write_text("#!/bin/sh\n" + cuerpo)
+    ruta.chmod(0o755)
+
+
+async def _repo_con_cambio(cliente, puente) -> Path:
+    await cliente.llamar("git.iniciar", repo="p")
+    await identidad(cliente)
+    repo = puente.config.raiz / "p"
+    (repo / "f.txt").write_text("x")
+    await cliente.llamar("git.preparar", repo="p", rutas=["f.txt"])
+    return repo
+
+
+async def test_commit_sobrevive_a_la_desconexion_del_cliente(cliente, puente):
+    import asyncio
+
+    repo = await _repo_con_cambio(cliente, puente)
+    _gancho(repo, "sleep 1\n")
+    llamada = asyncio.create_task(cliente.llamar("git.commit", repo="p", mensaje="lento"))
+    await asyncio.sleep(0.3)
+    await cliente.cerrar()
+    with pytest.raises(ConnectionError):
+        await llamada
+    await asyncio.sleep(2)
+    assert git(repo, "log", "--format=%s").strip() == "lento"
+    assert not (repo / ".git" / "index.lock").exists()
+
+
+async def test_comando_mutante_agotado_recibe_term_antes_de_kill(
+    cliente, puente, tmp_path, monkeypatch
+):
+    import asyncio
+
+    from puente import git as modulo
+
+    monkeypatch.setattr(modulo, "TIEMPO_COMMIT", 0.5)
+    repo = await _repo_con_cambio(cliente, puente)
+    marca = tmp_path / "term.txt"
+    _gancho(repo, f"trap 'echo term > \"{marca}\"; exit 1' TERM\nsleep 30 &\nwait\n")
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("git.commit", repo="p", mensaje="x")
+    assert e.value.codigo == "GIT_ERROR"
+    for _ in range(40):
+        if marca.exists():
+            break
+        await asyncio.sleep(0.05)
+    assert marca.exists()
+    assert not (repo / ".git" / "index.lock").exists()
+
+
+async def test_credenciales_desactivan_el_credential_helper(cliente, puente, remoto):
+    capturado = {}
+    original = puente.sesiones.abrir
+    puente.sesiones.abrir = lambda *a, **k: (capturado.update(k), original(*a, **k))[1]
+    (Path(os.environ["HOME"]) / ".gitconfig").write_text("[credential]\n\thelper = store\n")
+    cred = {"usuario": "ana", "token": "tok-secreto-123"}
+    r = await cliente.llamar("git.clonar", url=url(remoto), destino="a", credenciales=cred)
+    await fin(cliente, r["sesion_id"])
+    comando = capturado["comando"]
+    assert comando.index("credential.helper=") < comando.index("clone")
+    assert comando.startswith("git -c credential.helper= ")
+    assert not (Path(os.environ["HOME"]) / ".git-credentials").exists()
+
+
+async def test_sin_credenciales_no_toca_el_credential_helper(cliente, puente, remoto):
+    capturado = {}
+    original = puente.sesiones.abrir
+    puente.sesiones.abrir = lambda *a, **k: (capturado.update(k), original(*a, **k))[1]
+    r = await cliente.llamar("git.clonar", url=url(remoto), destino="a")
+    await fin(cliente, r["sesion_id"])
+    assert "credential.helper" not in capturado["comando"]
+
+
+def test_askpass_usa_el_shell_de_prefix(tmp_path, monkeypatch):
+    from puente.git import crear_askpass
+
+    monkeypatch.setenv("PREFIX", "/data/usr")
+    assert crear_askpass(tmp_path).read_text().startswith("#!/data/usr/bin/sh\n")
+    monkeypatch.delenv("PREFIX")
+    assert crear_askpass(tmp_path).read_text().startswith("#!/bin/sh\n")
+
+
+async def test_comandos_de_lectura_no_toman_bloqueos_opcionales(cliente, puente, monkeypatch):
+    import asyncio
+
+    entornos = []
+    original = asyncio.create_subprocess_exec
+
+    async def espia(*args, **kwargs):
+        entornos.append((args, kwargs["env"]))
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", espia)
+    await cliente.llamar("git.iniciar", repo="p")
+    await cliente.llamar("git.estado", repo="p")
+    estado = [e for a, e in entornos if "status" in a]
+    iniciar = [e for a, e in entornos if "init" in a]
+    assert estado and estado[0]["GIT_OPTIONAL_LOCKS"] == "0"
+    assert iniciar and "GIT_OPTIONAL_LOCKS" not in iniciar[0]

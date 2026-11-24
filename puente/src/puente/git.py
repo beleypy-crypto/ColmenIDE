@@ -14,9 +14,10 @@ if TYPE_CHECKING:
     from puente.servidor import Conexion, Servidor
 
 TIEMPO_COMANDO = 60.0
+TIEMPO_COMMIT = 600.0  # los hooks de pre-commit pueden tardar mucho
+GRACIA_TERM = 5.0  # tiempo entre SIGTERM y SIGKILL en comandos que modifican
 
-_ASKPASS = """#!/bin/sh
-case "$1" in
+_ASKPASS = """case "$1" in
   Username*) printf '%s\\n' "$PUENTE_GIT_USUARIO" ;;
   *) printf '%s\\n' "$PUENTE_GIT_TOKEN" ;;
 esac
@@ -36,9 +37,11 @@ def crear_askpass(dir_estado: Path) -> Path:
     """Crea (de forma atómica) ``askpass.sh`` con permisos 0o700 y devuelve su ruta."""
     destino = dir_estado / "askpass.sh"
     temporal = dir_estado / f".askpass-{os.getpid()}.tmp"
+    prefijo = os.environ.get("PREFIX")  # Android no tiene /bin/sh
+    shell = f"{prefijo}/bin/sh" if prefijo else "/bin/sh"
     fd = os.open(temporal, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o700)
     with os.fdopen(fd, "w") as f:
-        f.write(_ASKPASS)
+        f.write(f"#!{shell}\n{_ASKPASS}")
     os.chmod(temporal, 0o700)
     os.replace(temporal, destino)
     return destino
@@ -116,26 +119,89 @@ def _cambio(
     }
 
 
-def _entorno() -> dict[str, str]:
-    return {
+def _entorno(solo_lectura: bool = False) -> dict[str, str]:
+    env = {
         **os.environ,
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_LITERAL_PATHSPECS": "1",
         "GIT_EDITOR": "true",
         "LC_ALL": "C",
     }
+    if solo_lectura:
+        # Que git status no reescriba .git/index ni choque con el git de la terminal.
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+    return env
+
+
+# Procesos git que modifican el repositorio y siguen vivos (para pararlos al cerrar).
+_PROCESOS_MUTANTES: set[asyncio.subprocess.Process] = set()
+_TAREAS_MUTANTES: set[asyncio.Task] = set()
+
+
+def _senalar(proc: asyncio.subprocess.Process, senal: int) -> None:
+    try:
+        os.killpg(proc.pid, senal)
+    except ProcessLookupError:
+        pass
+
+
+async def _comunicar_mutante(
+    proc: asyncio.subprocess.Process, tiempo: float
+) -> tuple[bytes, bytes, bool]:
+    """Espera al proceso; al agotar el tiempo, SIGTERM (git borra sus candados) y SIGKILL tras la gracia."""
+    agotado = False
+    try:
+        try:
+            salida, error = await asyncio.wait_for(proc.communicate(), tiempo)
+        except TimeoutError:
+            agotado = True
+            salida = error = b""
+            _senalar(proc, signal.SIGTERM)
+            try:
+                await asyncio.wait_for(proc.wait(), GRACIA_TERM)
+            except TimeoutError:
+                _senalar(proc, signal.SIGKILL)
+                await proc.wait()
+    finally:
+        _PROCESOS_MUTANTES.discard(proc)
+    return salida, error, agotado
+
+
+async def terminar_mutantes() -> None:
+    """Al cerrar el servidor: SIGTERM a los comandos que modifican y SIGKILL tras la gracia."""
+    procesos = [p for p in _PROCESOS_MUTANTES if p.returncode is None]
+    for p in procesos:
+        _senalar(p, signal.SIGTERM)
+    if procesos:
+        try:
+            await asyncio.wait_for(
+                asyncio.gather(*(p.wait() for p in procesos)), GRACIA_TERM
+            )
+        except TimeoutError:
+            for p in procesos:
+                _senalar(p, signal.SIGKILL)
+    if _TAREAS_MUTANTES:
+        await asyncio.wait(list(_TAREAS_MUTANTES), timeout=GRACIA_TERM)
 
 
 async def _ejecutar(
-    args: list[str], cwd: Path | None = None, codigos_ok: tuple[int, ...] = (0,)
+    args: list[str],
+    cwd: Path | None = None,
+    codigos_ok: tuple[int, ...] = (0,),
+    mutante: bool = False,
+    largo: bool = False,
 ) -> tuple[bytes, str]:
-    """Ejecuta git sin bloquear el bucle; devuelve (stdout, stderr) o lanza el error del protocolo."""
+    """Ejecuta git sin bloquear el bucle; devuelve (stdout, stderr) o lanza el error del protocolo.
+
+    Los comandos ``mutante`` no se matan al cancelarse el manejador (dejarían
+    candados y árboles a medias): corren hasta terminar.
+    """
     try:
         proc = await asyncio.create_subprocess_exec(
             "git",
             *args,
             cwd=cwd,
-            env=_entorno(),
+            env=_entorno(solo_lectura=not mutante),
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -143,17 +209,24 @@ async def _ejecutar(
         )
     except OSError as e:
         raise ErrorPuente("GIT_ERROR", f"No se pudo ejecutar git: {e.strerror or e}.") from e
-    try:
-        salida, error = await asyncio.wait_for(proc.communicate(), TIEMPO_COMANDO)
-    except (TimeoutError, asyncio.CancelledError) as e:
+    tiempo = TIEMPO_COMMIT if largo else TIEMPO_COMANDO
+    if mutante:
+        _PROCESOS_MUTANTES.add(proc)
+        tarea = asyncio.ensure_future(_comunicar_mutante(proc, tiempo))
+        _TAREAS_MUTANTES.add(tarea)
+        tarea.add_done_callback(_TAREAS_MUTANTES.discard)
+        salida, error, agotado = await asyncio.shield(tarea)
+        if agotado:
+            raise ErrorPuente("GIT_ERROR", "git tardó demasiado y se canceló.")
+    else:
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        await proc.wait()
-        if isinstance(e, asyncio.CancelledError):
-            raise
-        raise ErrorPuente("GIT_ERROR", "git tardó demasiado y se canceló.") from None
+            salida, error = await asyncio.wait_for(proc.communicate(), tiempo)
+        except (TimeoutError, asyncio.CancelledError) as e:
+            _senalar(proc, signal.SIGKILL)
+            await proc.wait()
+            if isinstance(e, asyncio.CancelledError):
+                raise
+            raise ErrorPuente("GIT_ERROR", "git tardó demasiado y se canceló.") from None
     texto_error = _decodificar(error).strip()
     if proc.returncode not in codigos_ok:
         if "not a git repository" in texto_error:
@@ -274,7 +347,7 @@ class ModuloGit:
         repo = self._carpeta(params)
         rutas = self._confinadas(repo, _rutas(params))
         if rutas:
-            await _ejecutar(["-C", str(repo), "add", "--", *rutas])
+            await _ejecutar(["-C", str(repo), "add", "--", *rutas], mutante=True)
         return {}
 
     async def _quitar(self, params: dict, conexion: "Conexion") -> dict:
@@ -289,9 +362,11 @@ class ModuloGit:
             [*base, "rev-parse", "--verify", "-q", "HEAD"], codigos_ok=(0, 1)
         )
         if cabeza.strip():
-            await _ejecutar([*base, "restore", "--staged", "--", *rutas])
+            await _ejecutar([*base, "restore", "--staged", "--", *rutas], mutante=True)
         else:
-            await _ejecutar([*base, "rm", "--cached", "-f", "-r", "-q", "--", *rutas])
+            await _ejecutar(
+                [*base, "rm", "--cached", "-f", "-r", "-q", "--", *rutas], mutante=True
+            )
         return {}
 
     async def _commit(self, params: dict, conexion: "Conexion") -> dict:
@@ -301,7 +376,9 @@ class ModuloGit:
             raise ErrorPuente("PARAMS_INVALIDOS", "El mensaje del commit no puede estar vacío.")
         base = ["-C", str(repo)]
         await _ejecutar(
-            [*base, "-c", "user.useConfigOnly=true", "commit", "-m", mensaje]
+            [*base, "-c", "user.useConfigOnly=true", "commit", "-m", mensaje],
+            mutante=True,
+            largo=True,
         )
         salida, _ = await _ejecutar([*base, "rev-parse", "HEAD"])
         return {"hash": _decodificar(salida).strip()}
@@ -311,8 +388,8 @@ class ModuloGit:
         correo = _texto(params, "correo").strip()
         if not nombre or not correo:
             raise ErrorPuente("PARAMS_INVALIDOS", "Indica nombre y correo.")
-        await _ejecutar(["config", "--global", "--", "user.name", nombre])
-        await _ejecutar(["config", "--global", "--", "user.email", correo])
+        await _ejecutar(["config", "--global", "--", "user.name", nombre], mutante=True)
+        await _ejecutar(["config", "--global", "--", "user.email", correo], mutante=True)
         return {}
 
     async def _ramas(self, params: dict, conexion: "Conexion") -> dict:
@@ -348,7 +425,7 @@ class ModuloGit:
         if not nombre or nombre.startswith("-"):
             raise ErrorPuente("PARAMS_INVALIDOS", "Nombre de rama no válido.")
         crear = ["-c"] if params.get("crear", False) else []
-        await _ejecutar(["-C", str(repo), "switch", *crear, nombre])
+        await _ejecutar(["-C", str(repo), "switch", *crear, nombre], mutante=True)
         return {}
 
     async def _iniciar(self, params: dict, conexion: "Conexion") -> dict:
@@ -357,7 +434,7 @@ class ModuloGit:
         if ruta.exists() and not ruta.is_dir():
             raise ErrorPuente("NO_ES_CARPETA", f"No es una carpeta: {repo}.")
         ruta.mkdir(parents=True, exist_ok=True)
-        await _ejecutar(["-C", str(ruta), "init", "-q", "-b", "main"])
+        await _ejecutar(["-C", str(ruta), "init", "-q", "-b", "main"], mutante=True)
         return {}
 
     # --- operaciones largas (sesiones de proceso) -----------------------
@@ -366,6 +443,9 @@ class ModuloGit:
         self, argv: list[str], cwd: Path, params: dict, conexion: "Conexion"
     ) -> dict:
         env = _credenciales(params, self._servidor.config.dir_estado)
+        if params.get("credenciales") is not None:
+            # Un credential.helper (p. ej. store) escribiría el token en disco.
+            argv = ["-c", "credential.helper=", *argv]
         sid = self._servidor.sesiones.abrir(
             tipo="proceso",
             comando=shlex.join(["git", *argv]),

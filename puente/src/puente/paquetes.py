@@ -21,6 +21,11 @@ CATALOGO: dict[str, list[str]] = {
 }
 REQUERIDOS = {"python"}  # el puente corre sobre Python
 
+# Sin esto dpkg puede detenerse a preguntar por archivos de configuración.
+OPCIONES_DPKG = [
+    "-o", "Dpkg::Options::=--force-confdef",
+    "-o", "Dpkg::Options::=--force-confold",
+]
 TIEMPO_DPKG = 15.0
 FORMATO_DPKG = "${Package}\t${db:Status-Status}\t${Version}\t${Installed-Size}\n"
 
@@ -115,7 +120,9 @@ class ModuloPaquetes:
 
     def _lanzar(self, accion: str, id_: str, conexion: "Conexion") -> dict:
         config = self._servidor.config
-        comando = shlex.join([config.comando_pkg, accion, "-y", *CATALOGO[id_]])
+        comando = shlex.join(
+            [config.comando_pkg, accion, "-y", *OPCIONES_DPKG, *CATALOGO[id_]]
+        )
         sid = self._servidor.sesiones.abrir(
             tipo="proceso",
             comando=comando,

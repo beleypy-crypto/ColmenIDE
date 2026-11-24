@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import hashlib
+import logging
 import struct
 from collections.abc import Callable
 
@@ -151,7 +152,13 @@ class ConexionWS:
         self._escritor.close()
 
 
+log = logging.getLogger("puente")
+
+
 async def _responder(escritor: asyncio.StreamWriter, estado: str) -> None:
+    # Solo el estado y la dirección del par: nunca cabeceras (llevan el token).
+    par = escritor.get_extra_info("peername")
+    log.info("Conexión rechazada (%s) desde %s", estado, par[0] if par else "?")
     escritor.write(
         f"HTTP/1.1 {estado}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode()
     )
