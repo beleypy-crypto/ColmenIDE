@@ -41,6 +41,13 @@ class ConfiguracionViewModel(private val app: Aplicacion) : ViewModel() {
         _ui.value = Ui(calcular())
     }
 
+    /** Vuelve a mostrar la configuración desde el principio. */
+    fun repetir() {
+        app.preferencias.pasosHechos = emptySet()
+        app.registro.agregar("Configuración: se repite desde el principio.")
+        _ui.value = Ui(calcular())
+    }
+
     fun instalarPaquetes() = trabajar {
         app.registro.agregar("Instalando Python y Git en Termux…")
         val r = app.termux.ejecutar(

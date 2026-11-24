@@ -6,19 +6,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.colmenide.app.configuracion.ConfiguracionViewModel
 import dev.colmenide.app.configuracion.PantallaConfiguracion
 import dev.colmenide.app.configuracion.Paso
+import dev.colmenide.app.puente.PantallaPuente
+import dev.colmenide.app.puente.PuenteViewModel
 import dev.colmenide.app.ui.Tema
 
 class MainActivity : ComponentActivity() {
@@ -34,9 +32,8 @@ class MainActivity : ComponentActivity() {
                     if (ui.paso != Paso.LISTO) {
                         PantallaConfiguracion(configuracion)
                     } else {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("ColmenIDE está listo", style = MaterialTheme.typography.headlineSmall)
-                        }
+                        val puente: PuenteViewModel = viewModel(factory = PuenteViewModel.fabrica(app))
+                        PantallaPuente(puente, alRepetirConfiguracion = configuracion::repetir)
                     }
                 }
             }
