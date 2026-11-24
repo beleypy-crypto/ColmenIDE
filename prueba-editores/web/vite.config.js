@@ -13,6 +13,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         codemirror: aqui("codemirror.html"),
+        monaco: aqui("monaco.html"),
       },
     },
   },
