@@ -2,7 +2,6 @@
 import math, sys
 from pathlib import Path
 
-SALIDA = Path(sys.argv[1])
 FONDO = "#22180C"
 AMBAR = "#F5A800"
 MIEL = "#FFC53D"
@@ -85,22 +84,24 @@ def dibujar(escala, cx0, cy0, codigo=False, monocromo=None):
             partes.append(glifo_codigo(x, y, r, monocromo or FONDO))
     return "".join(partes)
 
-LADO = 1024
-f = LADO / 951
-cx, cy = LADO / 2 + CENTRO_CELDAS[0] * f, LADO / 2
-# 1) Fiel al boceto (sin la cruz roja), a sangre.
-(SALIDA / "colmenide-logo.svg").write_text(svg(dibujar(f, cx, cy)))
-# 2) Icono adaptable: todo dentro de la zona segura (círculo de 66/108 del lado).
-seguro = (LADO * 33 / 108) * 0.98 / radio_max()
-(SALIDA / "colmenide-icono.svg").write_text(svg(dibujar(seguro, cx, cy)))
-(SALIDA / "colmenide-icono-codigo.svg").write_text(svg(dibujar(seguro, cx, cy, codigo=True)))
-# 3) Capa monocromática (iconos temáticos de Android 13+): solo la forma.
-(SALIDA / "colmenide-monocromo.svg").write_text(svg(dibujar(seguro, cx, cy, monocromo="#000000"), fondo=None))
-# 4) Logotipo horizontal: símbolo + "Colmen" + "IDE".
-s = 0.30
-simb = dibujar(s, 175, 160)
-texto = ('<text x="330" y="196" font-family="Inter Display, Inter, sans-serif" font-weight="800" font-size="118" fill="#FFF3D1">Colmen'
-         '<tspan font-family="JetBrains Mono, monospace" font-weight="800" fill="#FFC53D">IDE</tspan></text>')
-(SALIDA / "colmenide-logotipo.svg").write_text(
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 320" width="1000" height="320"><rect width="1000" height="320" rx="36" fill="{FONDO}"/>{simb}{texto}</svg>\n')
-print(f"escala segura {seguro / f:.3f} del boceto; radio máximo {radio_max():.1f}")
+if __name__ == "__main__":
+    SALIDA = Path(sys.argv[1])
+    LADO = 1024
+    f = LADO / 951
+    cx, cy = LADO / 2 + CENTRO_CELDAS[0] * f, LADO / 2
+    # 1) Fiel al boceto (sin la cruz roja), a sangre.
+    (SALIDA / "colmenide-logo.svg").write_text(svg(dibujar(f, cx, cy)))
+    # 2) Icono adaptable: todo dentro de la zona segura (círculo de 66/108 del lado).
+    seguro = (LADO * 33 / 108) * 0.98 / radio_max()
+    (SALIDA / "colmenide-icono.svg").write_text(svg(dibujar(seguro, cx, cy)))
+    (SALIDA / "colmenide-icono-codigo.svg").write_text(svg(dibujar(seguro, cx, cy, codigo=True)))
+    # 3) Capa monocromática (iconos temáticos de Android 13+): solo la forma.
+    (SALIDA / "colmenide-monocromo.svg").write_text(svg(dibujar(seguro, cx, cy, monocromo="#000000"), fondo=None))
+    # 4) Logotipo horizontal: símbolo + "Colmen" + "IDE".
+    s = 0.30
+    simb = dibujar(s, 175, 160)
+    texto = ('<text x="330" y="196" font-family="Inter Display, Inter, sans-serif" font-weight="800" font-size="118" fill="#FFF3D1">Colmen'
+             '<tspan font-family="JetBrains Mono, monospace" font-weight="800" fill="#FFC53D">IDE</tspan></text>')
+    (SALIDA / "colmenide-logotipo.svg").write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 320" width="1000" height="320"><rect width="1000" height="320" rx="36" fill="{FONDO}"/>{simb}{texto}</svg>\n')
+    print(f"escala segura {seguro / f:.3f} del boceto; radio máximo {radio_max():.1f}")
