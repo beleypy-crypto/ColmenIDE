@@ -40,12 +40,14 @@ SENALES = {"INT": signal.SIGINT, "TERM": signal.SIGTERM, "KILL": signal.SIGKILL}
 _ANSI = re.compile(
     r"\x1b\[[0-?]*[ -/]*[@-~]"  # CSI
     r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"  # OSC
-    r"|\x1b[@-Z\\-_]"  # otras secuencias de un carácter
+    r"|\x1b[()*+][0-9A-Za-z]"  # designación de juego de caracteres
+    r"|\x1b[0-9=>@-Z\\-_]"  # otras secuencias de un carácter
 )
 _URL = re.compile(
     r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})"
 )
 _COLA_URL = 512
+_MAX_ESC_INCOMPLETA = 64
 
 
 class Historial:
@@ -85,9 +87,13 @@ class DetectorUrls:
 
     def _buscar(self, crudo: str, aplazar_final: bool) -> list[str]:
         texto = _ANSI.sub("", crudo)
-        incompleto = texto.find("\x1b")  # secuencia ANSI cortada al final
+        # Una secuencia incompleta solo puede estar al final: se retiene.
+        incompleto = texto.find("\x1b")
         if incompleto >= 0:
-            texto = texto[:incompleto]
+            if len(texto) - incompleto <= _MAX_ESC_INCOMPLETA:
+                texto = texto[:incompleto]
+            else:
+                texto = texto.replace("\x1b", "")
         nuevas = []
         for m in _URL.finditer(texto):
             if aplazar_final and m.end() == len(texto):
@@ -113,6 +119,7 @@ class Sesion:
         self.historial = Historial()
         self.detector = DetectorUrls()
         self.urls: list[str] = []
+        self.miembros_vistos: set[int] = set()
         self.conexiones: set["Conexion"] = set()
         self.desincronizadas: dict["Conexion", asyncio.Task] = {}
         self.terminada = asyncio.Event()
@@ -231,6 +238,7 @@ class GestorSesiones:
             pass
 
     def _finalizar(self, s: Sesion, codigo: int) -> None:
+        s.miembros_vistos.update(self._miembros(s.pid))
         self._leer(s, hasta_agotar=True)  # salida que quedó en el búfer del PTY
         loop = asyncio.get_running_loop()
         loop.remove_reader(s.fd)
@@ -280,6 +288,24 @@ class GestorSesiones:
                 pids.append(int(nombre))
         return pids
 
+    def _supervivientes(self, s: Sesion) -> list[int]:
+        """Miembros vivos de la sesión. Con el líder ya recogido su pid puede haberse
+        reutilizado: solo se consideran los pids vistos mientras vivía."""
+        if s.viva:
+            pids = self._miembros(s.pid)
+            s.miembros_vistos.update(pids)
+            return pids
+        return [p for p in s.miembros_vistos if self._sid_de(p) == s.pid]
+
+    @staticmethod
+    def _sid_de(pid: int) -> int | None:
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                campos = f.read().rsplit(")", 1)[1].split()
+            return int(campos[3]) if campos[0] != "Z" else None
+        except (OSError, IndexError):
+            return None
+
     @staticmethod
     def _matar(pids: list[int], senal: signal.Signals) -> None:
         for pid in pids:
@@ -290,14 +316,14 @@ class GestorSesiones:
 
     async def _terminar(self, s: Sesion) -> None:
         """TERM a toda la sesión del líder; KILL a los 2 s a lo que siga vivo."""
-        self._matar(self._miembros(s.pid), signal.SIGTERM)
+        self._matar(self._supervivientes(s), signal.SIGTERM)
         self._senalar(s, signal.SIGTERM)
         limite = asyncio.get_running_loop().time() + TIEMPO_TERM
         while asyncio.get_running_loop().time() < limite:
-            if s.terminada.is_set() and not self._miembros(s.pid):
+            if s.terminada.is_set() and not self._supervivientes(s):
                 return
             await asyncio.sleep(0.05)
-        self._matar(self._miembros(s.pid), signal.SIGKILL)
+        self._matar(self._supervivientes(s), signal.SIGKILL)
         self._senalar(s, signal.SIGKILL)
         try:
             await asyncio.wait_for(s.terminada.wait(), TIEMPO_TERM)

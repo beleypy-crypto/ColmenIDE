@@ -482,3 +482,38 @@ async def test_el_hijo_restaura_las_senales_ignoradas(cliente):
     ignoradas = int(salida.split("SigIgn:")[1].split()[0], 16)
     assert ignoradas & 0x1000000 == 0  # SIGXFSZ
     assert ignoradas & 0x1000 == 0  # SIGPIPE
+
+
+def test_detector_secuencias_esc_completas_no_ocultan_la_url():
+    for prefijo, sufijo in [("\x1b(B", ""), ("\x1b7", "\x1b8"), ("\x1b=", "\x1b>")]:
+        d = DetectorUrls()
+        datos = f"{prefijo}  Local:   http://localhost:5173/{sufijo}\n".encode()
+        assert d.alimentar(datos) == ["http://127.0.0.1:5173/"], prefijo
+
+
+def test_detector_url_tras_esc_completa_se_halla_al_terminar():
+    d = DetectorUrls()
+    assert d.alimentar(b"\x1b(B ir a http://localhost:4000") == []  # puerto al final: se aplaza
+    assert d.terminar() == ["http://127.0.0.1:4000/"]
+
+
+def test_detector_esc_al_final_del_trozo_y_resto_en_el_siguiente():
+    d = DetectorUrls()
+    assert d.alimentar(b"Local: \x1b") == []
+    assert d.alimentar(b"(B http://localhost:5173/\n") == ["http://127.0.0.1:5173/"]
+
+
+async def test_url_tras_secuencia_esc_en_proceso_real(cliente):
+    sid = await abrir(cliente, r"printf '\033(B  Local:   http://localhost:5173/\n'")
+    params = await cliente.esperar_evento("sesion.url", lambda p: p["sesion_id"] == sid)
+    assert params["url"] == "http://127.0.0.1:5173/"
+
+
+async def test_cerrar_sesion_terminada_no_escanea_ni_senala_pids_ajenos(cliente, puente, monkeypatch):
+    sid = await abrir(cliente, "true")
+    await terminada(cliente, sid)
+    senales = []
+    monkeypatch.setattr(os, "kill", lambda pid, sig: senales.append((pid, sig)))
+    monkeypatch.setattr(puente.sesiones, "_miembros", lambda lider: [999991, 999992])
+    await cliente.llamar("sesiones.cerrar", sesion_id=sid)
+    assert senales == []
