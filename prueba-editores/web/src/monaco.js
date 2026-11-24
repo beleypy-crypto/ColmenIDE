@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import "monaco-editor/features/register.all.js";
 import "monaco-editor/languages/definitions/python/register.js";
 import "monaco-editor/languages/definitions/javascript/register.js";
 import "monaco-editor/languages/definitions/java/register.js";
@@ -21,6 +22,8 @@ const editor = monaco.editor.create(document.getElementById("editor"), {
   insertSpaces: true,
 });
 
+// Monaco solo aplica cierre y salto de paréntesis a lo que llega del "keyboard";
+// la barra de teclas se identifica así para escribir como el teclado.
 const MOVIMIENTOS = {
   izquierda: "cursorLeft",
   derecha: "cursorRight",
@@ -35,17 +38,17 @@ instalar({
     modelo.setValue(texto);
   },
   insertar(texto) {
-    editor.trigger("barra-teclas", "type", { text: texto });
+    editor.trigger("keyboard", "type", { text: texto });
   },
   tab() {
-    editor.trigger("barra-teclas", "tab", null);
+    editor.trigger("keyboard", "tab", null);
   },
   mover(direccion) {
     const accion = MOVIMIENTOS[direccion];
-    if (accion) editor.trigger("barra-teclas", accion, null);
+    if (accion) editor.trigger("keyboard", accion, null);
   },
   deshacer() {
-    editor.trigger("barra-teclas", "undo", null);
+    editor.trigger("keyboard", "undo", null);
   },
   texto() {
     return editor.getValue();

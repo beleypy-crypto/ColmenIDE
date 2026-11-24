@@ -10,8 +10,8 @@ Tardarás unos 20–30 minutos.
 
 ## 1. Instalar la app de prueba
 
-1. Descarga `prueba-editores-debug.apk` en el teléfono.
-2. Ábrelo desde **Mis archivos** → **Descargas**.
+1. Descarga `prueba-editores-release.apk` en el teléfono. Si Chrome avisa de que "este tipo de archivo puede ser dañino", toca **Descargar de todos modos**.
+2. Ábrelo desde **Mis archivos** → **Descargas**. Si no te deja instalarlo, desactiva un momento el **Bloqueador automático** en Ajustes → Seguridad y privacidad → Bloqueador automático, y vuelve a activarlo después.
 3. Si aparece "Por tu seguridad, tu teléfono no puede instalar apps desconocidas", toca **Ajustes**, activa **Permitir desde esta fuente** y vuelve atrás.
 4. Toca **Instalar**. Si Play Protect avisa de que la app es desconocida, toca **Más detalles** → **Instalar de todos modos**. Es normal en una app que no viene de Play Store.
 5. Abre **Prueba de editores**.
@@ -19,13 +19,19 @@ Tardarás unos 20–30 minutos.
 ## 2. Cómo usarla
 
 - En la pantalla de inicio eliges el **lenguaje**, activas o desactivas **Archivo grande (5 000 líneas)** y tocas el editor que quieres probar.
-- Para volver al inicio, usa el gesto o el botón **Atrás**.
+- Para volver al inicio, usa el gesto o el botón **Atrás**. Si el teclado está abierto, el primer Atrás solo lo cierra; pulsa Atrás otra vez.
+- Para el punto 8, activa **Rotación automática** en el panel rápido. Desliza dos veces hacia abajo desde arriba.
 - Debajo del editor está la **barra de teclas**: Tab, flechas, `{ } ( ) ;` y otras teclas, y **Deshacer**. Si no ves todas las teclas, deslízala hacia los lados.
-- **Cambiar de teclado:** haz cada punto primero con el **Teclado Samsung**. Si tienes Gboard, repítelo con Gboard. Para cambiar, ve a Ajustes → Administración general → Lista de teclados y predeterminado → Teclado predeterminado.
+- **Teclados:** haz cada punto primero con el **Teclado Samsung**. Después, si puedes, repítelo con **Gboard**:
+  1. Instala **Gboard** desde Play Store.
+  2. Ábrelo y sigue sus pasos para activarlo.
+  3. Para cambiar de teclado, ve a Ajustes → Administración general → Lista de teclados y predeterminado → Teclado predeterminado.
+
+  Si no quieres instalar Gboard, la prueba vale solo con el Teclado Samsung.
 
 ## 3. Comprobaciones
 
-Usa Python salvo que el punto diga otro lenguaje. Marca ✅ si sale bien y ❌ si sale mal. Si no tienes Gboard, deja esa columna vacía.
+Usa Python salvo que el punto diga otro lenguaje. Si algo sale mal, anota en Comentarios qué pasó. Por ejemplo, "en Sora apareció un `)` de más" o "el teclado cambió `def` por otra palabra". Marca ✅ si sale bien y ❌ si sale mal. Si no tienes Gboard, deja esa columna vacía.
 
 | # | Qué hacer | Qué debe pasar | Sora · Samsung | Sora · Gboard | CodeMirror · Samsung | CodeMirror · Gboard | Monaco · Samsung | Monaco · Gboard |
 |---|-----------|----------------|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -39,6 +45,7 @@ Usa Python salvo que el punto diga otro lenguaje. Marca ✅ si sale bien y ❌ s
 | 8 | Con texto escrito, gira el teléfono | No se pierde el texto | | | | | | |
 | 9 | En **JavaScript**, escribe `function f() {` y pulsa Enter | Queda con sangría y el `}` correcto | | | | | | |
 | 10 | Activa el **modo avión** y abre cada editor | Carga con colores, sin internet | | | | | | |
+| 11 | Escribe `(` y luego `)` | Queda un solo `()`, sin un paréntesis de más | | | | | | |
 
 ## 4. Tu opinión
 
@@ -50,7 +57,7 @@ Usa Python salvo que el punto diga otro lenguaje. Marca ✅ si sale bien y ❌ s
 
 ## 5. Cómo se decide
 
-1. Gana el **primero de esta lista que pase los 10 puntos con los dos teclados**: Sora, luego CodeMirror y luego Monaco.
+1. Gana el **primero de esta lista que pase todos los puntos con los teclados que probaste**: Sora, luego CodeMirror y luego Monaco.
 2. Si ninguno los pasa todos, gana el que pase **más puntos con el Teclado Samsung**.
 3. Si hay empate, gana el que tenga **más comodidad**.
 

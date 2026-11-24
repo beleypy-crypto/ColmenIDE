@@ -1,5 +1,5 @@
 import { EditorView, basicSetup } from "codemirror";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, Transaction } from "@codemirror/state";
 import { indentUnit } from "@codemirror/language";
 import {
   cursorCharLeft,
@@ -38,20 +38,41 @@ const MOVIMIENTOS = {
 instalar({
   cargar(texto, lenguajeId) {
     const crear = LENGUAJES[lenguajeId];
+    // La carga de la muestra no entra en el historial: Deshacer nunca la borra.
     vista.dispatch({
       changes: { from: 0, to: vista.state.doc.length, insert: texto },
       effects: lenguaje.reconfigure(crear ? crear() : []),
+      annotations: Transaction.addToHistory.of(false),
     });
   },
+  // Escribe como el teclado: pasa por los manejadores de entrada del editor
+  // (cierre y salto de paréntesis) y, si ninguno actúa, inserta el texto.
   insertar(texto) {
-    vista.dispatch(vista.state.replaceSelection(texto));
+    const { from, to } = vista.state.selection.main;
+    const porDefecto = () =>
+      vista.state.update({
+        changes: { from, to, insert: texto },
+        selection: { anchor: from + texto.length },
+        userEvent: "input.type",
+        scrollIntoView: true,
+      });
+    const manejado = vista.state
+      .facet(EditorView.inputHandler)
+      .some((manejador) => manejador(vista, from, to, texto, porDefecto));
+    if (!manejado) vista.dispatch(porDefecto());
   },
+  // Tab inserta espacios hasta el siguiente múltiplo de 4, como Monaco y Sora.
   tab() {
-    if (vista.state.selection.main.empty) {
-      vista.dispatch(vista.state.replaceSelection(vista.state.facet(indentUnit)));
-    } else {
+    const seleccion = vista.state.selection.main;
+    if (!seleccion.empty) {
       indentMore(vista);
+      return;
     }
+    const linea = vista.state.doc.lineAt(seleccion.head);
+    const ancho = vista.state.facet(indentUnit).length;
+    const columna = seleccion.head - linea.from;
+    const espacios = " ".repeat(ancho - (columna % ancho));
+    vista.dispatch({ ...vista.state.replaceSelection(espacios), userEvent: "input", scrollIntoView: true });
   },
   mover(direccion) {
     const comando = MOVIMIENTOS[direccion];

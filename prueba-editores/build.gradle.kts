@@ -19,6 +19,15 @@ android {
         versionName = "0.1"
     }
 
+    // La APK de la prueba se compila en modo release (sin depuración), para que
+    // Sora, que es código nativo de la app, no vaya más lento que en la app real.
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     buildFeatures {
         compose = true
     }

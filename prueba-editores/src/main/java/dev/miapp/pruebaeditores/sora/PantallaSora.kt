@@ -23,7 +23,6 @@ import io.github.rosemoe.sora.langs.textmate.registry.GrammarRegistry
 import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
 import io.github.rosemoe.sora.langs.textmate.registry.model.ThemeModel
 import io.github.rosemoe.sora.langs.textmate.registry.provider.AssetsFileResolver
-import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.SelectionMovement
 import org.eclipse.tm4e.core.registry.IThemeSource
 
@@ -65,7 +64,7 @@ fun PantallaSora(lenguaje: Lenguaje, grande: Boolean) {
     }
     val editor = remember {
         RegistroTextMate.asegurar(context)
-        CodeEditor(context).apply {
+        EditorCodigo(context).apply {
             typefaceText = Typeface.MONOSPACE
             setTextSize(15f)
             tabWidth = 4
@@ -84,7 +83,8 @@ fun PantallaSora(lenguaje: Lenguaje, grande: Boolean) {
         )
         BarraTeclas(alPulsar = { tecla ->
             when (tecla) {
-                is Tecla.Texto -> editor.insertText(tecla.texto, tecla.texto.length)
+                // Escribe como el teclado: cierre y salto de paréntesis incluidos.
+                is Tecla.Texto -> editor.commitText(tecla.texto)
                 Tecla.Tab -> editor.indentOrCommitTab()
                 Tecla.Izquierda -> editor.moveSelection(SelectionMovement.LEFT)
                 Tecla.Derecha -> editor.moveSelection(SelectionMovement.RIGHT)
