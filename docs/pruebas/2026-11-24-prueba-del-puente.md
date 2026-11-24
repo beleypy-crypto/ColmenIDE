@@ -68,4 +68,16 @@ de pantalla.
 
 ## Resultados
 
-*(Se completará con tus respuestas.)*
+**2026-11-24 · Galaxy Tab A9+ (SM-X210), Android 16, Termux 0.119.0-beta.3 (F-Droid)**
+
+- **ColmenIDE 0.1** se quedaba en el paso 7: Termux decía «Mandatory extra missing
+  to RunCommandService: com.termux.RUN_COMMAND_PATH». La app escribía los extras
+  con punto (`com.termux.RUN_COMMAND.PATH`) y Termux los ignoraba todos.
+  Corregido en **0.1.1**, con una prueba que fija los nombres exactos.
+- **Configuración guiada (0.1.1):** los 8 pasos sin problemas. Actualizar
+  Termux e instalar Python y Git tardó 71 s.
+- **Probar:** 5 pasos OK y Lenguajes como información. Puente 0.1.0,
+  Python 3.14.10, git 2.56.1; tildes y emoji bien en archivos y en la salida.
+- **Lenguajes:** solo Python está completo. C++ sale como no instalado aunque
+  clang ya está, porque el lenguaje también necesita cmake y make.
+- **Pruebas de resistencia A–D:** pendientes.
