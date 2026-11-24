@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.miapp.pruebaeditores.sora.PantallaSora
+import dev.miapp.pruebaeditores.web.PantallaWeb
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,25 +57,9 @@ private fun Navegacion() {
     Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         when (partes[0]) {
             "sora" -> PantallaSora(Lenguaje.valueOf(partes[1]), partes[2].toBoolean())
-            "web" -> PantallaEditor(Lenguaje.valueOf(partes[2]), partes[3].toBoolean()) { l, g ->
-                Pendiente("${partes[1]} (${l.nombre}${if (g) ", grande" else ""})")
-            }
+            "web" -> PantallaWeb(partes[1], Lenguaje.valueOf(partes[2]), partes[3].toBoolean())
             else -> Inicio(alAbrir = { ruta = it })
         }
-    }
-}
-
-@Composable
-private fun PantallaEditor(
-    lenguaje: Lenguaje,
-    grande: Boolean,
-    contenido: @Composable (Lenguaje, Boolean) -> Unit,
-) = contenido(lenguaje, grande)
-
-@Composable
-private fun Pendiente(nombre: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("Pendiente: $nombre")
     }
 }
 

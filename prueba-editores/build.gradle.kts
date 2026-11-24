@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.activity.compose)
+    implementation(libs.webkit)
     implementation(platform(libs.sora.bom))
     implementation(libs.sora.editor)
     implementation(libs.sora.textmate)
@@ -42,7 +43,7 @@ dependencies {
     testImplementation(libs.junit)
 }
 
-val copiarGramaticas by tasks.registering(Exec::class) {
+val copiarGramaticas = tasks.register<Exec>("copiarGramaticas") {
     description = "Copia gramáticas y tema TextMate a los assets"
     workingDir = rootDir
     commandLine("bash", "scripts/copiar-gramaticas.sh")
@@ -51,4 +52,14 @@ val copiarGramaticas by tasks.registering(Exec::class) {
     outputs.dir("src/main/assets/textmate")
 }
 
-tasks.named("preBuild") { dependsOn(copiarGramaticas) }
+val construirWeb = tasks.register<Exec>("construirWeb") {
+    description = "Compila los editores web (CodeMirror y Monaco) con Vite"
+    workingDir = file("web")
+    commandLine("bash", "-c", "npm ci --silent && npm run build")
+    inputs.files("web/package.json", "web/package-lock.json", "web/vite.config.js", "web/verificar-sin-red.mjs")
+    inputs.files(fileTree("web") { include("*.html") })
+    inputs.dir("web/src")
+    outputs.dir("src/main/assets/web")
+}
+
+tasks.named("preBuild") { dependsOn(copiarGramaticas, construirWeb) }
