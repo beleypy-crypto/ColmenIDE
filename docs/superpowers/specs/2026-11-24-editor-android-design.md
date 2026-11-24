@@ -244,7 +244,11 @@ de varios miles de líneas. Candidatos, en orden de preferencia previa:
    con teclados táctiles.
 
 Esta prueba es lo **primero** que se hace en la implementación porque
-condiciona todo el editor. Sea cual sea el elegido, funciona sin internet
+condiciona todo el editor.
+
+**Resultado (2026-11-24):** el dueño probó la APK de prueba en su Samsung Galaxy
+y eligió **Sora**. La app usa solo Sora por ahora. CodeMirror 6 y Monaco quedan
+para más adelante: su código está en el historial de Git, en `prueba-editores/web/`. Sea cual sea el elegido, funciona sin internet
 (todo empaquetado en el APK) y debe poder conectarse más adelante a LSP a
 través del puente (§6.3).
 

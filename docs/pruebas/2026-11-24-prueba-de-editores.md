@@ -65,4 +65,5 @@ Cuando termines, envía la tabla con los ✅/❌, tus notas y tus comentarios. U
 
 ## Resultados
 
-*(Se completará con tus respuestas.)*
+El dueño probó la app en su Samsung Galaxy (Android 14) y eligió **Sora**.
+CodeMirror 6 y Monaco se dejan para más adelante.
