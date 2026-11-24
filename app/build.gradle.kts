@@ -1,3 +1,5 @@
+import javax.inject.Inject
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -55,4 +57,47 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
+}
+
+/** Empaqueta el puente (puente/) en assets/puente/{puente.pyz,version} al compilar la app. */
+abstract class EmpaquetarPuente : DefaultTask() {
+    @get:InputFiles
+    abstract val fuentes: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val raizPuente: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val salida: DirectoryProperty
+
+    @get:Inject
+    abstract val ejecutor: ExecOperations
+
+    @TaskAction
+    fun empaquetar() {
+        val destino = salida.get().asFile.resolve("puente")
+        destino.deleteRecursively()
+        destino.mkdirs()
+        val raiz = raizPuente.get().asFile
+        ejecutor.exec {
+            commandLine("python3", raiz.resolve("tools/empaquetar.py").path, "--salida", destino.resolve("puente.pyz").path)
+        }
+        val version = Regex("VERSION = \"([^\"]+)\"")
+            .find(raiz.resolve("src/puente/__init__.py").readText())
+            ?.groupValues?.get(1)
+            ?: throw GradleException("No se encontró VERSION en puente/src/puente/__init__.py")
+        destino.resolve("version").writeText(version + "\n")
+    }
+}
+
+val empaquetarPuente = tasks.register<EmpaquetarPuente>("empaquetarPuente") {
+    val raiz = rootProject.layout.projectDirectory.dir("puente")
+    raizPuente.set(raiz)
+    fuentes.from(raiz.asFileTree.matching { include("src/**/*.py", "tools/*.py") })
+}
+
+androidComponents {
+    onVariants { variante ->
+        variante.sources.assets?.addGeneratedSourceDirectory(empaquetarPuente, EmpaquetarPuente::salida)
+    }
 }
