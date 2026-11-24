@@ -1,0 +1,24 @@
+[versions]
+agp = "9.5.2"
+kotlin = "2.4.21"
+composeBom = "2026.11.01"
+activityCompose = "1.13.0"
+webkit = "1.18.0"
+sora = "0.24.7"
+junit = "4.13.2"
+
+[libraries]
+compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+compose-ui = { group = "androidx.compose.ui", name = "ui" }
+compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+sora-bom = { group = "io.github.rosemoe", name = "editor-bom", version.ref = "sora" }
+sora-editor = { group = "io.github.rosemoe", name = "editor" }
+sora-textmate = { group = "io.github.rosemoe", name = "language-textmate" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

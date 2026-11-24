@@ -1,2 +1,10 @@
 .worktrees/
 .superpowers/
+local.properties
+.gradle/
+build/
+*.apk
+node_modules/
+.kotlin/
+prueba-editores/src/main/assets/web/
+prueba-editores/src/main/assets/textmate/
