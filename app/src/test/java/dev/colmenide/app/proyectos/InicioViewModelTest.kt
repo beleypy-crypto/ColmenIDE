@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -75,5 +76,39 @@ class InicioViewModelTest {
         vm.borrar("p", antes = {})
         esperar("borrado") { vm.ui.value.cargado && vm.ui.value.proyectos.isEmpty() && !File(puente.raiz, "p").exists() }
         assertNull(borradores.leer("p/a.py"))
+    }
+
+    private fun repoConCommit(): File {
+        val dir = temporal.newFolder("origen")
+        fun git(vararg a: String) = check(ProcessBuilder(listOf("git", "-C", dir.path) + a).redirectErrorStream(true).start().waitFor() == 0)
+        git("init", "-q", "-b", "main")
+        File(dir, "hola.txt").writeText("hola\n")
+        git("add", "hola.txt")
+        git("-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "-m", "base")
+        return dir
+    }
+
+    @Test fun test_clonar_crea_el_proyecto() = runBlocking<Unit> {
+        val vm = InicioViewModel(canal, Borradores(temporal.newFolder("b")))
+        var abierto: String? = null
+        vm.clonar(repoConCommit().path, "clon", null) { abierto = it }
+        esperar("clonado") { abierto == "clon" }
+        assertTrue(vm.ui.value.proyectos.any { it.nombre == "clon" })
+        assertEquals("hola\n", File(puente.raiz, "clon/hola.txt").readText())
+        assertNull(vm.ui.value.clonando)
+    }
+
+    @Test fun test_clonar_url_mala_da_error_con_pista() = runBlocking<Unit> {
+        val vm = InicioViewModel(canal, Borradores(temporal.newFolder("b")))
+        vm.clonar("https://127.0.0.1:9/x.git", "malo", null) { }
+        esperar("error") { vm.ui.value.error != null }
+        assertTrue(vm.ui.value.error!!, vm.ui.value.error!!.contains("servidor"))
+        assertNull(vm.ui.value.clonando)
+    }
+
+    @Test fun test_progreso_legible() {
+        assertEquals("Receiving objects: 100% (3/3), done.", progresoLegible("Cloning into 'x'...\r\nReceiving objects:  50% (1/3)\rReceiving objects: 100% (3/3), done.\r\n"))
+        assertEquals("hola", progresoLegible("\u001b[32mhola\u001b[0m\n\n"))
+        assertEquals("", progresoLegible(""))
     }
 }

@@ -6,8 +6,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.espacio.Borradores
+import dev.colmenide.app.git.Credenciales
+import dev.colmenide.app.git.GitRemoto
+import dev.colmenide.app.git.pistaDeFallo
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
+import dev.colmenide.app.terminal.SesionesRemotas
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,9 +28,13 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
         val cargado: Boolean = false,
         val error: String? = null,
         val ocupado: Boolean = false,
+        /** Progreso del clonado en curso (última línea de git), o `null` si no se está clonando. */
+        val clonando: String? = null,
     )
 
     private val proyectos = Proyectos(ArchivosRemotos(canal))
+    private val git = GitRemoto(canal)
+    private val sesiones = SesionesRemotas(canal)
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
@@ -55,6 +64,36 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
         proyectos.borrar(nombre)
         withContext(Dispatchers.IO) { borradores.borrarBajo(nombre) }
         cargar()
+    }
+
+    /** Clona [url] en la carpeta [nombre] mostrando el progreso; al terminar bien abre el proyecto. */
+    fun clonar(url: String, nombre: String, credenciales: Credenciales?, alCrear: (String) -> Unit) = trabajar {
+        validarNombre(nombre)?.let { throw ErrorPuente("NOMBRE_INVALIDO", it) }
+        _ui.update { it.copy(clonando = "Empezando…", error = null) }
+        try {
+            val id = git.clonar(url.trim(), nombre, credenciales)
+            var salida = ""
+            var codigo: Int? = null
+            while (codigo == null) {
+                delay(400)
+                val a = sesiones.adjuntar(id)
+                salida = a.historial.toString(Charsets.UTF_8)
+                _ui.update { it.copy(clonando = progresoLegible(salida).ifEmpty { "Clonando…" }) }
+                if (!a.viva) codigo = a.codigoSalida ?: -1
+            }
+            runCatching { sesiones.cerrar(id) }
+            if (codigo == 0) {
+                cargar()
+                alCrear(nombre)
+            } else {
+                val ultima = progresoLegible(salida)
+                _ui.update {
+                    it.copy(error = (pistaDeFallo(salida) ?: "No se pudo clonar (código $codigo).") + if (ultima.isNotEmpty()) "\n$ultima" else "")
+                }
+            }
+        } finally {
+            _ui.update { it.copy(clonando = null) }
+        }
     }
 
     fun descartarError() = _ui.update { it.copy(error = null) }
@@ -89,3 +128,9 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
         fun fabrica(canal: CanalPuente, borradores: Borradores) = viewModelFactory { initializer { InicioViewModel(canal, borradores) } }
     }
 }
+
+private val ANSI = Regex("\u001B\\[[0-?]*[ -/]*[@-~]|\u001B\\][^\u0007\u001B]*(\u0007|\u001B\\\\)")
+
+/** Última línea legible de la salida de git (sin colores; `\r` reescribe la línea, como en la terminal). */
+fun progresoLegible(texto: String): String =
+    ANSI.replace(texto, "").split('\n').flatMap { it.split('\r') }.map { it.trim() }.lastOrNull { it.isNotEmpty() }.orEmpty()

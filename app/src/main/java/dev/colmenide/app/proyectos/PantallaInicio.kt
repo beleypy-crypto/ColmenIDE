@@ -16,12 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,11 +44,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.colmenide.app.R
+import dev.colmenide.app.git.Credenciales
+import dev.colmenide.app.git.nombreDesdeUrl
+import dev.colmenide.app.git.validarUrlGit
 import dev.colmenide.app.puente.EstadoConexion
 import dev.colmenide.app.puente.EstadoPuente
 import dev.colmenide.app.puente.PuenteViewModel
@@ -60,9 +69,11 @@ fun PantallaInicio(
     alAbrir: (String) -> Unit,
     alPuente: () -> Unit,
     alQuitarProyecto: suspend (String) -> Unit = {},
+    credenciales: () -> Credenciales? = { null },
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var creando by rememberSaveable { mutableStateOf(false) }
+    var clonandoDialogo by rememberSaveable { mutableStateOf(false) }
     var renombrando by rememberSaveable { mutableStateOf<String?>(null) }
     var borrando by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -74,14 +85,25 @@ fun PantallaInicio(
                 EstadoDelPuente(puente, alPuente)
             }
             Spacer(Modifier.size(12.dp))
-            Button(
-                onClick = { creando = true },
-                enabled = !ui.ocupado,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            ) {
-                Icono(R.drawable.ic_add, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Nuevo proyecto")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { creando = true },
+                    enabled = !ui.ocupado,
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                    Icono(R.drawable.ic_add, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Nuevo proyecto")
+                }
+                OutlinedButton(
+                    onClick = { clonandoDialogo = true },
+                    enabled = !ui.ocupado,
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                    Icono(R.drawable.ic_download, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Clonar")
+                }
             }
             ui.error?.let { error ->
                 Row(
@@ -131,6 +153,29 @@ fun PantallaInicio(
                 creando = false
                 vm.crear(nombre, plantilla, alAbrir)
             },
+        )
+    }
+    if (clonandoDialogo) {
+        DialogoClonar(
+            nombresUsados = ui.proyectos.map { it.nombre }.toSet(),
+            alCancelar = { clonandoDialogo = false },
+            alClonar = { url, nombre ->
+                clonandoDialogo = false
+                vm.clonar(url, nombre, credenciales(), alAbrir)
+            },
+        )
+    }
+    ui.clonando?.let { progreso ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Clonando…") },
+            text = {
+                Column {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(progreso, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
+                }
+            },
+            confirmButton = {},
         )
     }
     renombrando?.let { viejo ->
@@ -243,4 +288,54 @@ fun EstadoDelPuente(puente: PuenteViewModel, alPuente: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Text(texto, style = MaterialTheme.typography.labelLarge)
     }
+}
+
+@Composable
+private fun DialogoClonar(nombresUsados: Set<String>, alCancelar: () -> Unit, alClonar: (url: String, nombre: String) -> Unit) {
+    var url by rememberSaveable { mutableStateOf("") }
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var nombreTocado by rememberSaveable { mutableStateOf(false) }
+    val errorUrl = if (url.isEmpty()) null else validarUrlGit(url)
+    val nombreFinal = if (nombreTocado) nombre else nombreDesdeUrl(url).takeIf { url.isNotEmpty() }.orEmpty()
+    val errorNombre = if (nombreFinal.isEmpty()) null else validarNombre(nombreFinal) ?: if (nombreFinal in nombresUsados) "Ya hay un proyecto con ese nombre." else null
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Clonar un repositorio") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it.trim() },
+                    label = { Text("Dirección (https://…)") },
+                    singleLine = true,
+                    isError = errorUrl != null,
+                    supportingText = { if (errorUrl != null) Text(errorUrl) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = nombreFinal,
+                    onValueChange = { nombre = it; nombreTocado = true },
+                    label = { Text("Nombre de la carpeta") },
+                    singleLine = true,
+                    isError = errorNombre != null,
+                    supportingText = { if (errorNombre != null) Text(errorNombre) },
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                Text(
+                    "Para repositorios privados, guarda antes tu usuario y token en la pantalla Git de cualquier proyecto (engranaje).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { alClonar(url, nombreFinal) },
+                enabled = url.isNotEmpty() && errorUrl == null && nombreFinal.isNotEmpty() && errorNombre == null,
+            ) { Text("Clonar") }
+        },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
 }

@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
                                     alAbrir = { navegacion.ir(Pantalla.Espacio(it)) },
                                     alPuente = { navegacion.ir(Pantalla.Puente) },
                                     alQuitarProyecto = espacio::olvidarProyecto,
+                                    credenciales = { app.credenciales.leer() },
                                 )
                             }
                             is Pantalla.Espacio -> PantallaEspacio(
