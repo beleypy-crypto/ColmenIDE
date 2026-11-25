@@ -172,6 +172,8 @@ class VistaTerminal(context: Context) : View(context) {
     private fun ajustarTamano() {
         val m = motor ?: return
         if (width <= 0 || height <= 0) return
+        // Sin medidas de la letra todavía (o en pruebas sin gráficos reales) no se puede calcular.
+        if (renderizador.fontWidth <= 0f || renderizador.fontLineSpacing <= 0) return
         val columnas = max(4, (width / renderizador.fontWidth).toInt())
         val filas = max(4, (height - ascensoYEspacio) / renderizador.fontLineSpacing)
         if (m.redimensionar(columnas, filas, renderizador.fontWidth.toInt().coerceAtLeast(1), renderizador.fontLineSpacing)) {

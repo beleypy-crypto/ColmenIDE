@@ -1,0 +1,183 @@
+package dev.colmenide.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import dev.colmenide.app.ajustes.PantallaAjustes
+import dev.colmenide.app.espacio.Borradores
+import dev.colmenide.app.espacio.EspacioViewModel
+import dev.colmenide.app.espacio.PantallaEspacio
+import dev.colmenide.app.git.GitViewModel
+import dev.colmenide.app.git.PantallaGit
+import dev.colmenide.app.lenguajes.LenguajesViewModel
+import dev.colmenide.app.lenguajes.PantallaLenguajes
+import dev.colmenide.app.proyectos.InicioViewModel
+import dev.colmenide.app.proyectos.PantallaInicio
+import dev.colmenide.app.puente.CanalPuente
+import dev.colmenide.app.puente.ClientePuente
+import dev.colmenide.app.puente.EstadoConexion
+import dev.colmenide.app.puente.Evento
+import dev.colmenide.app.puente.PuenteViewModel
+import dev.colmenide.app.terminal.TerminalesViewModel
+import dev.colmenide.app.ui.Tema
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.SQLiteMode
+import java.util.Base64
+
+/** Dibuja las pantallas principales con datos falsos: ninguna debe cerrar la app. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
+class HumoTest {
+    @get:Rule val compose = createComposeRule()
+    @get:Rule val temporal = TemporaryFolder()
+
+    private object ClienteMudo : ClientePuente {
+        override val estado: StateFlow<EstadoConexion> = MutableStateFlow(EstadoConexion.Conectado)
+        override val eventos = MutableSharedFlow<Evento>()
+        override suspend fun conectar() = true
+        override suspend fun llamar(metodo: String, params: JsonObject) = JsonObject(emptyMap())
+        override fun cerrar() = Unit
+    }
+
+    /** Un puente en memoria con un proyecto «demo», un repositorio con cambios y una terminal. */
+    private object CanalFalso : CanalPuente {
+        private fun j(texto: String) = Json.parseToJsonElement(texto).jsonObject
+        private val historial = Base64.getEncoder().encodeToString("~/proyectos/demo \$ ".toByteArray())
+
+        override suspend fun llamar(metodo: String, params: JsonObject): JsonObject = when (metodo) {
+            "archivos.listar" -> when (params["ruta"]?.jsonPrimitive?.content) {
+                "" -> j("""{"entradas":[{"nombre":"demo","tipo":"carpeta","tamano":0,"modificado":1}]}""")
+                "demo" -> j("""{"entradas":[{"nombre":"src","tipo":"carpeta","tamano":0,"modificado":1},{"nombre":"main.py","tipo":"archivo","tamano":20,"modificado":1}]}""")
+                else -> j("""{"entradas":[]}""")
+            }
+            "archivos.leer" -> j("""{"contenido":"def hola():\n    print(\"¡Hola desde ColmenIDE!\")\n","codificacion":"utf-8","modificado":1}""")
+            "archivos.escribir" -> j("""{"modificado":2}""")
+            "archivos.vigilar" -> j("""{"vigilancia_id":"v1"}""")
+            "git.estado" -> j("""{"rama":"main","commit":"abc","upstream":null,"adelante":0,"atras":0,"cambios":[{"ruta":"main.py","original":null,"indice":".","arbol":"M","conflicto":false,"sin_seguimiento":false}]}""")
+            "git.ramas" -> j("""{"ramas":[{"nombre":"main","actual":true}]}""")
+            "sesiones.listar" -> j("""{"sesiones":[{"sesion_id":"s1","tipo":"terminal","comando":null,"cwd":"demo","viva":true,"codigo_salida":null,"creada":1,"urls":[]}]}""")
+            "sesiones.adjuntar" -> j("""{"historial_b64":"$historial","viva":true,"codigo_salida":null,"urls":[]}""")
+            "paquetes.catalogo" -> j(
+                """{"lenguajes":[
+                {"id":"python","paquetes":["python"],"instalado":true,"version":"3.14.10","tamano_kib":102400},
+                {"id":"javascript","paquetes":["nodejs-lts"],"instalado":false,"version":null,"tamano_kib":0},
+                {"id":"java","paquetes":["openjdk-21","maven","gradle"],"instalado":false,"version":null,"tamano_kib":0},
+                {"id":"cpp","paquetes":["clang","cmake","make"],"instalado":false,"version":null,"tamano_kib":0},
+                {"id":"rust","paquetes":["rust"],"instalado":false,"version":null,"tamano_kib":0}]}""",
+            )
+            else -> JsonObject(emptyMap())
+        }
+
+        override val eventos: Flow<Evento> = emptyFlow()
+        override val clientes: Flow<ClientePuente> = flowOf(ClienteMudo)
+    }
+
+    private val app get() = RuntimeEnvironment.getApplication() as Aplicacion
+    private val puente by lazy { PuenteViewModel(app) }
+    private val terminales by lazy { TerminalesViewModel(CanalFalso) }
+
+    private fun dibujar(oscuro: Boolean, contenido: @Composable () -> Unit) {
+        compose.setContent { Tema(oscuro) { androidx.compose.material3.Surface { contenido() } } }
+        compose.waitForIdle()
+    }
+
+    @Test fun inicio_oscuro_y_claro() {
+        val vm = InicioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        var oscuro = androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent { Tema(oscuro.value) { androidx.compose.material3.Surface { PantallaInicio(vm, puente, alAbrir = {}, alPuente = {}) } } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("demo").fetchSemanticsNodes().isNotEmpty() }
+        oscuro.value = false
+        compose.waitForIdle()
+        compose.onNodeWithText("Nuevo proyecto").assertExists()
+    }
+
+    @Test fun espacio_con_archivo_y_terminal() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        vm.abrirArchivo("demo/main.py")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("main.py").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Mostrar la terminal").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Terminal 1").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Terminal a pantalla completa").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun git_con_cambios() {
+        val vm = GitViewModel(CanalFalso) { null }
+        dibujar(oscuro = false) {
+            PantallaGit(vm, terminales, "demo", credenciales = { null }, alGuardarCredenciales = {}, alAbrirArchivo = {}, alAtras = {})
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Rama: main").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("main.py").assertExists()
+    }
+
+    @Test fun lenguajes_y_ajustes() {
+        val vm = LenguajesViewModel(CanalFalso)
+        dibujar(oscuro = true) { PantallaLenguajes(vm, terminales, alAtras = {}) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Rust").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Lo usa ColmenIDE").assertExists()
+    }
+
+    @Test fun ajustes() {
+        dibujar(oscuro = false) {
+            PantallaAjustes(
+                Ajustes(AlmacenMemoria()), puente, credenciales = { null }, alGuardarCredenciales = {},
+                alLenguajes = {}, alPuente = {}, alRepetirConfiguracion = {}, alAtras = {},
+            )
+        }
+        compose.onNodeWithText("Tema").assertExists()
+    }
+
+    @Test fun configuracion_puente_y_vista_previa() {
+        val configuracion = dev.colmenide.app.configuracion.ConfiguracionViewModel(app)
+        dibujar(oscuro = true) { dev.colmenide.app.configuracion.PantallaConfiguracion(configuracion) }
+        compose.onNodeWithText("Configuración de ColmenIDE").assertExists()
+    }
+
+    @Test fun pantalla_puente() {
+        dibujar(oscuro = false) { dev.colmenide.app.puente.PantallaPuente(puente, alRepetirConfiguracion = {}, alAtras = {}) }
+        compose.onNodeWithText("Probar").assertExists()
+    }
+
+    @Test fun vista_previa() {
+        dibujar(oscuro = true) { dev.colmenide.app.vista.PantallaVistaPrevia("http://0.0.0.0:5173", alAtras = {}) }
+        compose.onNodeWithText("http://127.0.0.1:5173/").assertExists()
+    }
+
+    @Test fun buscar_en_el_editor() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        vm.abrirArchivo("demo/main.py")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("main.py").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Buscar y reemplazar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Cerrar la búsqueda").assertExists()
+    }
+}

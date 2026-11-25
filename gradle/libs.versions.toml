@@ -10,6 +10,7 @@ okhttp = "5.5.1"
 sora = "0.24.7"
 termux = "v0.118.3"
 junit = "4.13.2"
+robolectric = "4.18.1"
 
 [libraries]
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -27,6 +28,9 @@ sora-bom = { group = "io.github.rosemoe", name = "editor-bom", version.ref = "so
 sora-editor = { group = "io.github.rosemoe", name = "editor" }
 sora-textmate = { group = "io.github.rosemoe", name = "language-textmate" }
 termux-terminal-view = { group = "com.github.termux.termux-app", name = "terminal-view", version.ref = "termux" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

@@ -43,6 +43,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 
     compileOptions {
@@ -69,6 +70,14 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
+    // Prueba de humo de las pantallas (Robolectric dibuja Compose sin teléfono).
+    testImplementation(libs.robolectric) {
+        // La parte nativa (gráficos y SQLite reales) no hace falta: la prueba usa el modo clásico.
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 /** Empaqueta el puente (puente/) en assets/puente/{puente.pyz,version} al compilar la app. */
