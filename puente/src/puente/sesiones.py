@@ -36,6 +36,8 @@ LECTURA_MAXIMA = 64 * 1024
 TIEMPO_TERM = 2.0
 REINTENTO_DESINCRONIZADA = 0.1
 SENALES = {"INT": signal.SIGINT, "TERM": signal.SIGTERM, "KILL": signal.SIGKILL}
+ENTORNO_UV = {"UV_PYTHON_DOWNLOADS": "never", "UV_PYTHON_PREFERENCE": "only-system"}
+ACTIVAR_VENV = Path(".venv") / "bin" / "activate"
 
 _ANSI = re.compile(
     r"\x1b\[[0-?]*[ -/]*[@-~]"  # CSI
@@ -166,6 +168,7 @@ class GestorSesiones:
         filas: int = 24,
         env_extra: dict[str, str] | None = None,
         conexion: "Conexion | None" = None,
+        activar_venv: bool = False,
     ) -> str:
         """Lanza la sesión y devuelve su id; ``conexion`` queda enganchada desde el primer byte."""
         if tipo not in ("terminal", "proceso"):
@@ -176,12 +179,18 @@ class GestorSesiones:
         shell = self._servidor.config.shell
         argv = [shell, "-l"] if tipo == "terminal" else [shell, "-lc", comando]
         entorno = {**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"}
+        # En Android uv solo puede usar el Python de Termux (no hay Python gestionado).
+        for nombre, valor in ENTORNO_UV.items():
+            entorno.setdefault(nombre, valor)
         entorno.update(env_extra or {})
         sesion = Sesion(secrets.token_hex(8), tipo, comando if tipo == "proceso" else None, cwd)
         if conexion is not None:
             self._enganchar(sesion, conexion)
         self._lanzar(sesion, argv, entorno, columnas, filas)
         self._sesiones[sesion.id] = sesion
+        if activar_venv and tipo == "terminal" and (cwd / ACTIVAR_VENV).is_file():
+            # Como hace VS Code: la orden queda a la vista y luego se puede usar «deactivate».
+            self._escribir(sesion, f"source {ACTIVAR_VENV.as_posix()}\n".encode())
         loop = asyncio.get_running_loop()
         loop.add_reader(sesion.fd, self._leer, sesion)
         threading.Thread(
@@ -470,7 +479,10 @@ class GestorSesiones:
             raise ErrorPuente("NO_EXISTE", "La carpeta de trabajo no existe.")
         if not cwd.is_dir():
             raise ErrorPuente("NO_ES_CARPETA", "La ruta de trabajo no es una carpeta.")
-        sid = self.abrir(tipo, comando, cwd, columnas, filas, conexion=conexion)
+        activar_venv = params.get("activar_venv", False)
+        if not isinstance(activar_venv, bool):
+            raise ErrorPuente("PARAMS_INVALIDOS", "«activar_venv» debe ser verdadero o falso.")
+        sid = self.abrir(tipo, comando, cwd, columnas, filas, conexion=conexion, activar_venv=activar_venv)
         return {"sesion_id": sid}
 
     async def _m_adjuntar(self, params: dict, conexion: "Conexion") -> dict:

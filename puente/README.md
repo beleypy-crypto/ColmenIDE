@@ -78,7 +78,7 @@ laterales.
 | `archivos.borrar` | `ruta` | – |
 | `archivos.vigilar` | `ruta`, `intervalo?` (s) | `vigilancia_id` |
 | `archivos.dejar_de_vigilar` | `vigilancia_id` | – |
-| `sesiones.abrir` | `tipo` (`terminal`\|`proceso`), `comando?` (obligatorio en `proceso`), `cwd?`, `columnas?`, `filas?` | `sesion_id` |
+| `sesiones.abrir` | `tipo` (`terminal`\|`proceso`), `comando?` (obligatorio en `proceso`), `cwd?`, `columnas?`, `filas?`, `activar_venv?` (terminal: si existe `.venv/bin/activate` en `cwd`, escribe `source .venv/bin/activate`) | `sesion_id` |
 | `sesiones.adjuntar` | `sesion_id` | `historial_b64`, `viva`, `codigo_salida`, `urls` |
 | `sesiones.escribir` | `sesion_id`, `datos_b64` | – |
 | `sesiones.redimensionar` | `sesion_id`, `columnas`, `filas` | – |
@@ -95,8 +95,8 @@ laterales.
 | `git.iniciar` | `repo` | – (crea la carpeta si falta; rama `main`) |
 | `git.clonar` | `url`, `destino`, `credenciales?` (`{usuario, token}`) | `sesion_id` (proceso) |
 | `git.push` / `git.pull` | `repo`, `credenciales?` (`{usuario, token}`) | `sesion_id` (proceso) |
-| `paquetes.catalogo` | – | `lenguajes` (`instalado`, `version`, `tamano_kib`, …) |
-| `paquetes.instalar` / `paquetes.quitar` | `lenguaje` | `sesion_id` (proceso); quitar Python da `REQUERIDO_POR_PUENTE` |
+| `paquetes.catalogo` | – | `lenguajes` (`instalado`, `version`, `tamano_kib`, …): `python` (python, uv), `javascript` (nodejs-lts, npm), `java`, `cpp`, `rust` y `ayuda-python` (ruff, nodejs-lts, npm + `npm install -g pyright`) |
+| `paquetes.instalar` / `paquetes.quitar` | `lenguaje` | `sesion_id` (proceso); quitar Python da `REQUERIDO_POR_PUENTE`; quitar `ayuda-python` quita pyright y ruff, no Node |
 
 Notas de comportamiento:
 
@@ -111,6 +111,8 @@ Notas de comportamiento:
   lectura llegan con código `INTERNO` y un mensaje en español.
 - `archivos.cambio` no informa de los temporales `.puente-*.tmp` del propio puente.
 - `pkg` se ejecuta con `-y` y `--force-confdef --force-confold` (sin preguntas de dpkg).
+- Toda sesión lleva `UV_PYTHON_DOWNLOADS=never` y `UV_PYTHON_PREFERENCE=only-system`
+  (salvo que ya existan): en Android uv solo puede usar el Python de Termux.
 
 ### Eventos
 

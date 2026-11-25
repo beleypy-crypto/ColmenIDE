@@ -517,3 +517,39 @@ async def test_cerrar_sesion_terminada_no_escanea_ni_senala_pids_ajenos(cliente,
     monkeypatch.setattr(puente.sesiones, "_miembros", lambda lider: [999991, 999992])
     await cliente.llamar("sesiones.cerrar", sesion_id=sid)
     assert senales == []
+
+
+def _b64(texto: str) -> str:
+    return base64.b64encode(texto.encode()).decode()
+
+
+async def test_terminal_activa_venv(cliente, puente):
+    activar = puente.config.raiz / "py" / ".venv" / "bin" / "activate"
+    activar.parent.mkdir(parents=True)
+    activar.write_text("export PRUEBA_VENV=activado\n")
+    sid = await abrir(cliente, tipo="terminal", cwd="py", activar_venv=True)
+    await cliente.llamar("sesiones.escribir", sesion_id=sid, datos_b64=_b64("echo valor=$PRUEBA_VENV\n"))
+    salida = await salida_hasta(cliente, sid, "valor=activado")
+    assert "source .venv/bin/activate" in salida
+    await cliente.llamar("sesiones.cerrar", sesion_id=sid)
+
+
+async def test_terminal_sin_venv_no_escribe(cliente, puente):
+    (puente.config.raiz / "sin").mkdir(parents=True)
+    sid = await abrir(cliente, tipo="terminal", cwd="sin", activar_venv=True)
+    await cliente.llamar("sesiones.escribir", sesion_id=sid, datos_b64=_b64("echo fin-$((2+2))\n"))
+    salida = await salida_hasta(cliente, sid, "fin-4")
+    assert "activate" not in salida
+    await cliente.llamar("sesiones.cerrar", sesion_id=sid)
+
+
+async def test_sesion_lleva_variables_de_uv(cliente):
+    sid = await abrir(cliente, 'echo "uv=$UV_PYTHON_DOWNLOADS/$UV_PYTHON_PREFERENCE"')
+    await salida_hasta(cliente, sid, "uv=never/only-system")
+
+
+async def test_variables_de_uv_respetan_las_del_usuario(monkeypatch, crear_puente, crear_cliente):
+    monkeypatch.setenv("UV_PYTHON_DOWNLOADS", "manual")
+    cliente = await crear_cliente(await crear_puente())
+    sid = await abrir(cliente, 'echo "uv=$UV_PYTHON_DOWNLOADS"')
+    await salida_hasta(cliente, sid, "uv=manual")

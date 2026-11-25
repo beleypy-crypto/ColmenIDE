@@ -9,6 +9,9 @@ from conftest import ErrorRemoto
 
 DPKG_FALSO = r"""#!/bin/sh
 printf 'python\tinstalled\t3.13.1\t120000\n'
+printf 'uv\tinstalled\t0.13.9\t30000\n'
+printf 'ruff\tinstalled\t0.17.6\t20000\n'
+printf 'nodejs-lts\tinstalled\t24.22.3\t60000\n'
 printf 'openjdk-21\tinstalled\t21.0.5\t200000\n'
 printf 'linea rota sin tabuladores\n'
 printf 'maven\tnot-installed\t\t\n'
@@ -18,6 +21,10 @@ exit 1
 
 PKG_FALSO = """#!/bin/sh
 echo "pkg $*"
+"""
+
+NPM_FALSO = """#!/bin/sh
+echo "npm $*"
 """
 
 
@@ -34,6 +41,8 @@ async def cliente(tmp_path, crear_puente, crear_cliente):
     servidor = await crear_puente(
         comando_dpkg_query=_guion(bin_ / "dpkg-query", DPKG_FALSO),
         comando_pkg=_guion(bin_ / "pkg", PKG_FALSO),
+        comando_npm=_guion(bin_ / "npm", NPM_FALSO),
+        dir_node_modules=tmp_path / "node_modules",
     )
     return await crear_cliente(servidor)
 
@@ -55,9 +64,13 @@ async def salida_y_codigo(cliente, sid: str) -> tuple[str, int]:
 async def test_catalogo_estado(cliente):
     r = await cliente.llamar("paquetes.catalogo")
     por_id = {l["id"]: l for l in r["lenguajes"]}
-    assert set(por_id) == {"python", "javascript", "java", "cpp", "rust"}
+    assert set(por_id) == {"python", "javascript", "java", "cpp", "rust", "ayuda-python"}
     py = por_id["python"]
-    assert py["instalado"] is True and py["version"] == "3.13.1" and py["tamano_kib"] == 120000
+    assert py["paquetes"] == ["python", "uv"]
+    assert py["instalado"] is True and py["version"] == "3.13.1" and py["tamano_kib"] == 150000
+    js = por_id["javascript"]
+    assert js["paquetes"] == ["nodejs-lts", "npm"]
+    assert js["instalado"] is False  # falta npm (ya no viene con nodejs-lts)
     java = por_id["java"]
     assert java["paquetes"] == ["openjdk-21", "maven", "gradle"]
     assert java["instalado"] is False  # faltan maven y gradle
@@ -132,3 +145,39 @@ async def test_pkg_evita_preguntas_de_dpkg(tmp_path, crear_puente, crear_cliente
         "pkg install -y -o Dpkg::Options::=--force-confdef "
         "-o Dpkg::Options::=--force-confold rust"
     ) in capturado["comando"]
+
+
+async def test_catalogo_ayuda_python(cliente, tmp_path):
+    def ayuda(r):
+        return next(l for l in r["lenguajes"] if l["id"] == "ayuda-python")
+
+    sin = ayuda(await cliente.llamar("paquetes.catalogo"))
+    assert sin["paquetes"] == ["ruff", "nodejs-lts", "npm", "pyright"]
+    assert sin["instalado"] is False  # faltan npm y pyright
+    pyright = tmp_path / "node_modules" / "pyright"
+    pyright.mkdir(parents=True)
+    (pyright / "package.json").write_text('{"name": "pyright", "version": "1.1.407"}')
+    (pyright / "dist.js").write_bytes(b"x" * 4096)
+    dpkg = tmp_path / "bin" / "dpkg-query"
+    dpkg.write_text(DPKG_FALSO.replace("exit 1", "printf 'npm\\tinstalled\\t12.2.3\\t10000\\n'\nexit 1"))
+    con = ayuda(await cliente.llamar("paquetes.catalogo"))
+    assert con["instalado"] is True
+    assert con["version"] == "Pyright 1.1.407 · Ruff 0.17.6"
+    assert con["tamano_kib"] >= 20000 + 60000 + 10000 + 4
+
+
+async def test_instalar_ayuda_python_usa_npm(cliente):
+    r = await cliente.llamar("paquetes.instalar", lenguaje="ayuda-python")
+    salida, codigo = await salida_y_codigo(cliente, r["sesion_id"])
+    assert "pkg install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold ruff nodejs-lts npm" in salida
+    assert "npm install -g pyright" in salida
+    assert codigo == 0
+
+
+async def test_quitar_ayuda_python_no_quita_node(cliente):
+    r = await cliente.llamar("paquetes.quitar", lenguaje="ayuda-python")
+    salida, codigo = await salida_y_codigo(cliente, r["sesion_id"])
+    assert "npm uninstall -g pyright" in salida
+    assert "pkg uninstall -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold ruff" in salida
+    assert "nodejs-lts" not in salida.split("npm uninstall")[1]
+    assert codigo == 0

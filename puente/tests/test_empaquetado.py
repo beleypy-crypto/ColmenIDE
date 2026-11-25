@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from websockets.asyncio.client import connect
+from puente import VERSION
 
 RAIZ_PUENTE = Path(__file__).resolve().parent.parent
 
@@ -27,7 +28,7 @@ def pyz(tmp_path_factory) -> Path:
 def test_pyz_version(pyz):
     r = subprocess.run([sys.executable, str(pyz), "--version"], capture_output=True, text=True)
     assert r.returncode == 0
-    assert r.stdout.strip() == "puente 0.1.1"
+    assert r.stdout.strip() == f"puente {VERSION}"
 
 
 def test_pyz_pequeno(pyz):
@@ -81,7 +82,7 @@ async def test_pyz_de_punta_a_punta(pyz, tmp_path):
                     eventos.append(msg)
 
             info = await llamar("puente.info")
-            assert info["version"] == "0.1.1"
+            assert info["version"] == VERSION
             await llamar("archivos.crear", ruta="a.txt", tipo="archivo")
             await llamar("archivos.escribir", ruta="a.txt", contenido="hola")
             assert (await llamar("archivos.leer", ruta="a.txt"))["contenido"] == "hola"
