@@ -8,6 +8,7 @@ import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.espacio.Borradores
 import dev.colmenide.app.git.Credenciales
 import dev.colmenide.app.git.GitRemoto
+import dev.colmenide.app.git.credencialesPara
 import dev.colmenide.app.git.pistaDeFallo
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
@@ -35,6 +36,8 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
     private val proyectos = Proyectos(ArchivosRemotos(canal))
     private val git = GitRemoto(canal)
     private val sesiones = SesionesRemotas(canal)
+    private var sesionClon: String? = null
+    private var clonCancelado = false
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
@@ -71,18 +74,26 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
         validarNombre(nombre)?.let { throw ErrorPuente("NOMBRE_INVALIDO", it) }
         _ui.update { it.copy(clonando = "Empezando…", error = null) }
         try {
-            val id = git.clonar(url.trim(), nombre, credenciales)
+            clonCancelado = false
+            val id = git.clonar(url.trim(), nombre, credencialesPara(url, credenciales))
+            sesionClon = id
             var salida = ""
             var codigo: Int? = null
             while (codigo == null) {
-                delay(400)
-                val a = sesiones.adjuntar(id)
+                delay(500)
+                // Un corte pasajero no detiene el seguimiento (el clon sigue en Termux).
+                val a = runCatching { sesiones.adjuntar(id) }.getOrNull() ?: continue
                 salida = a.historial.toString(Charsets.UTF_8)
                 _ui.update { it.copy(clonando = progresoLegible(salida).ifEmpty { "Clonando…" }) }
                 if (!a.viva) codigo = a.codigoSalida ?: -1
             }
+            sesionClon = null
             runCatching { sesiones.cerrar(id) }
-            if (codigo == 0) {
+            if (clonCancelado) {
+                runCatching { proyectos.borrar(nombre) } // la carpeta a medias
+                cargar()
+                _ui.update { it.copy(error = "Clonado cancelado.") }
+            } else if (codigo == 0) {
                 cargar()
                 alCrear(nombre)
             } else {
@@ -94,6 +105,13 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
         } finally {
             _ui.update { it.copy(clonando = null) }
         }
+    }
+
+    /** Para el clonado en curso; la carpeta a medias se borra. */
+    fun cancelarClon() {
+        val id = sesionClon ?: return
+        clonCancelado = true
+        viewModelScope.launch { runCatching { sesiones.senal(id, "TERM") } }
     }
 
     fun descartarError() = _ui.update { it.copy(error = null) }

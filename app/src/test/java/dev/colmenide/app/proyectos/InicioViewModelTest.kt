@@ -111,4 +111,21 @@ class InicioViewModelTest {
         assertEquals("hola", progresoLegible("\u001b[32mhola\u001b[0m\n\n"))
         assertEquals("", progresoLegible(""))
     }
+
+    @Test fun test_clonar_se_puede_cancelar() = runBlocking<Unit> {
+        canal.cerrarTodo()
+        puente.detener()
+        // Un git que se queda «clonando» sin terminar (red colgada).
+        puente = PuenteDePrueba.arrancar(guiones = mapOf("git" to "#!/bin/bash\nfor a in \"$@\"; do [ \"${'$'}a\" = clone ] && { echo 'Cloning into...'; mkdir -p \"${'$'}{@: -1}\"; sleep 60; exit 0; }; done\nexec /usr/bin/git \"$@\"\n"))
+        canal = CanalCambiable(puente)
+        canal.reconectar()
+        val vm = InicioViewModel(canal, Borradores(temporal.newFolder("b")))
+        vm.clonar("https://example.com/x.git", "colgado", null) { }
+        esperar("clonando") { vm.ui.value.clonando != null }
+        delay(800)
+        vm.cancelarClon()
+        esperar("cancelado") { vm.ui.value.clonando == null && vm.ui.value.error != null }
+        assertTrue(vm.ui.value.error!!, vm.ui.value.error!!.contains("cancel"))
+        esperar("carpeta a medias borrada") { !File(puente.raiz, "colgado").exists() }
+    }
 }

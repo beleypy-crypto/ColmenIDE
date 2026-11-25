@@ -100,6 +100,7 @@ fun ListaLenguajes(vm: LenguajesViewModel, terminales: TerminalesViewModel) {
                 (if (enCurso.instalando) "Instalando" else "Quitando") + "… puede tardar varios minutos. Puedes salir de la app: sigue en Termux.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            TextButton(onClick = vm::cancelar) { Text("Cancelar") }
             Box(Modifier.fillMaxWidth().height(220.dp)) {
                 AndroidView(
                     factory = { VistaTerminal(it) },

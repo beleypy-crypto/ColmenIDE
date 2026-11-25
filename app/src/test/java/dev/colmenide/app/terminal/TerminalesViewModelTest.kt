@@ -6,7 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import dev.colmenide.app.CanalConFallos
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -123,5 +125,29 @@ class TerminalesViewModelTest {
         vm.cerrar(id)
         esperar("cerrada") { vm.pestanas.value.isEmpty() }
         esperar("sesión cerrada en el puente") { SesionesRemotas(canal).listar().none { it.id == id } }
+    }
+
+    @Test fun test_la_misma_web_avisa_en_cada_ejecucion() = runBlocking<Unit> {
+        val vm = TerminalesViewModel(canal)
+        vm.usarProyecto("p")
+        val urls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val recolector = launch { vm.urls.collect { urls += it } }
+        delay(200)
+        vm.ejecutar("uno", "echo 'en http://127.0.0.1:5173/'; sleep 1")
+        esperar("primer aviso") { urls.size == 1 }
+        vm.ejecutar("dos", "echo 'en http://127.0.0.1:5173/'; sleep 1")
+        esperar("segundo aviso") { urls.size == 2 }
+        recolector.cancel()
+    }
+
+    @Test fun test_si_adjuntar_falla_se_reintenta() = runBlocking<Unit> {
+        val fallos = CanalConFallos(canal)
+        val vm = TerminalesViewModel(fallos)
+        vm.usarProyecto("p")
+        val id = vm.ejecutar("x", "echo antes; sleep 4; echo despues")!!
+        esperar("primera salida") { texto(vm, id).contains("antes") }
+        fallos.fallar("sesiones.adjuntar", 1, "TIEMPO_AGOTADO")
+        canal.reconectar()
+        esperar("sigue recibiendo tras reintentar") { texto(vm, id).contains("despues") }
     }
 }

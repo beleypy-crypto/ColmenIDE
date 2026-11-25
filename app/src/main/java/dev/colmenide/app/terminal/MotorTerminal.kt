@@ -24,8 +24,13 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
     /** Se llama cada vez que cambia la pantalla (para redibujar). */
     var alCambiar: () -> Unit = {}
 
+    /** Al rehacer la pantalla con el historial no se contesta nada: esas preguntas ya se contestaron. */
+    private var silencio = false
+
     private val salida = object : TerminalOutput() {
-        override fun write(data: ByteArray, offset: Int, count: Int) = alEnviar(data.copyOfRange(offset, offset + count))
+        override fun write(data: ByteArray, offset: Int, count: Int) {
+            if (!silencio) alEnviar(data.copyOfRange(offset, offset + count))
+        }
         override fun titleChanged(oldTitle: String?, newTitle: String?) = Unit
         override fun onCopyTextToClipboard(text: String?) = Unit
         override fun onPasteTextFromClipboard() = Unit
@@ -36,16 +41,32 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
     var emulador: TerminalEmulator = nuevo()
         private set
 
-    fun recibir(datos: ByteArray) {
-        if (datos.isEmpty()) return
-        emulador.append(datos, datos.size)
-        alCambiar()
+    /**
+     * Añade salida. Devuelve `false` si el emulador falló con una secuencia rara: entonces queda en
+     * blanco y hay que rehacerlo con el historial del puente.
+     */
+    fun recibir(datos: ByteArray): Boolean {
+        if (datos.isEmpty()) return true
+        return try {
+            emulador.append(datos, datos.size)
+            alCambiar()
+            true
+        } catch (e: RuntimeException) {
+            emulador = nuevo()
+            alCambiar()
+            false
+        }
     }
 
     /** Empieza de cero con la salida guardada por el puente (al adjuntar o resincronizar). */
     fun reiniciar(historial: ByteArray) {
         emulador = nuevo()
-        recibir(historial)
+        silencio = true
+        try {
+            recibir(historial)
+        } finally {
+            silencio = false
+        }
         alCambiar()
     }
 

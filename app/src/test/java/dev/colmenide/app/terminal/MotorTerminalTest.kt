@@ -57,4 +57,19 @@ class MotorTerminalTest {
         motor.recibir("x".toByteArray())
         assertEquals(1, cambios)
     }
+
+    @Test fun test_reiniciar_no_repite_respuestas() {
+        // El historial tiene una pregunta de cursor que ya se contestó: no se vuelve a contestar.
+        motor.reiniciar("hola\u001b[6n".toByteArray())
+        assertEquals("", enviado.toString(Charsets.UTF_8))
+        motor.recibir("\u001b[6n".toByteArray())
+        assertTrue(enviado.toString(Charsets.UTF_8).startsWith("\u001b["))
+    }
+
+    @Test fun test_secuencia_rara_no_rompe() {
+        motor.recibir(ByteArray(4096) { (it % 256).toByte() })
+        motor.redimensionar(5, 2)
+        motor.recibir("\u001b[999;999H\u001b[?1049h\u001b[r\u001b[1;1r".toByteArray())
+        motor.texto()
+    }
 }

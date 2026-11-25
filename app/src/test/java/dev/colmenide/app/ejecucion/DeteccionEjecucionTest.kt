@@ -112,4 +112,9 @@ class DeteccionEjecucionTest {
         assertEquals("▶ main.py", detectar(setOf("main.py"))!!.titulo)
         assertEquals("▶ npm run dev", detectar(setOf("package.json", "node_modules"), contenidos = mapOf("package.json" to """{"scripts": {"dev": "vite"}}"""))!!.titulo)
     }
+
+    @Test fun test_nombres_que_empiezan_por_guion() {
+        assertEquals("python ./-x.py", detectar(setOf("-x.py"), activo = "-x.py")!!.comando)
+        assertEquals("./-x.py", comillas("-x.py"))
+    }
 }

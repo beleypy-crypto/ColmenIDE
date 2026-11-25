@@ -49,6 +49,9 @@ class VistaTerminal(context: Context) : View(context) {
     private var renderizador = TerminalRenderer(tamanoPx, Typeface.MONOSPACE)
     private var ascensoYEspacio = calcularAscenso(tamanoPx)
 
+    /** Acento de una tecla muerta esperando a la siguiente letra. */
+    private var acentoPendiente = 0
+
     /** 0 = abajo del todo; negativo = mirando el historial. */
     private var filaSuperior = 0
     private var desplazamientoAcumulado = 0f
@@ -120,6 +123,17 @@ class VistaTerminal(context: Context) : View(context) {
         renderizador.render(m.emulador, canvas, filaSuperior, -1, -1, -1, -1)
     }
 
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        // El motor vive en el ViewModel: que no siga apuntando a esta vista (y a su Activity).
+        motor?.alCambiar = {}
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        motor?.alCambiar = { postInvalidate() }
+    }
+
     override fun onCheckIsTextEditor() = true
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
@@ -149,8 +163,10 @@ class VistaTerminal(context: Context) : View(context) {
                 } else {
                     val unicode = event.getUnicodeChar(event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK).inv())
                     if (unicode == 0) return super.onKeyDown(keyCode, event)
+                    val (texto, pendiente) = TeclasTerminal.combinar(unicode, acentoPendiente) { a, c -> KeyEvent.getDeadChar(a, c) }
+                    acentoPendiente = pendiente
                     val mods = Modificadores(ctrl = barra.ctrl || event.isCtrlPressed, alt = barra.alt || event.isAltPressed)
-                    enviar(TeclasTerminal.texto(String(Character.toChars(unicode)), mods))
+                    if (texto != null) enviar(TeclasTerminal.texto(texto, mods))
                 }
             }
         }

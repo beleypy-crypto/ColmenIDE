@@ -24,3 +24,9 @@ fun urlVistaPrevia(url: String): String? {
     val puerto = if (uri.port >= 0) ":${uri.port}" else ""
     return "${uri.scheme.lowercase()}://$host$puerto$ruta$consulta"
 }
+
+/** Solo los enlaces web (http/https) se abren fuera, en el navegador; `file:`, `intent:`… nunca. */
+fun esEnlaceExterno(url: String): Boolean {
+    val esquema = runCatching { URI(url).scheme }.getOrNull()?.lowercase()
+    return esquema == "http" || esquema == "https"
+}

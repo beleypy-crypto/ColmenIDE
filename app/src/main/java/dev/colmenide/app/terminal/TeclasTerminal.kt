@@ -1,5 +1,6 @@
 package dev.colmenide.app.terminal
 
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import com.termux.terminal.KeyHandler
 import dev.colmenide.app.teclas.Modificadores
@@ -32,6 +33,22 @@ object TeclasTerminal {
             Tecla.Ctrl, Tecla.Alt, Tecla.Deshacer, Tecla.Rehacer -> return null
         }
         return KeyHandler.getCode(codigo, mascara(m), cursorAplicacion, tecladoAplicacion)?.toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Teclas muertas de un teclado físico (´ ` ^ ¨ en distribución española): la tecla de acento no
+     * escribe nada y se combina con la siguiente (´ + e → é). Devuelve (texto a mandar o `null`,
+     * acento pendiente). [combinarMuerta] es `KeyEvent.getDeadChar`.
+     */
+    fun combinar(unicode: Int, pendiente: Int, combinarMuerta: (Int, Int) -> Int): Pair<String?, Int> {
+        if (unicode and KeyCharacterMap.COMBINING_ACCENT != 0) {
+            return null to (unicode and KeyCharacterMap.COMBINING_ACCENT_MASK)
+        }
+        if (!Character.isValidCodePoint(unicode)) return null to 0
+        val letra = String(Character.toChars(unicode))
+        if (pendiente == 0 || !Character.isValidCodePoint(pendiente)) return letra to 0
+        val junto = combinarMuerta(pendiente, unicode)
+        return (if (junto != 0) String(Character.toChars(junto)) else String(Character.toChars(pendiente)) + letra) to 0
     }
 
     fun mascara(m: Modificadores): Int =

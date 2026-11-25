@@ -44,4 +44,19 @@ class AlmacenCredencialesTest {
         credenciales.guardar(c)
         assertEquals(c, credenciales.leer())
     }
+
+    @Test fun test_host_se_guarda_y_por_defecto_es_github() {
+        credenciales.guardar(Credenciales("yo", "t", host = "gitlab.com"))
+        assertEquals("gitlab.com", credenciales.leer()!!.host)
+        assertEquals("github.com", Credenciales("yo", "t").host)
+    }
+
+    @Test fun test_si_el_keystore_falla_no_se_cierra_la_app() {
+        val roto = AlmacenCredenciales(almacen, object : Cifrador {
+            override fun cifrar(datos: ByteArray): ByteArray = throw java.security.KeyStoreException("sin keystore")
+            override fun descifrar(datos: ByteArray): ByteArray = throw java.security.KeyStoreException("sin keystore")
+        })
+        assertFalse(roto.guardar(Credenciales("yo", "t")))
+        assertNull(roto.leer())
+    }
 }

@@ -1,6 +1,7 @@
 package dev.colmenide.app.lenguajes
 
 import dev.colmenide.app.CanalCambiable
+import dev.colmenide.app.CanalConFallos
 import dev.colmenide.app.PuenteDePrueba
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
@@ -64,5 +65,15 @@ class LenguajesViewModelTest {
         val vm = LenguajesViewModel(canal)
         esperar("retomada") { vm.ui.value.enCurso?.lenguaje == "java" }
         esperar("terminada") { vm.ui.value.enCurso == null && vm.ui.value.lenguajes.single { it.id == "java" }.instalado }
+    }
+
+    @Test fun test_un_corte_durante_la_instalacion_no_la_deja_colgada() = runBlocking<Unit> {
+        val fallos = CanalConFallos(canal)
+        val vm = LenguajesViewModel(fallos)
+        esperar("catálogo") { vm.ui.value.cargado }
+        vm.instalar("rust")
+        esperar("en curso") { vm.ui.value.enCurso != null }
+        fallos.fallar("sesiones.listar", 3)
+        esperar("terminó pese al corte") { vm.ui.value.enCurso == null && vm.ui.value.lenguajes.single { it.id == "rust" }.instalado }
     }
 }

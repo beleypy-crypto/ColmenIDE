@@ -38,7 +38,7 @@ class ClientePuenteTest {
     @Test fun test_info_devuelve_version() = runBlocking<Unit> {
         assertTrue(cliente.conectar())
         assertEquals(EstadoConexion.Conectado, cliente.estado.value)
-        assertEquals("0.1.0", cliente.llamar("puente.info")["version"]!!.jsonPrimitive.content)
+        assertEquals(PuenteDePrueba.version, cliente.llamar("puente.info")["version"]!!.jsonPrimitive.content)
     }
 
     @Test fun test_token_incorrecto_no_conecta() = runBlocking<Unit> {
@@ -66,7 +66,7 @@ class ClientePuenteTest {
                 else cliente.llamar("archivos.listar", buildJsonObject { put("ruta", "") })["entradas"]!!.jsonArray.size.toString()
             }
         }.awaitAll()
-        resultados.forEachIndexed { indice, r -> assertEquals(if ((indice + 1) % 2 == 0) "0.1.0" else "0", r) }
+        resultados.forEachIndexed { indice, r -> assertEquals(if ((indice + 1) % 2 == 0) PuenteDePrueba.version else "0", r) }
     }
 
     @Test fun test_eventos_llegan_por_el_flujo() = runBlocking<Unit> {

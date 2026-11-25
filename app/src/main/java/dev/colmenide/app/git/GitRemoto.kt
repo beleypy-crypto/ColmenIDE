@@ -50,13 +50,17 @@ data class EstadoGit(
     val adelante: Int,
     val atras: Int,
     val cambios: List<CambioGit>,
+    /** Hay una fusión (pull con conflictos) que se termina con un commit. */
+    val fusionEnCurso: Boolean = false,
+    /** Dirección del servidor `origin`, si tiene. */
+    val origen: String? = null,
 )
 
 data class Rama(val nombre: String, val actual: Boolean)
 
-/** Usuario y token personal para HTTPS. Nunca se muestra ni se guarda sin cifrar. */
-data class Credenciales(val usuario: String, val token: String) {
-    override fun toString() = "Credenciales(usuario=$usuario, token=***)"
+/** Usuario y token personal para HTTPS en [host]. Nunca se muestra ni se guarda sin cifrar. */
+data class Credenciales(val usuario: String, val token: String, val host: String = "github.com") {
+    override fun toString() = "Credenciales(usuario=$usuario, host=$host, token=***)"
 }
 
 /** Git del proyecto a través del puente (`git.*`). [repo] es la carpeta del proyecto. */
@@ -87,6 +91,8 @@ class GitRemoto(private val canal: CanalPuente) {
                     sinSeguimiento = c["sin_seguimiento"]?.jsonPrimitive?.booleanOrNull == true,
                 )
             },
+            fusionEnCurso = r["fusion_en_curso"]?.jsonPrimitive?.booleanOrNull == true,
+            origen = r.texto("origen"),
         )
     }
 

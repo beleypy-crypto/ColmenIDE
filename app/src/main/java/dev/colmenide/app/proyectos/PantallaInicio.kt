@@ -177,7 +177,7 @@ fun PantallaInicio(
                     Text(progreso, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
                 }
             },
-            confirmButton = {},
+            confirmButton = { TextButton(onClick = vm::cancelarClon) { Text("Cancelar") } },
         )
     }
     renombrando?.let { viejo ->

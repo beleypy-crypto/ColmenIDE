@@ -21,6 +21,11 @@ object PuenteDePrueba {
 
     fun puertoLibre(): Int = ServerSocket(0).use { it.localPort }
 
+    /** Versión del puente que se empaqueta (la de puente/src/puente/__init__.py). */
+    val version: String by lazy {
+        Regex("VERSION = \"([^\"]+)\"").find(File(raizProyecto, "puente/src/puente/__init__.py").readText())!!.groupValues[1]
+    }
+
     /** Un puente real en marcha en un HOME temporal. */
     class EnMarcha(val home: File, val puerto: Int, val token: String, val proceso: Process) {
         val raiz: File get() = File(home, "proyectos")
@@ -61,7 +66,7 @@ object PuenteDePrueba {
         return bin
     }
 
-    fun arrancar(token: String = "token-de-prueba", conPkgFalso: Double? = null): EnMarcha {
+    fun arrancar(token: String = "token-de-prueba", conPkgFalso: Double? = null, guiones: Map<String, String> = emptyMap()): EnMarcha {
         val home = Files.createTempDirectory("home-puente").toFile()
         val estado = File(home, ".puente").apply { mkdirs() }
         val archivoToken = File(estado, "token")
@@ -76,9 +81,14 @@ object PuenteDePrueba {
             "--raiz", File(home, "proyectos").path, "--dir-estado", estado.path,
         ).redirectError(ProcessBuilder.Redirect.to(File("/dev/null")))
         pb.environment()["HOME"] = home.path
-        if (conPkgFalso != null) {
-            pb.environment()["PATH"] = pkgFalso(home, conPkgFalso).path + ":" + (System.getenv("PATH") ?: "/usr/bin:/bin")
+        val rutas = mutableListOf<String>()
+        if (conPkgFalso != null) rutas += pkgFalso(home, conPkgFalso).path
+        if (guiones.isNotEmpty()) {
+            val bin = File(home, "bin-guiones").apply { mkdirs() }
+            guiones.forEach { (nombre, cuerpo) -> File(bin, nombre).apply { writeText(cuerpo); setExecutable(true) } }
+            rutas += bin.path
         }
+        if (rutas.isNotEmpty()) pb.environment()["PATH"] = (rutas + (System.getenv("PATH") ?: "/usr/bin:/bin")).joinToString(":")
         val proceso = pb.start()
         val linea = proceso.inputStream.bufferedReader().readLine()
         check(linea != null && linea.contains("escuchando en")) { "el puente no arrancó: $linea" }

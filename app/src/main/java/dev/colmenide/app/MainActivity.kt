@@ -37,6 +37,15 @@ import dev.colmenide.app.puente.PuenteViewModel
 import dev.colmenide.app.ui.Tema
 
 class MainActivity : ComponentActivity() {
+    /** Guarda o borra la cuenta de Git; avisa si el teléfono no deja cifrarla. */
+    private fun guardarCuenta(app: Aplicacion, c: dev.colmenide.app.git.Credenciales?) {
+        if (c == null) {
+            app.credenciales.borrar()
+        } else if (!app.credenciales.guardar(c)) {
+            android.widget.Toast.makeText(this, "No se pudo guardar la cuenta de forma segura en este teléfono.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
@@ -107,7 +116,7 @@ class MainActivity : ComponentActivity() {
                                 terminales,
                                 pantalla.proyecto,
                                 credenciales = { app.credenciales.leer() },
-                                alGuardarCredenciales = { c -> if (c == null) app.credenciales.borrar() else app.credenciales.guardar(c) },
+                                alGuardarCredenciales = { c -> guardarCuenta(app, c) },
                                 alAbrirArchivo = { ruta ->
                                     espacio.abrirArchivo("${pantalla.proyecto}/$ruta")
                                     navegacion.atras()
@@ -120,7 +129,7 @@ class MainActivity : ComponentActivity() {
                                 ajustes = app.ajustes,
                                 puente = puente,
                                 credenciales = { app.credenciales.leer() },
-                                alGuardarCredenciales = { c -> if (c == null) app.credenciales.borrar() else app.credenciales.guardar(c) },
+                                alGuardarCredenciales = { c -> guardarCuenta(app, c) },
                                 alLenguajes = { navegacion.ir(Pantalla.Lenguajes) },
                                 alPuente = { navegacion.ir(Pantalla.Puente) },
                                 alRepetirConfiguracion = configuracion::repetir,

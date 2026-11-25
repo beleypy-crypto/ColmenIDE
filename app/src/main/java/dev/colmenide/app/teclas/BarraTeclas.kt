@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.colmenide.app.ui.Colores
 
 /** Barra de teclas extra, desplazable. Ctrl y Alt se ven encendidos mientras están activos. */
 @Composable
@@ -46,7 +45,7 @@ fun BarraTeclas(
                         Modifier
                             .padding(1.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .background(if (encendida) Colores.ambar else Color.Transparent, RoundedCornerShape(8.dp))
+                            .background(if (encendida) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(8.dp))
                             .clickable(role = Role.Button) { alPulsar(t.tecla) }
                             .semantics { contentDescription = t.descripcion },
                         contentAlignment = Alignment.Center,
@@ -55,7 +54,7 @@ fun BarraTeclas(
                             t.etiqueta,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 17.sp,
-                            color = if (encendida) Colores.fondo else MaterialTheme.colorScheme.onSurface,
+                            color = if (encendida) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 10.dp),
                         )
                     }

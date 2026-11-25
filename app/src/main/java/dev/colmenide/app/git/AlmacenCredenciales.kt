@@ -46,16 +46,17 @@ class CifradorKeystore(private val alias: String = "colmenide_git") : Cifrador {
 }
 
 @Serializable
-private data class Guardadas(val u: String, val t: String)
+private data class Guardadas(val u: String, val t: String, val h: String = "github.com")
 
 /** Usuario y token de Git, cifrados en las preferencias privadas de la app. */
 class AlmacenCredenciales(private val almacen: Almacen, private val cifrador: Cifrador) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun guardar(c: Credenciales) {
-        val claro = json.encodeToString(Guardadas.serializer(), Guardadas(c.usuario, c.token)).toByteArray(Charsets.UTF_8)
+    /** `false` si no se pudo cifrar (algunos teléfonos tienen el Keystore roto); no se guarda nada. */
+    fun guardar(c: Credenciales): Boolean = runCatching {
+        val claro = json.encodeToString(Guardadas.serializer(), Guardadas(c.usuario, c.token, c.host)).toByteArray(Charsets.UTF_8)
         almacen.escribir(CLAVE, Base64.getEncoder().encodeToString(cifrador.cifrar(claro)))
-    }
+    }.isSuccess
 
     /** Las credenciales guardadas, o `null` si no hay o no se pueden descifrar (p. ej. se borró la clave). */
     fun leer(): Credenciales? {
@@ -63,7 +64,7 @@ class AlmacenCredenciales(private val almacen: Almacen, private val cifrador: Ci
         return runCatching {
             val claro = cifrador.descifrar(Base64.getDecoder().decode(guardado))
             val g = json.decodeFromString(Guardadas.serializer(), claro.toString(Charsets.UTF_8))
-            Credenciales(g.u, g.t)
+            Credenciales(g.u, g.t, g.h)
         }.getOrNull()
     }
 

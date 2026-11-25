@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -25,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,12 +51,28 @@ fun PantallaVistaPrevia(url: String, alAtras: () -> Unit) {
     var cargando by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
+    /** Sube para crear un WebView nuevo (si el motor de la web se cerró). */
+    var generacion by remember { mutableIntStateOf(0) }
+    var motorCaido by remember { mutableStateOf(false) }
 
     fun abrirFuera(enlace: String) {
+        if (!esEnlaceExterno(enlace)) return // file:, intent:… no se abren
         try {
             contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(enlace)))
         } catch (e: ActivityNotFoundException) {
             // Sin navegador instalado: no se hace nada.
+        } catch (e: RuntimeException) {
+            // Enlace que el sistema no deja abrir.
+        }
+    }
+
+    fun reintentar() {
+        error = false
+        if (motorCaido) {
+            motorCaido = false
+            generacion++
+        } else {
+            web?.reload()
         }
     }
 
@@ -63,15 +82,12 @@ fun PantallaVistaPrevia(url: String, alAtras: () -> Unit) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonIcono(R.drawable.ic_arrow_back, "Volver", onClick = alAtras)
             Text(actual, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            BotonIcono(R.drawable.ic_refresh, "Recargar") {
-                error = false
-                web?.reload()
-            }
+            BotonIcono(R.drawable.ic_refresh, "Recargar") { reintentar() }
             BotonIcono(R.drawable.ic_open_in_browser, "Abrir en el navegador") { abrirFuera(actual) }
         }
         if (cargando) LinearProgressIndicator(Modifier.fillMaxWidth())
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(
+            if (!motorCaido) key(generacion) { AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
@@ -100,14 +116,23 @@ fun PantallaVistaPrevia(url: String, alAtras: () -> Unit) {
                                     cargando = false
                                 }
                             }
+
+                            // Si Android cierra el motor de la web, la app sigue viva: se ofrece reintentar.
+                            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                web = null
+                                motorCaido = true
+                                error = true
+                                cargando = false
+                                return true
+                            }
                         }
-                        loadUrl(inicial)
+                        loadUrl(actual)
                         web = this
                     }
                 },
                 onRelease = { it.destroy() },
                 modifier = Modifier.fillMaxSize(),
-            )
+            ) }
             if (error) {
                 Column(
                     Modifier.fillMaxSize().padding(24.dp),
@@ -118,10 +143,7 @@ fun PantallaVistaPrevia(url: String, alAtras: () -> Unit) {
                         "No se pudo abrir la página. ¿Sigue en marcha el servidor? Mira su terminal en el proyecto.",
                         textAlign = TextAlign.Center,
                     )
-                    Button(onClick = {
-                        error = false
-                        web?.reload()
-                    }) { Text("Reintentar") }
+                    Button(onClick = { reintentar() }) { Text("Reintentar") }
                 }
             }
         }

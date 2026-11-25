@@ -49,6 +49,8 @@ class EspacioViewModel(
     val noEditables: StateFlow<Map<String, String>> = _noEditables.asStateFlow()
     private val _aviso = MutableStateFlow<String?>(null)
     val aviso: StateFlow<String?> = _aviso.asStateFlow()
+    /** Cuánto ocupa el panel de terminales (se conserva al ir a la vista previa, Git o Puente). */
+    val panel = MutableStateFlow(Panel.OCULTO)
     private val _arbolCargado = MutableStateFlow(false)
     val arbolCargado: StateFlow<Boolean> = _arbolCargado.asStateFlow()
     private val io = Dispatchers.IO.limitedParallelism(1)

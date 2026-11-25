@@ -71,4 +71,24 @@ class DiferenciasTest {
         assertEquals("renombrado", CambioGit("e.py", "viejo.py", 'R', '.', false, false).descripcion())
         assertEquals("en conflicto", CambioGit("f.py", null, 'U', 'U', true, false).descripcion())
     }
+
+    @Test fun test_el_token_solo_va_a_su_servidor() {
+        val c = Credenciales("yo", "ghp_x", host = "github.com")
+        assertEquals(c, credencialesPara("https://github.com/yo/repo.git", c))
+        assertEquals(c, credencialesPara("https://GitHub.com/yo/repo", c))
+        assertNull(credencialesPara("https://gitlab.com/yo/repo.git", c))
+        assertNull(credencialesPara("https://github.com.malo.net/x.git", c))
+        assertNull(credencialesPara("http://github.com/yo/repo.git", c))
+        assertNull(credencialesPara("git@github.com:yo/repo.git", c))
+        assertNull(credencialesPara(null, c))
+        assertNull(credencialesPara("https://github.com/x.git", null))
+        assertEquals("github.com", hostDeUrl("https://ana@github.com:443/a/b.git"))
+    }
+
+    @Test fun test_url_con_usuario_o_token_se_rechaza() {
+        val r = validarUrlGit("https://yo:ghp_secreto@github.com/yo/repo.git")
+        assertNotNull(r)
+        assertTrue(r!!, r.contains("Cuenta de Git"))
+        assertNotNull(validarUrlGit("https://yo@github.com/yo/repo.git"))
+    }
 }

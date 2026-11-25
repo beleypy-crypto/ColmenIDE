@@ -136,4 +136,17 @@ class GitViewModelTest {
         esperar("vuelta a main") { vm.ui.value.estado?.rama == "main" }
         assertTrue(vm.diff("a.py", preparado = false).isEmpty())
     }
+
+    @Test fun test_pistas_sin_falsos_positivos() {
+        // «403» como contador de objetos no es un error de permisos.
+        assertNull(pistaDeFallo("Receiving objects: 100% (403/403), done.\nAlready up to date."))
+        assertEquals(
+            "Git pidió usuario y contraseña. Pon tu usuario y un token personal en «Cuenta de Git».",
+            pistaDeFallo("remote: Permission denied\nfatal: unable to access 'https://github.com/a/b.git/': The requested URL returned error: 403"),
+        )
+        assertTrue(pistaDeFallo("Auto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\nAutomatic merge failed")!!.contains("conflictos"))
+        assertTrue(pistaDeFallo("error: You have not concluded your merge (MERGE_HEAD exists).")!!.contains("fusión sin terminar"))
+        assertTrue(pistaDeFallo("*** Please tell me who you are.")!!.contains("nombre y correo"))
+        assertTrue(pistaDeFallo("fatal: You are not currently on a branch.")!!.contains("rama"))
+    }
 }

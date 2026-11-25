@@ -112,7 +112,11 @@ fun PantallaEspacio(
     val ultimaUrl by terminales.ultimaUrl.collectAsStateWithLifecycle()
     val teclas = remember { EstadoTeclas() }
     var buscando by rememberSaveable { mutableStateOf(false) }
-    var panel by rememberSaveable { mutableStateOf(Panel.OCULTO) }
+    val panelEstado by vm.panel.collectAsStateWithLifecycle()
+    val panel = panelEstado
+    fun ponerPanel(p: Panel) {
+        vm.panel.value = p
+    }
     var planPendiente by remember { mutableStateOf<PlanEjecucion?>(null) }
     var urlNueva by remember { mutableStateOf<String?>(null) }
     var vistaTerminal by remember { mutableStateOf<VistaTerminal?>(null) }
@@ -143,7 +147,7 @@ fun PantallaEspacio(
     fun lanzar(plan: PlanEjecucion, comando: String) {
         alcance.launch {
             terminales.ejecutar(plan.titulo, comando)
-            if (panel == Panel.OCULTO) panel = Panel.MITAD
+            if (vm.panel.value == Panel.OCULTO) ponerPanel(Panel.MITAD)
         }
     }
     val ejecutar = {
@@ -175,7 +179,7 @@ fun PantallaEspacio(
                 alAbrir = { ruta ->
                     vm.abrirArchivo(ruta)
                     if (!ancho) alcance.launch { cajon.close() }
-                    if (panel == Panel.COMPLETO) panel = Panel.MITAD
+                    if (vm.panel.value == Panel.COMPLETO) ponerPanel(Panel.MITAD)
                 },
                 alCrear = vm::crear,
                 alRenombrar = vm::renombrar,
@@ -198,11 +202,13 @@ fun PantallaEspacio(
                     alPuente = alPuente,
                     alEjecutar = ejecutar,
                     alPanel = {
-                        panel = when (panel) {
-                            Panel.OCULTO -> Panel.MITAD
-                            Panel.MITAD -> Panel.COMPLETO
-                            Panel.COMPLETO -> Panel.OCULTO
-                        }
+                        ponerPanel(
+                            when (vm.panel.value) {
+                                Panel.OCULTO -> Panel.MITAD
+                                Panel.MITAD -> Panel.COMPLETO
+                                Panel.COMPLETO -> Panel.OCULTO
+                            },
+                        )
                     },
                     alBuscar = { buscando = !buscando },
                     alDeshacer = { editor?.aplicar(Tecla.Deshacer) },

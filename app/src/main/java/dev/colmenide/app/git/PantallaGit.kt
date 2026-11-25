@@ -139,12 +139,25 @@ fun PantallaGit(
                             Text("Cambiar", color = Colores.miel)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = { conServidor("⇣ pull") { vm.pull() } }, enabled = !ui.ocupado, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { conServidor("⇣ pull") { vm.pull() } }, enabled = !ui.ocupado && !ui.operando, modifier = Modifier.weight(1f)) {
                                 Icono(R.drawable.ic_cloud_download, null); Spacer(Modifier.width(6.dp)); Text("Pull")
                             }
-                            OutlinedButton(onClick = { conServidor("⇡ push") { vm.push() } }, enabled = !ui.ocupado, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { conServidor("⇡ push") { vm.push() } }, enabled = !ui.ocupado && !ui.operando, modifier = Modifier.weight(1f)) {
                                 Icono(R.drawable.ic_cloud_upload, null); Spacer(Modifier.width(6.dp)); Text("Push")
                             }
+                        }
+                        if (ui.operando) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text("Hablando con el servidor…", modifier = Modifier.weight(1f).padding(start = 8.dp))
+                                TextButton(onClick = vm::detener) { Text("Detener") }
+                            }
+                        }
+                        if (estado.fusionEnCurso) {
+                            Text(
+                                "Hay una fusión sin terminar. Cuando no queden archivos en conflicto, haz commit para terminarla.",
+                                modifier = Modifier.fillMaxWidth().background(Colores.ambar.copy(alpha = 0.16f), RoundedCornerShape(10.dp)).padding(12.dp),
+                            )
                         }
                         if (cuenta == null) {
                             Text(
@@ -171,7 +184,7 @@ fun PantallaGit(
                         val conflictos = estado.cambios.filter { it.conflicto }
                         val preparados = estado.cambios.filter { it.preparado }
                         val pendientes = estado.cambios.filter { it.pendiente && !it.conflicto }
-                        if (estado.cambios.isEmpty()) Text("No hay cambios. Todo está guardado en el último commit.")
+                        if (estado.cambios.isEmpty() && !estado.fusionEnCurso) Text("No hay cambios. Todo está guardado en el último commit.")
                         Seccion("En conflicto", conflictos, preparado = false, color = Colores.error, accion = "Marcar como resuelto",
                             alAccion = { vm.preparar(listOf(it.ruta)) }, alVer = { diff = DiffAbierto(it.ruta, false, null) })
                         Seccion("Preparados para el commit", preparados, preparado = true, color = Colores.exito, accion = "Quitar",
@@ -194,12 +207,13 @@ fun PantallaGit(
                         )
                         Button(
                             onClick = { vm.commit(mensaje.trim()) },
-                            enabled = !ui.ocupado && preparados.isNotEmpty() && mensaje.isNotBlank(),
+                            enabled = !ui.ocupado && !ui.operando && mensaje.isNotBlank() &&
+                                (preparados.isNotEmpty() || (estado.fusionEnCurso && conflictos.isEmpty())),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         ) {
                             Icono(R.drawable.ic_commit, null); Spacer(Modifier.width(8.dp)); Text("Hacer commit")
                         }
-                        if (preparados.isEmpty() && pendientes.isNotEmpty()) {
+                        if (preparados.isEmpty() && pendientes.isNotEmpty() && !estado.fusionEnCurso) {
                             Text("Prepara al menos un archivo para poder hacer commit.", style = MaterialTheme.typography.bodySmall)
                         }
                     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun DialogoCredenciales(actual: Credenciales?, alCancelar: () -> Unit, alGuardar: (Credenciales) -> Unit, alBorrar: () -> Unit) {
     var usuario by remember { mutableStateOf(actual?.usuario.orEmpty()) }
+    var servidor by remember { mutableStateOf(actual?.host ?: "github.com") }
     var token by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = alCancelar,
@@ -31,8 +32,16 @@ fun DialogoCredenciales(actual: Credenciales?, alCancelar: () -> Unit, alGuardar
             Column {
                 Text(
                     "Para subir y bajar cambios por HTTPS (GitHub, GitLab…) se usa tu usuario y un token personal " +
-                        "en lugar de la contraseña. Se guarda cifrado en este teléfono.",
+                        "en lugar de la contraseña. Se guarda cifrado en este teléfono y solo se envía a ese servidor.",
                     style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = servidor,
+                    onValueChange = { servidor = it.trim().lowercase() },
+                    label = { Text("Servidor (por ejemplo, github.com)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
                 OutlinedTextField(
                     value = usuario,
@@ -40,7 +49,7 @@ fun DialogoCredenciales(actual: Credenciales?, alCancelar: () -> Unit, alGuardar
                     label = { Text("Usuario") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 OutlinedTextField(
                     value = token,
@@ -60,7 +69,10 @@ fun DialogoCredenciales(actual: Credenciales?, alCancelar: () -> Unit, alGuardar
         },
         confirmButton = {
             val tokenFinal = token.ifEmpty { actual?.token.orEmpty() }
-            TextButton(onClick = { alGuardar(Credenciales(usuario, tokenFinal)) }, enabled = usuario.isNotEmpty() && tokenFinal.isNotEmpty()) {
+            TextButton(
+                onClick = { alGuardar(Credenciales(usuario, tokenFinal, servidor.removePrefix("https://").trimEnd('/'))) },
+                enabled = usuario.isNotEmpty() && tokenFinal.isNotEmpty() && servidor.isNotEmpty(),
+            ) {
                 Text("Guardar")
             }
         },

@@ -25,4 +25,12 @@ class VistaPreviaTest {
         assertFalse(esLocal("http://192.168.1.10:3000/"))
         assertFalse(esLocal("http://localhost.evil.com/"))
     }
+
+    @Test fun test_enlaces_externos_solo_web() {
+        assertTrue(esEnlaceExterno("https://example.com"))
+        assertTrue(esEnlaceExterno("http://example.com/x"))
+        assertFalse(esEnlaceExterno("file:///sdcard/a.html"))
+        assertFalse(esEnlaceExterno("intent://x#Intent;end"))
+        assertFalse(esEnlaceExterno("javascript:alert(1)"))
+    }
 }

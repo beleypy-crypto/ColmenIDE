@@ -163,8 +163,11 @@ class GitRemotoTest {
         File(puente.raiz, "b/x.txt").writeText("de b\n")
         git.preparar("b", listOf("x.txt")); git.commit("b", "b")
         assertTrue(fin(git.pull("b", null)) != 0)
-        val conflicto = git.estado("b")!!.cambios.single { it.ruta == "x.txt" }
+        val estadoB = git.estado("b")!!
+        val conflicto = estadoB.cambios.single { it.ruta == "x.txt" }
         assertTrue(conflicto.conflicto)
+        assertTrue(estadoB.fusionEnCurso)
+        assertEquals(remoto.path, estadoB.origen)
         assertTrue(File(puente.raiz, "b/x.txt").readText().contains("<<<<<<<"))
         File(puente.raiz, "b/x.txt").writeText("de a y de b\n")
         git.preparar("b", listOf("x.txt"))

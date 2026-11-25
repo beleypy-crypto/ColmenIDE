@@ -12,8 +12,11 @@ data class PlanEjecucion(val titulo: String, val comando: String, val preparacio
 private val SEGURO = Regex("^[A-Za-z0-9_./+=:,@%-]+$")
 
 /** Comillas simples de shell: el texto nunca se interpreta (espacios, `'`, `$`…). */
-fun comillas(texto: String): String =
-    if (texto.isNotEmpty() && SEGURO.matches(texto)) texto else "'" + texto.replace("'", "'\\''") + "'"
+fun comillas(texto: String): String {
+    // Una ruta que empieza por «-» se confundiría con una opción del programa.
+    val ruta = if (texto.startsWith("-")) "./$texto" else texto
+    return if (ruta.isNotEmpty() && SEGURO.matches(ruta)) ruta else "'" + ruta.replace("'", "'\\''") + "'"
+}
 
 private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 

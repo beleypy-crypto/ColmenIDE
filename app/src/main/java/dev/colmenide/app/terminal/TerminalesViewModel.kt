@@ -56,7 +56,9 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
     private val _ultimaUrl = MutableStateFlow<String?>(null)
     /** La última web local que publicó el proyecto (para abrir la vista previa a mano). */
     val ultimaUrl: StateFlow<String?> = _ultimaUrl.asStateFlow()
-    private val urlsVistas = mutableSetOf<String>()
+    /** Cada sesión avisa una vez de cada web (otra ejecución vuelve a avisar). */
+    private val urlsVistas = mutableSetOf<Pair<String, String>>()
+    private val urlsHuerfanas = mutableMapOf<String, MutableList<String>>()
 
     private var proyecto: String? = null
     private var contador = 0
@@ -187,22 +189,40 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
     private fun reenganchar() {
         val ids = _pestanas.value.map { it.id }
         ids.forEach { apartadas.getOrPut(it) { ByteArrayOutputStream() } }
-        viewModelScope.launch { ids.forEach { intentar { adjuntar(it) } } }
+        viewModelScope.launch {
+            ids.forEach { intentar { adjuntar(it) } }
+            // Si al abrir el proyecto no se pudieron listar las sesiones, se buscan ahora.
+            proyecto?.let { intentar { recuperar(it) } }
+        }
     }
 
-    private suspend fun adjuntar(id: String) {
+    private suspend fun adjuntar(id: String, intento: Int = 0) {
         val a = try {
             sesiones.adjuntar(id)
         } catch (e: ErrorPuente) {
-            if (e.codigo == "SESION_NO_EXISTE") quitar(id) else throw e
-            return
+            if (e.codigo == "SESION_NO_EXISTE") {
+                quitar(id)
+                return
+            }
+            // No se pudo: lo apartado se enseña ya y se vuelve a intentar en unos segundos.
+            apartadas.remove(id)?.let { b -> motores[id]?.recibir(b.toByteArray()) }
+            if (intento < 5) {
+                viewModelScope.launch {
+                    delay(2000L * (intento + 1))
+                    if (_pestanas.value.any { it.id == id } && id !in apartadas) {
+                        apartadas[id] = ByteArrayOutputStream()
+                        intentar { adjuntar(id, intento + 1) }
+                    }
+                }
+            }
+            throw e
         }
         val motor = motores.getOrPut(id) { nuevoMotor(id) }
         motor.reiniciar(a.historial)
         apartadas.remove(id)?.let { motor.recibir(it.toByteArray()) }
         _pestanas.update { lista -> lista.map { if (it.id == id) it.copy(viva = a.viva, codigoSalida = a.codigoSalida) else it } }
         _revision.update { it + 1 }
-        a.urls.forEach(::publicarUrl)
+        a.urls.forEach { publicarUrl(id, it) }
     }
 
     private fun registrar(id: String, tipo: TipoSesion, titulo: String) {
@@ -217,11 +237,12 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
         _pestanas.update { it + PestanaTerminal(id, tipo, titulo, viva = codigo == null, codigoSalida = codigo) }
         _activa.value = id
         _revision.update { it + 1 }
+        urlsHuerfanas.remove(id)?.forEach { publicarUrl(id, it) }
     }
 
-    private fun publicarUrl(url: String) {
+    private fun publicarUrl(sesion: String, url: String) {
         _ultimaUrl.value = url
-        if (urlsVistas.add(url)) _urls.tryEmit(url)
+        if (urlsVistas.add(sesion to url)) _urls.tryEmit(url)
     }
 
     private fun nuevoMotor(id: String) = MotorTerminal(columnas, filas) { respuesta -> escribir(id, respuesta) }
@@ -245,7 +266,11 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
                 val motor = motores[e.id]
                 when {
                     apartada != null -> apartada.write(e.datos)
-                    motor != null -> motor.recibir(e.datos)
+                    motor != null -> if (!motor.recibir(e.datos)) {
+                        // El emulador no pudo con esa salida: se rehace con el historial del puente.
+                        apartadas[e.id] = ByteArrayOutputStream()
+                        viewModelScope.launch { intentar { adjuntar(e.id) } }
+                    }
                     !conocida -> guardarHuerfana(e.id, e.datos)
                 }
             }
@@ -256,7 +281,7 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
                     terminadasHuerfanas[e.id] = e.codigo
                 }
             }
-            is EventoSesion.Url -> if (conocida) publicarUrl(e.url)
+            is EventoSesion.Url -> if (conocida) publicarUrl(e.id, e.url) else urlsHuerfanas.getOrPut(e.id) { mutableListOf() } += e.url
             is EventoSesion.Desincronizada -> if (conocida && e.id !in apartadas) {
                 apartadas[e.id] = ByteArrayOutputStream()
                 viewModelScope.launch { intentar { adjuntar(e.id) } }

@@ -3,6 +3,7 @@ package dev.colmenide.app.terminal
 import dev.colmenide.app.teclas.Modificadores
 import dev.colmenide.app.teclas.Tecla
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -44,5 +45,14 @@ class TeclasTerminalTest {
         assertArrayEquals(b(3), TeclasTerminal.tecla(Tecla.Texto("c"), ctrl, cursorAplicacion = false))
         assertNull(TeclasTerminal.tecla(Tecla.Deshacer, nada, cursorAplicacion = false))
         assertNull(TeclasTerminal.tecla(Tecla.Ctrl, nada, cursorAplicacion = false))
+    }
+
+    @Test fun test_tecla_muerta_se_combina_con_la_siguiente() {
+        val acento = 0x00B4 or android.view.KeyCharacterMap.COMBINING_ACCENT
+        val combinar = { a: Int, c: Int -> if (a == 0x00B4 && c == 'e'.code) 'é'.code else 0 }
+        assertEquals(null to 0x00B4, TeclasTerminal.combinar(acento, 0, combinar))
+        assertEquals("é" to 0, TeclasTerminal.combinar('e'.code, 0x00B4, combinar))
+        assertEquals("´x" to 0, TeclasTerminal.combinar('x'.code, 0x00B4, combinar))
+        assertEquals("a" to 0, TeclasTerminal.combinar('a'.code, 0, combinar))
     }
 }

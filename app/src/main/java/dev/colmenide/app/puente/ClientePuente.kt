@@ -61,6 +61,7 @@ class ClientePuenteOkHttp(
     private val candadoAvisos = Any()
     private val perdidasSesion = linkedSetOf<String>()
     private val perdidasVigilancia = linkedSetOf<String>()
+    private val avisosProgramados = java.util.concurrent.atomic.AtomicBoolean(false)
     private val reintentos by lazy { Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "avisos-puente").apply { isDaemon = true } } }
 
     private val ids = AtomicLong()
@@ -142,9 +143,12 @@ class ClientePuenteOkHttp(
         return perdidasSesion.isNotEmpty() || perdidasVigilancia.isNotEmpty()
     }
 
+    /** Como mucho una cadena de reintentos a la vez, aunque se pierdan cientos de eventos. */
     private fun programarAvisos() {
+        if (!avisosProgramados.compareAndSet(false, true)) return
         reintentos.schedule({
             val quedan = synchronized(candadoAvisos) { avisarPerdidas() }
+            avisosProgramados.set(false)
             if (quedan) programarAvisos()
         }, 50, TimeUnit.MILLISECONDS)
     }

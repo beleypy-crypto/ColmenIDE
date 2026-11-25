@@ -83,16 +83,39 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
         }
     }
 
+    /** Pide a `pkg` que pare (como Ctrl+C). */
+    fun cancelar() {
+        val op = _ui.value.enCurso ?: return
+        viewModelScope.launch { runCatching { sesiones.senal(op.sesion, "INT") } }
+    }
+
+    /**
+     * Espera a que termine la sesión de `pkg`. Un corte de conexión no la da por perdida: la
+     * instalación sigue en Termux y se vuelve a mirar al reconectar.
+     */
     private suspend fun seguir(op: Operacion) {
         var codigo: Int? = null
-        while (codigo == null) {
-            delay(500)
-            val s = sesiones.listar().firstOrNull { it.id == op.sesion }
-            codigo = if (s == null) -1 else if (!s.viva) s.codigoSalida ?: -1 else null
+        var espera = 500L
+        val limite = System.currentTimeMillis() + 3 * 60 * 60 * 1000L
+        while (codigo == null && System.currentTimeMillis() < limite) {
+            delay(espera)
+            val lista = try {
+                sesiones.listar()
+            } catch (e: ErrorPuente) {
+                espera = (espera * 2).coerceAtMost(5_000L)
+                continue
+            }
+            espera = 500L
+            val s = lista.firstOrNull { it.id == op.sesion }
+            codigo = if (s == null) DESAPARECIDA else if (!s.viva) s.codigoSalida ?: -1 else null
         }
-        cargar()
-        val nombre = _ui.value.lenguajes.firstOrNull { it.id == op.lenguaje }?.nombre ?: op.lenguaje
+        runCatching { cargar() }
+        val lenguaje = _ui.value.lenguajes.firstOrNull { it.id == op.lenguaje }
+        val nombre = lenguaje?.nombre ?: op.lenguaje
+        // Si se cerró su pestaña no hay código: se mira cómo quedó el lenguaje.
+        if (codigo == DESAPARECIDA && lenguaje != null && lenguaje.instalado == op.instalando) codigo = 0
         val aviso = when {
+            codigo == null -> "La operación con $nombre tarda demasiado. Mira la terminal de Termux."
             codigo == 0 && op.instalando -> "$nombre instalado."
             codigo == 0 -> "$nombre quitado."
             op.instalando -> "No se pudo instalar $nombre (código $codigo). Mira la salida y revisa la conexión a internet."
@@ -115,6 +138,8 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
     }
 
     companion object {
+        private const val DESAPARECIDA = -2
+
         fun fabrica(canal: CanalPuente) = viewModelFactory { initializer { LenguajesViewModel(canal) } }
     }
 }

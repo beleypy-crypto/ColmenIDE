@@ -112,13 +112,15 @@ fun PanelTerminales(
                     update = { vista ->
                         revision.let { }
                         val id = actual.id
-                        val motor = vm.motor(id)
-                        if (vista.motor !== motor) vista.motor = motor
+                        // Primero los avisos de esta pestaña y luego el motor: al cambiarlo, el
+                        // tamaño nuevo va al PTY de esta sesión y no al de la anterior.
                         vista.alEscribir = { vm.escribir(id, it) }
                         vista.alRedimensionar = { c, f -> vm.redimensionar(id, c, f) }
                         vista.modificadores = { teclas.modificadores }
                         vista.alConsumirModificadores = { teclas.modificadores = Modificadores() }
                         vista.tamanoLetra(tamanoLetra)
+                        val motor = vm.motor(id)
+                        if (vista.motor !== motor) vista.motor = motor
                         alVista(vista)
                     },
                     onRelease = { alVista(null) },
