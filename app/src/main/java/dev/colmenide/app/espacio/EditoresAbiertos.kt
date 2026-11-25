@@ -11,6 +11,11 @@ import dev.colmenide.app.teclas.Atajo
 import dev.colmenide.app.teclas.Modificadores
 import dev.colmenide.app.teclas.atajoEditor
 import io.github.rosemoe.sora.event.ContentChangeEvent
+import dev.colmenide.app.editor.LenguajeConAyuda
+import dev.colmenide.app.editor.regiones
+import dev.colmenide.app.lsp.AyudaPython
+import dev.colmenide.app.lsp.Diagnostico
+import kotlinx.coroutines.CoroutineScope
 
 /** Ctrl y Alt de la barra, compartidos por el editor y (en el plan 5) la terminal. */
 class EstadoTeclas {
@@ -23,6 +28,7 @@ class EstadoTeclas {
  */
 class EditoresAbiertos(
     private val contexto: Context,
+    private val alcance: CoroutineScope,
     private val teclas: EstadoTeclas,
     private val alEditar: (ruta: String, texto: String) -> Unit,
     private val alAtajo: (EditorCodigo, Atajo) -> Unit,
@@ -31,6 +37,10 @@ class EditoresAbiertos(
     private val revisiones = mutableMapOf<String, Int>()
     private val rutas = mutableMapOf<EditorCodigo, String>()
     private var cargando = false
+    private var diagnosticos: Map<String, List<Diagnostico>> = emptyMap()
+
+    /** Ayuda para Python del proyecto (sugerencias de Pyright); `null` si no hay. */
+    @Volatile var ayuda: AyudaPython? = null
     var tamanoLetra: Float = 15f
         set(valor) {
             field = valor
@@ -61,13 +71,27 @@ class EditoresAbiertos(
         RegistroTextMate.asegurar(contexto)
         val e = EditorCodigo(contexto)
         e.colorScheme = RegistroTextMate.esquema()
-        e.setEditorLanguage(RegistroTextMate.lenguaje(LenguajeArchivo.alcance(doc.ruta)))
+        val base = RegistroTextMate.lenguaje(LenguajeArchivo.alcance(doc.ruta))
+        e.setEditorLanguage(
+            if (doc.ruta.endsWith(".py")) {
+                LenguajeConAyuda(base, alcance) { linea, columna, texto ->
+                    val ruta = rutas[e]
+                    if (ruta == null) null else ayuda?.completar(ruta, linea, columna, texto)
+                }
+            } else {
+                base
+            },
+        )
         e.setTextSize(tamanoLetra)
         cargando = true
         e.setText(doc.texto)
         cargando = false
         revisiones[doc.ruta] = doc.revisionDisco
         rutas[e] = doc.ruta
+        // Sora pide los problemas al proveedor cada vez que se invalidan (ponerDiagnosticos).
+        e.registerDiagnosticProvider { contenedor ->
+            rutas[e]?.let { ruta -> contenedor.addDiagnostics(regiones(e.text, diagnosticos[ruta].orEmpty())) }
+        }
         e.subscribeAlways(ContentChangeEvent::class.java) {
             if (!cargando) rutas[e]?.let { ruta -> alEditar(ruta, e.text.toString()) }
         }
@@ -84,6 +108,17 @@ class EditoresAbiertos(
             }
         }
         return e
+    }
+
+    /** Subraya los problemas de cada archivo abierto (llamar en el hilo principal). */
+    fun ponerDiagnosticos(mapa: Map<String, List<Diagnostico>>) {
+        diagnosticos = mapa
+        editores.forEach { (ruta, e) -> aplicarDiagnosticos(e, ruta) }
+    }
+
+    private fun aplicarDiagnosticos(e: EditorCodigo, ruta: String) {
+        if (diagnosticos[ruta].isNullOrEmpty() && e.diagnostics == null) return
+        e.invalidateDiagnostics()
     }
 
     /** Sustituye el texto por el del disco, intentando dejar el cursor en la misma línea. */

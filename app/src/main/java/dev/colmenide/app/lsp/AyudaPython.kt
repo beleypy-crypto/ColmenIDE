@@ -6,6 +6,7 @@ import dev.colmenide.app.puente.ClientePuente
 import dev.colmenide.app.puente.ErrorPuente
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -91,6 +92,7 @@ class AyudaPython(
     private val envioCambios = Mutex()
     private val escuchas = mutableMapOf<ClienteLsp, Job>()
     private val docs = mutableMapOf<String, Doc>()
+    /** Textos por enviar; se protege con synchronized: [cambiar] lo llama cualquier hilo y al momento. */
     private val pendientes = mutableMapOf<String, String>()
     private val clientes = mutableMapOf<String, ClienteLsp>()
     private val porServidor = mutableMapOf<String, Map<String, List<Diagnostico>>>()
@@ -146,18 +148,16 @@ class AyudaPython(
     /** El texto de [ruta] cambió en el editor (se envía agrupado, cada [retardoCambios]). */
     fun cambiar(ruta: String, texto: String) {
         if (!esPython(ruta)) return
-        alcance.launch {
-            cerrojo.withLock { if (ruta in docs) pendientes[ruta] = texto }
-            senal.trySend(Unit)
-        }
+        synchronized(pendientes) { pendientes[ruta] = texto }
+        senal.trySend(Unit)
     }
 
     /** Deja de seguir [ruta] (pestaña cerrada). */
     fun cerrar(ruta: String) {
         if (!esPython(ruta)) return
         alcance.launch {
+            synchronized(pendientes) { pendientes.remove(ruta) }
             val (estaba, lista) = cerrojo.withLock {
-                pendientes.remove(ruta)
                 (docs.remove(ruta) != null) to clientes.values.toList()
             }
             if (!estaba) return@launch
@@ -171,15 +171,15 @@ class AyudaPython(
 
     /** Envía ya los cambios pendientes (las sugerencias deben ver el último texto). */
     private suspend fun vaciar() = envioCambios.withLock {
+        val porEnviar = synchronized(pendientes) { pendientes.toMap().also { pendientes.clear() } }
         val (cambios, lista) = cerrojo.withLock {
-            val c = pendientes.mapNotNull { (ruta, texto) ->
-                docs[ruta]?.let { d ->
+            val c = porEnviar.mapNotNull { (ruta, texto) ->
+                docs[ruta]?.takeIf { it.texto != texto }?.let { d ->
                     d.texto = texto
                     d.version++
                     Triple(ruta, texto, d.version)
                 }
             }
-            pendientes.clear()
             c to clientes.values.toList()
         }
         for ((ruta, texto, version) in cambios) {
@@ -201,8 +201,16 @@ class AyudaPython(
      * Sugerencias de Pyright en ([linea], [columna]) de [ruta], tal como las da el servidor (sin
      * filtrar). `null` si Pyright no está disponible o no contesta a tiempo.
      */
-    suspend fun completar(ruta: String, linea: Int, columna: Int, tiempo: Duration = 4.seconds): List<Sugerencia>? {
+    suspend fun completar(
+        ruta: String,
+        linea: Int,
+        columna: Int,
+        /** Texto actual del editor, si se tiene: así la sugerencia nunca ve una versión anterior. */
+        texto: String? = null,
+        tiempo: Duration = 4.seconds,
+    ): List<Sugerencia>? {
         if (!esPython(ruta)) return null
+        if (texto != null) cambiar(ruta, texto)
         val pyright = cerrojo.withLock { clientes["pyright"] }?.takeIf { !it.terminado.value } ?: return null
         vaciar()
         val resultado = try {
@@ -235,7 +243,7 @@ class AyudaPython(
         arranque?.cancel()
         val lista = cerrojo.withLock {
             docs.clear()
-            pendientes.clear()
+            synchronized(pendientes) { pendientes.clear() }
             clientes.values.toList().also { clientes.clear() }
         }
         lista.forEach { dejar(it) }
@@ -301,13 +309,14 @@ class AyudaPython(
     }
 
     private suspend fun escuchar(c: ClienteLsp) {
-        val trabajo = alcance.launch {
-            launch {
+        // Sin esperar a que el despachador los ponga en marcha: el primer aviso puede llegar enseguida.
+        val trabajo = alcance.launch(start = CoroutineStart.UNDISPATCHED) {
+            launch(start = CoroutineStart.UNDISPATCHED) {
                 c.notificaciones.collect { n ->
                     if (n.metodo == "textDocument/publishDiagnostics") n.params?.jsonObject?.let { recibirDiagnosticos(c, it) }
                 }
             }
-            launch {
+            launch(start = CoroutineStart.UNDISPATCHED) {
                 c.terminado.collect { muerto -> if (muerto) alcance.launch { alMorir(c) } }
             }
         }

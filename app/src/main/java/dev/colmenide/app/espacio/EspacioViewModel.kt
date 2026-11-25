@@ -6,6 +6,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.colmenide.app.Aplicacion
 import dev.colmenide.app.archivos.ArchivosRemotos
+import dev.colmenide.app.lsp.AyudaPython
+import dev.colmenide.app.lsp.EstadoAyuda
 import dev.colmenide.app.ejecucion.PlanEjecucion
 import dev.colmenide.app.ejecucion.detectarEjecucion
 import dev.colmenide.app.proyectos.InicioViewModel
@@ -55,6 +57,10 @@ class EspacioViewModel(
     val arbolCargado: StateFlow<Boolean> = _arbolCargado.asStateFlow()
     private val io = Dispatchers.IO.limitedParallelism(1)
 
+    private val _ayuda = MutableStateFlow<AyudaPython?>(null)
+    /** Sugerencias y errores de Python del proyecto abierto (Pyright y Ruff en Termux). */
+    val ayuda: StateFlow<AyudaPython?> = _ayuda.asStateFlow()
+
     private var arbolActual: ArbolArchivos? = null
     private var trabajos: List<Job> = emptyList()
     @Volatile private var vigilancia: String? = null
@@ -65,7 +71,20 @@ class EspacioViewModel(
         _proyecto.value = nombre
         val arbol = ArbolArchivos(nombre, archivos::listar)
         arbolActual = arbol
+        val ayuda = AyudaPython(canal, nombre, viewModelScope)
+        _ayuda.value = ayuda
         trabajos = listOf(
+            viewModelScope.launch { seguirDocumentos(nombre, ayuda) },
+            viewModelScope.launch {
+                var avisado = false
+                ayuda.estado.collect {
+                    if (it is EstadoAyuda.NoInstalada && !avisado) {
+                        avisado = true
+                        _aviso.value = "Para tener sugerencias y errores al escribir Python, instala " +
+                            "«Ayuda para Python» en Ajustes → Lenguajes."
+                    }
+                }
+            },
             viewModelScope.launch { arbol.nodos.collect { _arbol.value = it } },
             viewModelScope.launch { arbol.cargado.collect { _arbolCargado.value = it } },
             // Con cada conexión nueva: vigilar de nuevo, recargar el árbol, comprobar los archivos
@@ -102,6 +121,20 @@ class EspacioViewModel(
         )
     }
 
+    /** Pasa a la ayuda los .py del proyecto: abiertos, cambiados (por el editor o el disco) y cerrados. */
+    private suspend fun seguirDocumentos(nombre: String, ayuda: AyudaPython) {
+        var vistos = emptyMap<String, String>()
+        guardado.documentos.collect { docs ->
+            val actuales = docs.filterKeys { estaDentro(it, nombre) && it.endsWith(".py") }.mapValues { it.value.texto }
+            actuales.forEach { (ruta, texto) ->
+                val antes = vistos[ruta]
+                if (antes == null) ayuda.abrir(ruta, texto) else if (antes !== texto) ayuda.cambiar(ruta, texto)
+            }
+            (vistos.keys - actuales.keys).forEach { ayuda.cerrar(it) }
+            vistos = actuales
+        }
+    }
+
     private class Cierre(val abiertas: List<String>, val vigilancia: String?)
 
     /** Suelta el proyecto abierto (la pantalla queda vacía al momento) y devuelve lo que falta cerrar. */
@@ -111,6 +144,8 @@ class EspacioViewModel(
         trabajos = emptyList()
         val cierre = Cierre(_pestanas.value.abiertas, vigilancia)
         vigilancia = null
+        _ayuda.value?.let { a -> viewModelScope.launch { a.detener() } }
+        _ayuda.value = null
         _proyecto.value = null
         arbolActual = null
         _arbol.value = emptyList()

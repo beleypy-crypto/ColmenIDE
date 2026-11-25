@@ -92,6 +92,7 @@ fun ListaLenguajes(vm: LenguajesViewModel, terminales: TerminalesViewModel) {
                         else -> Text("Lo usa ColmenIDE", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                DESCRIPCIONES[l.id]?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 Text("Paquetes: ${l.paquetes.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -128,7 +129,11 @@ fun ListaLenguajes(vm: LenguajesViewModel, terminales: TerminalesViewModel) {
     quitando?.let { l ->
         DialogoConfirmar(
             titulo = "¿Quitar ${l.nombre}?",
-            mensaje = "Se borran ${l.paquetes.joinToString(", ")} de Termux. Tus proyectos no se tocan; podrás instalarlo otra vez.",
+            mensaje = if (l.id == "ayuda-python") {
+                "Se borran Pyright y Ruff de Termux (Node.js se queda: lo usa JavaScript). Podrás instalarla otra vez."
+            } else {
+                "Se borran ${l.paquetes.joinToString(", ")} de Termux. Tus proyectos no se tocan; podrás instalarlo otra vez."
+            },
             confirmar = "Quitar",
             alCancelar = { quitando = null },
             alConfirmar = { quitando = null; vm.quitar(l.id) },

@@ -1,5 +1,10 @@
 package dev.colmenide.app.espacio
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import dev.colmenide.app.lsp.Severidad
+import dev.colmenide.app.lsp.Diagnostico
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
@@ -125,6 +130,7 @@ fun PantallaEspacio(
     val editores = remember(proyecto) {
         EditoresAbiertos(
             contexto,
+            alcance,
             teclas,
             alEditar = vm::editar,
             alAtajo = { e, atajo -> e.aplicar(atajo, alGuardar = { vm.guardar() }, alBuscar = { buscando = true }) },
@@ -138,11 +144,17 @@ fun PantallaEspacio(
     }
     LaunchedEffect(pestanas.abiertas) { editores.retener(pestanas.abiertas) }
     LaunchedEffect(tamanoLetra) { editores.tamanoLetra = tamanoLetra }
+    val ayuda by vm.ayuda.collectAsStateWithLifecycle()
+    val diagnosticos by remember(ayuda) { ayuda?.diagnosticos ?: MutableStateFlow(emptyMap()) }.collectAsStateWithLifecycle()
+    LaunchedEffect(editores, ayuda) { editores.ayuda = ayuda }
+    LaunchedEffect(editores, diagnosticos) { editores.ponerDiagnosticos(diagnosticos) }
+    var verProblemas by remember { mutableStateOf(false) }
     LaunchedEffect(terminales) { terminales.urls.collect { urlNueva = it } }
 
     val activa = pestanas.activa
     val doc = activa?.let { documentos[it] }
     val editor: EditorCodigo? = doc?.let { editores.editor(it) }
+    val problemas = activa?.let { diagnosticos[it] }.orEmpty()
 
     fun lanzar(plan: PlanEjecucion, comando: String) {
         alcance.launch {
@@ -216,6 +228,8 @@ fun PantallaEspacio(
                     alGuardar = { vm.guardar() },
                     alVistaPrevia = { ultimaUrl?.let(alVistaPrevia) },
                     alGit = alGit,
+                    problemas = problemas,
+                    alProblemas = { verProblemas = true },
                     alEntornoPython = {
                         alcance.launch { vm.planEntornoPython()?.let { lanzar(it, it.comando) } }
                     },
@@ -297,6 +311,22 @@ fun PantallaEspacio(
         }
     }
 
+    if (verProblemas) {
+        DialogoProblemas(
+            archivo = activa?.substringAfterLast('/').orEmpty(),
+            problemas = problemas,
+            alElegir = { d ->
+                verProblemas = false
+                editor?.let { e ->
+                    val linea = d.linea.coerceIn(0, (e.text.lineCount - 1).coerceAtLeast(0))
+                    e.setSelection(linea, d.columna.coerceIn(0, e.text.getColumnCount(linea)))
+                    e.requestFocus()
+                }
+            },
+            alCerrar = { verProblemas = false },
+        )
+    }
+
     planPendiente?.let { plan ->
         AlertDialog(
             onDismissRequest = { planPendiente = null },
@@ -354,6 +384,8 @@ private fun BarraSuperior(
     alGuardar: () -> Unit,
     alVistaPrevia: () -> Unit,
     alGit: () -> Unit,
+    problemas: List<Diagnostico>,
+    alProblemas: () -> Unit,
     alEntornoPython: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -378,6 +410,15 @@ private fun BarraSuperior(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+            )
+        }
+        if (problemas.isNotEmpty()) {
+            val hayErrores = problemas.any { it.severidad == Severidad.ERROR }
+            BotonIcono(
+                R.drawable.ic_warning,
+                "Problemas: ${problemas.size}",
+                tint = if (hayErrores) Colores.error else Colores.ambar,
+                onClick = alProblemas,
             )
         }
         BotonIcono(R.drawable.ic_play_arrow, "Ejecutar", tint = Colores.exito, onClick = alEjecutar)
@@ -529,4 +570,39 @@ private fun Mensaje(texto: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(texto, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
+}
+
+/** Lista de problemas del archivo activo; tocar uno lleva el cursor a su sitio. */
+@Composable
+private fun DialogoProblemas(archivo: String, problemas: List<Diagnostico>, alElegir: (Diagnostico) -> Unit, alCerrar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text("Problemas en $archivo") },
+        text = {
+            if (problemas.isEmpty()) {
+                Text("No hay problemas.")
+            } else {
+                LazyColumn {
+                    items(problemas) { d ->
+                        Column(
+                            Modifier.fillMaxWidth().clickable { alElegir(d) }.padding(vertical = 8.dp),
+                        ) {
+                            Text(
+                                "Línea ${d.linea + 1}: ${d.mensaje}",
+                                color = when (d.severidad) {
+                                    Severidad.ERROR -> Colores.error
+                                    Severidad.AVISO -> Colores.ambar
+                                    Severidad.INFO -> MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            d.fuente?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
 }

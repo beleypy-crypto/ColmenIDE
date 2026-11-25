@@ -2,6 +2,7 @@ package dev.colmenide.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -82,15 +83,30 @@ class HumoTest {
             "paquetes.catalogo" -> j(
                 """{"lenguajes":[
                 {"id":"python","paquetes":["python"],"instalado":true,"version":"3.14.10","tamano_kib":102400},
+                {"id":"ayuda-python","paquetes":["ruff","nodejs-lts","npm","pyright"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"javascript","paquetes":["nodejs-lts"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"java","paquetes":["openjdk-21","maven","gradle"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"cpp","paquetes":["clang","cmake","make"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"rust","paquetes":["rust"],"instalado":false,"version":null,"tamano_kib":0}]}""",
             )
+            // Un Pyright/Ruff en memoria: contesta initialize y marca un error al abrir un .py.
+            "lsp.iniciar" -> j("""{"lsp_id":"${params["servidor"]!!.jsonPrimitive.content}","ruta":"/r/demo"}""")
+            "lsp.enviar" -> {
+                val id = params["lsp_id"]!!.jsonPrimitive.content
+                val m = params["mensaje"]!!.jsonObject
+                when (m["method"]?.jsonPrimitive?.content) {
+                    "initialize" -> lspEventos.tryEmit(Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":{"capabilities":{}}}}""")))
+                    "textDocument/didOpen" -> if (id == "pyright") lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyright","message":"«print» falla aquí"}]}}}""")),
+                    )
+                }
+                JsonObject(emptyMap())
+            }
             else -> JsonObject(emptyMap())
         }
 
-        override val eventos: Flow<Evento> = emptyFlow()
+        val lspEventos = MutableSharedFlow<Evento>(extraBufferCapacity = 64)
+        override val eventos: Flow<Evento> = lspEventos
         override val clientes: Flow<ClientePuente> = flowOf(ClienteMudo)
     }
 
@@ -126,6 +142,30 @@ class HumoTest {
         compose.waitForIdle()
     }
 
+    @Test fun problemas_de_python() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        vm.abrirArchivo("demo/main.py")
+        try {
+            val limite = System.currentTimeMillis() + 5_000
+            while (vm.ayuda.value?.diagnosticos?.value.orEmpty().isEmpty()) {
+                check(System.currentTimeMillis() < limite)
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+        } catch (e: Throwable) {
+            throw AssertionError("aviso=${vm.aviso.value} proyecto=${vm.proyecto.value} pestanas=${vm.pestanas.value.abiertas} estado=${vm.ayuda.value?.estado?.value} docs=${vm.documentos.value.keys} diags=${vm.ayuda.value?.diagnosticos?.value}")
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Problemas: 1").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Línea 2: «print» falla aquí", substring = true).assertExists()
+        compose.onNodeWithText("Línea 2: «print» falla aquí", substring = true).performClick()
+        compose.waitForIdle()
+    }
+
     @Test fun la_x_cierra_el_panel_de_terminal() {
         val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
         dibujar(oscuro = true) {
@@ -154,6 +194,8 @@ class HumoTest {
         dibujar(oscuro = true) { PantallaLenguajes(vm, terminales, alAtras = {}) }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Rust").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Lo usa ColmenIDE").assertExists()
+        compose.onNodeWithText("Ayuda para Python").assertExists()
+        compose.onNodeWithText("Sugerencias de código (Pyright)", substring = true).assertExists()
     }
 
     @Test fun ajustes() {

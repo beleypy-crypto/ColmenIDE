@@ -94,6 +94,8 @@ class AyudaPythonTest {
         assertEquals(TipoSugerencia.FUNCION, print.tipo)
         assertEquals("(*values) -> None", print.detalle)
         assertEquals("a", print.orden)
+        // Con el texto del editor, aunque el último cambio aún no se haya avisado.
+        assertTrue(ayuda.completar("p/a.py", 0, 3, texto = "abc")!!.any { it.etiqueta == "visto:abc" })
     }
 
     @Test fun test_responde_configuracion_con_el_venv() = runBlocking<Unit> {
