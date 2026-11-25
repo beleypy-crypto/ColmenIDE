@@ -111,7 +111,10 @@ class LenguajeConAyuda(
         }
         val lista = runCatching { trabajo.getCompleted() }.getOrNull()
         if (lista == null) {
+            // Sin servidor: las palabras del archivo (del lenguaje base) y las de Python de siempre.
             base.requireAutoComplete(content, position, publisher, extraArguments)
+            val locales = filtrar(sugerenciasLocales(prefijo), prefijo)
+            publisher.addItems(locales.mapIndexed { i, s -> ItemSugerencia(s, prefijo.length, 1000 + i) })
             return
         }
         val elegidas = filtrar(lista, prefijo)

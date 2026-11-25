@@ -10,6 +10,7 @@ import dev.colmenide.app.lsp.EstadoAyuda
 import dev.colmenide.app.lsp.EdicionTexto
 import dev.colmenide.app.lsp.AyudaPython
 import dev.colmenide.app.lsp.Accion
+import dev.colmenide.app.lsp.Ubicacion
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import android.widget.Toast
@@ -167,11 +168,32 @@ fun PantallaEspacio(
     LaunchedEffect(editores, diagnosticos) { editores.ponerDiagnosticos(diagnosticos) }
     var verProblemas by remember { mutableStateOf(false) }
     var problemaElegido by remember { mutableStateOf<Diagnostico?>(null) }
+    var informacion by remember { mutableStateOf<String?>(null) }
+    var irA by remember { mutableStateOf<Ubicacion.EnProyecto?>(null) }
 
     val activa = pestanas.activa
     val doc = activa?.let { documentos[it] }
     val editor: EditorCodigo? = doc?.let { editores.editor(it) }
     val problemas = activa?.let { diagnosticos[it] }.orEmpty()
+
+    /** Lleva el cursor del editor a ([linea], [columna]) y le da el foco. */
+    fun colocarCursor(e: EditorCodigo, linea: Int, columna: Int) {
+        val l = linea.coerceIn(0, (e.text.lineCount - 1).coerceAtLeast(0))
+        e.setSelection(l, columna.coerceIn(0, e.text.getColumnCount(l)))
+        e.requestFocus()
+    }
+
+    /** Ejecuta [bloque] con la ayuda y el símbolo bajo el cursor del editor activo. */
+    fun conSimbolo(bloque: suspend (AyudaPython, String, Int, Int, String) -> Unit) {
+        val e = editor
+        val ruta = activa
+        val a = ayuda
+        if (e == null || ruta == null || a == null) {
+            Toast.makeText(contexto, "Instala «Ayuda para Python» en Ajustes → Lenguajes.", Toast.LENGTH_LONG).show()
+            return
+        }
+        alcance.launch { bloque(a, ruta, e.cursor.leftLine, e.cursor.leftColumn, e.text.toString()) }
+    }
 
     /** Pide ediciones a Ruff (formato, imports, arreglos) y las aplica al editor en un solo paso. */
     fun conRuff(titulo: String, pedir: suspend (AyudaPython, String, String) -> List<EdicionTexto>?) {
@@ -274,6 +296,30 @@ fun PantallaEspacio(
                     problemas = problemas,
                     esPython = doc?.ruta?.endsWith(".py") == true,
                     alFormatear = { conRuff("Dar formato") { a, r, t -> a.formatear(r, t) } },
+                    alInformacion = {
+                        conSimbolo { a, ruta, l, c, t ->
+                            val texto = a.informacion(ruta, l, c, t)
+                            if (texto == null) {
+                                Toast.makeText(contexto, "No hay información en este punto.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                informacion = texto
+                            }
+                        }
+                    },
+                    alDefinicion = {
+                        conSimbolo { a, ruta, l, c, t ->
+                            when (val u = a.definicion(ruta, l, c, t)) {
+                                null -> Toast.makeText(contexto, "No se encontró dónde está definido.", Toast.LENGTH_SHORT).show()
+                                is Ubicacion.Fuera -> informacion = "Está definido fuera del proyecto (una librería):\n${u.archivo}\nlínea ${u.linea}"
+                                is Ubicacion.EnProyecto -> if (u.ruta == ruta) {
+                                    editor?.let { colocarCursor(it, u.linea, u.columna) }
+                                } else {
+                                    irA = u
+                                    vm.abrirArchivo(u.ruta)
+                                }
+                            }
+                        }
+                    },
                     alOrdenarImports = { conRuff("Ordenar imports") { a, r, t -> a.ordenarImports(r, t) } },
                     alArreglarTodo = { conRuff("Arreglar todo") { a, r, t -> a.arreglarTodo(r, t) } },
                     alProblemas = { verProblemas = true },
@@ -367,6 +413,28 @@ fun PantallaEspacio(
         )
     }
 
+    // Tras «Ir a la definición» en otro archivo: cuando su editor está listo, el cursor va allí.
+    LaunchedEffect(irA, editor, activa) {
+        val destino = irA
+        if (destino != null && editor != null && activa == destino.ruta) {
+            colocarCursor(editor, destino.linea, destino.columna)
+            irA = null
+        }
+    }
+
+    informacion?.let { texto ->
+        AlertDialog(
+            onDismissRequest = { informacion = null },
+            title = { Text("Información") },
+            text = {
+                LazyColumn {
+                    item { Text(texto, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { informacion = null }) { Text("Cerrar") } },
+        )
+    }
+
     problemaElegido?.let { d ->
         DialogoProblema(
             d = d,
@@ -457,6 +525,8 @@ private fun BarraSuperior(
     problemas: List<Diagnostico>,
     esPython: Boolean,
     alFormatear: () -> Unit,
+    alInformacion: () -> Unit,
+    alDefinicion: () -> Unit,
     alOrdenarImports: () -> Unit,
     alArreglarTodo: () -> Unit,
     alProblemas: () -> Unit,
@@ -537,6 +607,8 @@ private fun BarraSuperior(
                     onClick = { menu = false; alVistaPrevia() },
                 )
                 if (esPython) {
+                    DropdownMenuItem(text = { Text("Información del símbolo") }, leadingIcon = { Icono(R.drawable.ic_info, null) }, onClick = { menu = false; alInformacion() })
+                    DropdownMenuItem(text = { Text("Ir a la definición") }, leadingIcon = { Icono(R.drawable.ic_open_in_browser, null) }, onClick = { menu = false; alDefinicion() })
                     DropdownMenuItem(text = { Text("Dar formato (Ruff)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alFormatear() })
                     DropdownMenuItem(text = { Text("Ordenar imports") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alOrdenarImports() })
                     DropdownMenuItem(text = { Text("Arreglar todo (Ruff)") }, leadingIcon = { Icono(R.drawable.ic_check, null) }, onClick = { menu = false; alArreglarTodo() })

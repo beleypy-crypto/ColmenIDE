@@ -99,10 +99,16 @@ class HumoTest {
                 when (m["method"]?.jsonPrimitive?.content) {
                     "initialize" -> lspEventos.tryEmit(Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":{"capabilities":{}}}}""")))
                     "textDocument/didOpen" -> if (id == "pyrefly") lspEventos.tryEmit(
-                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyrefly","message":"«print» falla aquí"},{"range":{"start":{"line":0,"character":7},"end":{"line":0,"character":16}},"severity":1,"source":"Pyrefly","code":"missing-import","message":"Cannot find module `langchain`\\n  Looked in these locations"}]}}}""")),
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyrefly","message":"«print» falla aquí"},{"range":{"start":{"line":0,"character":7},"end":{"line":0,"character":16}},"severity":1,"source":"Pyrefly","code":"missing-import","message":"Cannot find module `langchain`\n  Looked in these locations"}]}}}""")),
+                    )
+                    "textDocument/hover" -> lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":{"contents":{"kind":"markdown","value":"```python\n(function) print: int\n```\n---\nEscribe en pantalla"}}}}""")),
+                    )
+                    "textDocument/definition" -> lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"uri":"file:///usr/lib/python3/builtins.py","range":{"start":{"line":41,"character":0},"end":{"line":41,"character":5}}}]}}""")),
                     )
                     "textDocument/codeAction" -> lspEventos.tryEmit(
-                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"title":"Arreglo de prueba","kind":"quickfix","edit":{"changes":{"file:///r/demo/main.py":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"# arreglado\\n"}]}}}]}}""")),
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"title":"Arreglo de prueba","kind":"quickfix","edit":{"changes":{"file:///r/demo/main.py":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"# arreglado\n"}]}}}]}}""")),
                     )
                 }
                 JsonObject(emptyMap())
@@ -173,6 +179,31 @@ class HumoTest {
         compose.onNodeWithText("Ir a la línea").performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("Ir a la línea").assertCountEquals(0)
+    }
+
+    @Test fun informacion_y_definicion_desde_el_menu() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        vm.abrirArchivo("demo/main.py")
+        val limite = System.currentTimeMillis() + 5_000
+        while (vm.ayuda.value?.estado?.value != dev.colmenide.app.lsp.EstadoAyuda.Lista) {
+            check(System.currentTimeMillis() < limite)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Información del símbolo").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Escribe en pantalla", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("(function) print: int", substring = true).assertExists()
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Ir a la definición").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("fuera del proyecto", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("builtins.py", substring = true).assertExists()
     }
 
     @Test fun un_paquete_que_falta_se_instala_con_uv() {

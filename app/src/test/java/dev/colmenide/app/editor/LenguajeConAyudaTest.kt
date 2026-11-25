@@ -94,6 +94,22 @@ class LenguajeConAyudaTest {
         assertEquals(0, veces)
     }
 
+    @Test fun test_sin_ayuda_ofrece_palabras_clave_y_funciones_basicas() {
+        val l = LenguajeConAyuda(Base(), alcance) { _, _, _ -> null }
+        assertEquals(listOf("import/3", "ImportError/3", "ImportWarning/3").sorted(), pedir(l, "imp", 3).filter { it.startsWith("import") || it.startsWith("Import") }.sorted())
+        assertTrue(pedir(l, "pri", 3).contains("print/3"))
+        assertTrue(pedir(l, "de", 2).containsAll(listOf("def/2", "del/2")))
+        assertTrue(pedir(l, "x = ", 4).isEmpty()) // sin prefijo no se sugiere nada
+    }
+
+    @Test fun test_palabras_clave_de_respaldo() {
+        val r = sugerenciasLocales("fo").map { it.etiqueta }
+        assertTrue(r.toString(), "for" in r && "format" in r && "from" !in r)
+        assertTrue("from" in sugerenciasLocales("FR").map { it.etiqueta }) // sin distinguir mayúsculas
+        assertTrue(sugerenciasLocales("zzz").isEmpty())
+        assertTrue(sugerenciasLocales("").isEmpty())
+    }
+
     @Test fun test_sin_ayuda_usa_el_lenguaje_base() {
         val base = Base()
         val l = LenguajeConAyuda(base, alcance) { _, _, _ -> null }

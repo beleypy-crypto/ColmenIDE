@@ -73,6 +73,15 @@ data class Sugerencia(
     val ediciones: List<EdicionTexto> = emptyList(),
 )
 
+/** Dónde está definido un símbolo. */
+sealed interface Ubicacion {
+    /** En un archivo del proyecto ([ruta] relativa a la raíz del puente; línea y columna desde 0). */
+    data class EnProyecto(val ruta: String, val linea: Int, val columna: Int) : Ubicacion
+
+    /** En otro sitio (una librería): [archivo] absoluto en Termux y [linea] desde 1. */
+    data class Fuera(val archivo: String, val linea: Int) : Ubicacion
+}
+
 /** Un arreglo que ofrece un servidor para un problema: sus ediciones sobre el documento. */
 data class Accion(val titulo: String, val ediciones: List<EdicionTexto>, val preferida: Boolean = false)
 
@@ -307,6 +316,37 @@ class AyudaPython(
                     Accion(o["title"]!!.jsonPrimitive.content, ediciones, o["isPreferred"]?.jsonPrimitive?.booleanOrNull == true)
                 }
             }.getOrNull()
+        }
+    }
+
+    /** La documentación y el tipo del símbolo en ([linea], [columna]) (Pyrefly), en texto llano. */
+    suspend fun informacion(ruta: String, linea: Int, columna: Int, texto: String? = null, tiempo: Duration = 4.seconds): String? {
+        if (!esPython(ruta)) return null
+        val tipos = vivo(SERVIDOR_DE_TIPOS) ?: return null
+        sincronizar(ruta, texto)
+        return textoDeHover(preguntar(tipos, "textDocument/hover", posicion(tipos, ruta, linea, columna), tiempo))
+    }
+
+    /** Dónde está definido el símbolo en ([linea], [columna]) (Pyrefly); `null` si no se sabe. */
+    suspend fun definicion(ruta: String, linea: Int, columna: Int, texto: String? = null, tiempo: Duration = 4.seconds): Ubicacion? {
+        if (!esPython(ruta)) return null
+        val tipos = vivo(SERVIDOR_DE_TIPOS) ?: return null
+        sincronizar(ruta, texto)
+        val (uri, l, c) = primeraUbicacion(preguntar(tipos, "textDocument/definition", posicion(tipos, ruta, linea, columna), tiempo)) ?: return null
+        val absoluta = rutaDeUri(uri) ?: return null
+        val base = tipos.ruta
+        return if (base != null && absoluta.startsWith("$base/")) {
+            Ubicacion.EnProyecto("$proyecto/${absoluta.removePrefix("$base/")}", l, c)
+        } else {
+            Ubicacion.Fuera(absoluta, l + 1)
+        }
+    }
+
+    private fun posicion(c: ClienteLsp, ruta: String, linea: Int, columna: Int): JsonObject = buildJsonObject {
+        putJsonObject("textDocument") { put("uri", uri(c, ruta)) }
+        putJsonObject("position") {
+            put("line", linea)
+            put("character", columna)
         }
     }
 

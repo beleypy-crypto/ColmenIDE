@@ -297,4 +297,31 @@ class AyudaPythonTest {
         assertNull(ayuda.formatear("p/a.py", tiempo = 700.milliseconds))
         assertTrue(System.currentTimeMillis() - t0 < 5_000)
     }
+
+    @Test fun test_informacion_de_un_simbolo() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = f(1)\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        // Markdown del servidor → texto llano: sin vallas de código ni rayas.
+        assertEquals("(function) f: int\n\nDocumentación de f", ayuda.informacion("p/a.py", 0, 4))
+    }
+
+    @Test fun test_definicion_dentro_y_fuera_del_proyecto() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\ny = FUERA\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        assertEquals(Ubicacion.EnProyecto("p/a.py", 0, 4), ayuda.definicion("p/a.py", 0, 0))
+        assertEquals(Ubicacion.Fuera("/usr/lib/python3/os.py", 11), ayuda.definicion("p/a.py", 1, 4))
+    }
+
+    @Test fun test_informacion_y_definicion_sin_servidor() = runBlocking<Unit> {
+        arrancar(conLsp = false)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("no instalada") { ayuda.estado.value is EstadoAyuda.NoInstalada }
+        assertNull(ayuda.informacion("p/a.py", 0, 0))
+        assertNull(ayuda.definicion("p/a.py", 0, 0))
+    }
 }
