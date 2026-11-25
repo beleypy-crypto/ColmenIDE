@@ -62,7 +62,7 @@ private fun Context.copiar(texto: String) {
 }
 
 @Composable
-fun PantallaConfiguracion(vm: ConfiguracionViewModel) {
+fun PantallaConfiguracion(vm: ConfiguracionViewModel, lenguajes: @Composable () -> Unit = {}) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val estadoPuente by vm.estadoPuente.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
@@ -176,6 +176,15 @@ fun PantallaConfiguracion(vm: ConfiguracionViewModel) {
             ) {
                 if (ui.trabajando) Trabajando((estadoPuente as? EstadoPuente.Trabajando)?.paso ?: "Preparando…")
                 else Principal("Instalar y conectar") { vm.instalarPuente() }
+            }
+
+            Paso.LENGUAJES -> Paso(
+                titulo = "Elige tus lenguajes",
+                texto = "Python ya está listo. Instala los demás lenguajes que vayas a usar; cada uno necesita internet " +
+                    "y espacio. Puedes hacerlo ahora o más tarde desde Ajustes → Lenguajes.",
+            ) {
+                lenguajes()
+                Principal("Terminar") { vm.marcarHecho(Paso.LENGUAJES) }
             }
 
             Paso.LISTO -> Unit

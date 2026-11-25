@@ -33,7 +33,35 @@ object PuenteDePrueba {
         }
     }
 
-    fun arrancar(token: String = "token-de-prueba"): EnMarcha {
+    /** Guiones falsos de `pkg` y `dpkg-query` (instalan «de mentira» en $HOME/.pkg-falso, tardando [espera] s). */
+    fun pkgFalso(home: File, espera: Double = 0.3): File {
+        val bin = File(home, "bin-falso").apply { mkdirs() }
+        File(bin, "dpkg-query").apply {
+            writeText(
+                "#!/bin/bash\n" +
+                    "estado=\"${'$'}HOME/.pkg-falso\"; shift 3\n" +
+                    "for p in \"${'$'}@\"; do grep -qx \"${'$'}p\" \"${'$'}estado\" 2>/dev/null && printf '%s\\tinstalled\\t1.0-%s\\t2048\\n' \"${'$'}p\" \"${'$'}p\"; done\n" +
+                    "exit 0\n",
+            )
+            setExecutable(true)
+        }
+        File(bin, "pkg").apply {
+            writeText(
+                "#!/bin/bash\n" +
+                    "estado=\"${'$'}HOME/.pkg-falso\"; accion=\"${'$'}1\"; shift\n" +
+                    "paquetes=(); saltar=0\n" +
+                    "for a in \"${'$'}@\"; do if [ ${'$'}saltar = 1 ]; then saltar=0; continue; fi; case \"${'$'}a\" in -o) saltar=1;; -*) ;; *) paquetes+=(\"${'$'}a\");; esac; done\n" +
+                    "for p in \"${'$'}{paquetes[@]}\"; do echo \"${'$'}accion ${'$'}p...\"; sleep $espera\n" +
+                    "  if [ \"${'$'}accion\" = install ]; then echo \"${'$'}p\" >> \"${'$'}estado\"; else grep -vx \"${'$'}p\" \"${'$'}estado\" > \"${'$'}estado.t\"; mv \"${'$'}estado.t\" \"${'$'}estado\"; fi; done\n" +
+                    "echo hecho\n",
+            )
+            setExecutable(true)
+        }
+        File(home, ".pkg-falso").writeText("python\n")
+        return bin
+    }
+
+    fun arrancar(token: String = "token-de-prueba", conPkgFalso: Double? = null): EnMarcha {
         val home = Files.createTempDirectory("home-puente").toFile()
         val estado = File(home, ".puente").apply { mkdirs() }
         val archivoToken = File(estado, "token")
@@ -48,6 +76,9 @@ object PuenteDePrueba {
             "--raiz", File(home, "proyectos").path, "--dir-estado", estado.path,
         ).redirectError(ProcessBuilder.Redirect.to(File("/dev/null")))
         pb.environment()["HOME"] = home.path
+        if (conPkgFalso != null) {
+            pb.environment()["PATH"] = pkgFalso(home, conPkgFalso).path + ":" + (System.getenv("PATH") ?: "/usr/bin:/bin")
+        }
         val proceso = pb.start()
         val linea = proceso.inputStream.bufferedReader().readLine()
         check(linea != null && linea.contains("escuchando en")) { "el puente no arrancó: $linea" }

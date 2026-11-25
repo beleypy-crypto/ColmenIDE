@@ -27,7 +27,7 @@ class PasosConfiguracionTest {
     @Test fun test_numero_de_paso_para_la_cabecera() {
         assertEquals(1, Paso.INSTALAR_TERMUX.numero)
         assertEquals(8, Paso.PUENTE.numero)
-        assertEquals(8, Paso.TOTAL)
+        assertEquals(9, Paso.TOTAL)
     }
 
     @Test fun test_fallo_de_termux_vuelve_al_comando_de_apps_externas() {
@@ -47,5 +47,11 @@ class PasosConfiguracionTest {
         assertTrue(texto, texto.contains("20 minutos") && !texto.contains("allow-external-apps"))
         val fallo = pistaPaquetes(dev.colmenide.app.termux.ResultadoTermux.Terminado(100, "", "E: Could not get lock"))
         assertTrue(fallo, fallo.contains("100") && fallo.contains("Could not get lock"))
+    }
+
+    @Test fun test_paso_de_lenguajes_se_puede_saltar() {
+        val ochoAnteriores = todos - Paso.LENGUAJES
+        assertEquals(Paso.LENGUAJES, siguiente(EstadoPasos(ochoAnteriores), termuxInstalado = true, tienePermiso = true))
+        assertEquals(Paso.LISTO, siguiente(EstadoPasos(ochoAnteriores + Paso.LENGUAJES), termuxInstalado = true, tienePermiso = true))
     }
 }

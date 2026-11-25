@@ -6,9 +6,9 @@ import dev.colmenide.app.termux.pista
 /** Pasos de la configuración guiada, en el orden en que se muestran. */
 enum class Paso {
     INSTALAR_TERMUX, ABRIR_TERMUX, PERMITIR_APPS_EXTERNAS, PERMISO_COMANDOS,
-    PROCESOS_SECUNDARIOS, BATERIA, PAQUETES_BASE, PUENTE, LISTO;
+    PROCESOS_SECUNDARIOS, BATERIA, PAQUETES_BASE, PUENTE, LENGUAJES, LISTO;
 
-    /** Número para la cabecera "Paso N de 8". */
+    /** Número para la cabecera "Paso N de 9". */
     val numero: Int get() = ordinal + 1
 
     companion object {

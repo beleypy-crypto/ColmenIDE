@@ -24,6 +24,9 @@ import dev.colmenide.app.espacio.EspacioViewModel
 import dev.colmenide.app.espacio.PantallaEspacio
 import dev.colmenide.app.git.GitViewModel
 import dev.colmenide.app.git.PantallaGit
+import dev.colmenide.app.lenguajes.LenguajesViewModel
+import dev.colmenide.app.lenguajes.ListaLenguajes
+import dev.colmenide.app.lenguajes.PantallaLenguajes
 import dev.colmenide.app.proyectos.InicioViewModel
 import dev.colmenide.app.proyectos.PantallaInicio
 import dev.colmenide.app.puente.PantallaPuente
@@ -55,14 +58,18 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val configuracion: ConfiguracionViewModel = viewModel(factory = ConfiguracionViewModel.fabrica(app))
                     val ui by configuracion.ui.collectAsStateWithLifecycle()
+                    val terminales: TerminalesViewModel = viewModel(factory = TerminalesViewModel.fabrica(app.canal))
+                    val lenguajes: LenguajesViewModel = viewModel(factory = LenguajesViewModel.fabrica(app.canal))
                     if (ui.paso != Paso.LISTO) {
-                        PantallaConfiguracion(configuracion)
+                        PantallaConfiguracion(configuracion, lenguajes = {
+                            LaunchedEffect(Unit) { lenguajes.recargar() }
+                            ListaLenguajes(lenguajes, terminales)
+                        })
                     } else {
                         // El puente vive a nivel de la Activity: reconecta solo en cualquier pantalla.
                         val puente: PuenteViewModel = viewModel(factory = PuenteViewModel.fabrica(app))
                         val navegacion: Navegacion = viewModel()
                         val espacio: EspacioViewModel = viewModel(factory = EspacioViewModel.fabrica(app))
-                        val terminales: TerminalesViewModel = viewModel(factory = TerminalesViewModel.fabrica(app.canal))
                         val git: GitViewModel = viewModel(factory = GitViewModel.fabrica(app.canal) { app.credenciales.leer() })
                         val pila by navegacion.pila.collectAsStateWithLifecycle()
                         LifecycleResumeEffect(Unit) {
@@ -106,6 +113,8 @@ class MainActivity : ComponentActivity() {
                                 alAtras = { navegacion.atras() },
                             )
                             is Pantalla.VistaPrevia -> PantallaVistaPrevia(pantalla.url, alAtras = { navegacion.atras() })
+                            Pantalla.Lenguajes -> PantallaLenguajes(lenguajes, terminales, alAtras = { navegacion.atras() })
+                            Pantalla.Ajustes -> Unit
                             Pantalla.Puente -> PantallaPuente(
                                 puente,
                                 alRepetirConfiguracion = configuracion::repetir,
