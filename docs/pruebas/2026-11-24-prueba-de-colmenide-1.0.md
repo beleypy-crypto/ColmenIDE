@@ -124,6 +124,8 @@ personal**: en GitHub, Settings → Developer settings → Personal access token
 
 ## 9. Novedades de la 1.1
 
+> La 1.2 cambió Pyright por Pyrefly: las filas 9.9–9.13 están **sustituidas por la sección 10**.
+
 Instala `ColmenIDE-1.1.0.apk` encima. La primera vez el puente se actualiza a la 0.1.2
 (si tenías terminales abiertas en Termux, se cierran solo esta vez).
 
@@ -137,10 +139,10 @@ Instala `ColmenIDE-1.1.0.apk` encima. La primera vez el puente se actualiza a la
 | 9.6 | En la terminal: `uv add requests` y en `main.py` pon `import requests`; pulsa ▶ | Se instala con uv y ▶ (`uv run main.py`) lo ejecuta sin error | |
 | 9.7 | Proyecto viejo con `requirements.txt` sin `.venv`: pulsa ▶ | Pregunta si instalar; con «Instalar y ejecutar» crea `.venv` con uv y usa `uv pip install` | |
 | 9.8 | Menú «⋮» → **Entorno de Python (uv)** | Crea o sincroniza el `.venv` en una pestaña de la terminal | |
-| 9.9 | **Ajustes → Lenguajes → Ayuda para Python → Instalar** (≈ 120 MB, con internet) | Instala Ruff, Node, npm y Pyright; al acabar dice «Ayuda para Python instalado.» | |
+| 9.9 | **Ajustes → Lenguajes → Ayuda para Python → Instalar** (sustituida en la 1.2: ver la sección 10) | Instalaba Ruff, Node, npm y Pyright; al acabar dice «Ayuda para Python instalado.» | |
 | 9.10 | Abre un `.py` y escribe `x: int = "hola"` | En 1–3 s aparece un subrayado rojo y arriba un triángulo «Problemas»; al tocarlo ves «Línea N: …» y, al tocar el problema, el cursor va allí | |
-| 9.11 | Escribe `import os` y en otra línea `os.pa` | Salen sugerencias de Pyright (`path`, `pardir`…); tocar una la escribe | |
-| 9.12 | Escribe `import requests` en el proyecto de 9.6 | No marca error (Pyright ve los paquetes del `.venv`) | |
+| 9.11 | Escribe `import os` y en otra línea `os.pa` | Salían sugerencias de Pyright (`path`, `pardir`…); tocar una la escribe | |
+| 9.12 | Escribe `import requests` en el proyecto de 9.6 | No marca error (se comprueba en la sección 10 con Pyrefly) | |
 | 9.13 | Sin la ayuda instalada, abre un `.py` | Aviso una vez: «…instala «Ayuda para Python» en Ajustes → Lenguajes». Se siguen sugiriendo palabras del archivo | |
 | 9.14 | **Ajustes → Lenguajes → JavaScript** | Ahora incluye `npm`; si dice «no instalado», instálalo otra vez (antes npm podía faltar) | |
 

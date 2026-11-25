@@ -125,6 +125,16 @@ class EspacioAyudaTest {
         assertEquals(listOf("venv"), File(puente.home, "uv.log").readLines())
     }
 
+    @Test fun test_un_proyecto_con_requirements_los_instala_al_crear_el_venv() = runBlocking<Unit> {
+        arrancar(conLsp = false, guiones = mapOf("uv" to UV_FALSO))
+        File(puente.raiz, "p/requirements.txt").writeText("langchain\n")
+        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("venv creado e instalado") { File(puente.home, "uv.log").takeIf { it.exists() }?.readLines()?.size == 2 }
+        assertEquals(listOf("venv", "pip install -r requirements.txt"), File(puente.home, "uv.log").readLines())
+    }
+
     @Test fun test_sin_venv_ni_uv_no_rompe() = runBlocking<Unit> {
         arrancar(conLsp = false) // sin uv en el PATH de la prueba
         val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))

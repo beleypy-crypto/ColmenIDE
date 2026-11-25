@@ -217,3 +217,13 @@ def test_comandos_por_defecto(tmp_path, monkeypatch):
         "pyrefly": [str(bin_ / "pyrefly"), "lsp"],
         "ruff": [str(bin_ / "ruff"), "server"],
     }
+
+
+async def test_volver_a_iniciar_para_el_anterior(entorno):
+    _, cliente, _ = entorno
+    primero = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    segundo = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    assert primero != segundo
+    await cliente.esperar_evento("lsp.terminado", lambda p: p["lsp_id"] == primero)
+    await cliente.llamar("lsp.enviar", lsp_id=segundo, mensaje={"jsonrpc": "2.0", "id": 3, "method": "eco", "params": {}})
+    await cliente.esperar_evento("lsp.mensaje", lambda p: p["mensaje"].get("id") == 3)

@@ -21,6 +21,14 @@ class BorrarSangriaTest {
     private fun editor(texto: String, linea: Int, columna: Int) =
         EditorCodigo(RuntimeEnvironment.getApplication()).apply {
             setText(texto)
+            // Sora maqueta el texto en otro hilo; hasta entonces no deja mover el cursor ni editar.
+            measure(800, 600)
+            layout(0, 0, 800, 600)
+            repeat(100) {
+                org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+                if (isEditable) return@repeat
+                Thread.sleep(20)
+            }
             setSelection(linea, columna)
         }
 

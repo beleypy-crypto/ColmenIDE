@@ -109,6 +109,8 @@ class AyudaPython(
     private val proyecto: String,
     private val alcance: CoroutineScope,
     private val retardoCambios: Duration = 150.milliseconds,
+    /** Cada cuánto se mira si el `.venv` cambió aunque no haya terminado ningún proceso. */
+    private val intervaloEntorno: Duration = 8.seconds,
 ) {
     private class Doc(var texto: String, var version: Int = 1)
 
@@ -154,6 +156,14 @@ class AyudaPython(
                 val anterior = clienteDelPuente
                 clienteDelPuente = c
                 if (anterior != null && anterior !== c && _estado.value != EstadoAyuda.Inactiva) reiniciar()
+            }
+        }
+        // Un paquete instalado desde una terminal (que sigue abierta) no termina ningún proceso:
+        // se mira de vez en cuando. Son dos listados pequeños y solo si hay un .py abierto.
+        trabajos += alcance.launch {
+            while (true) {
+                delay(intervaloEntorno)
+                if (cerrojo.withLock { docs.isNotEmpty() && SERVIDOR_DE_TIPOS in clientes }) runCatching { comprobarEntorno() }
             }
         }
         // Al terminar un proceso (▶, uv) puede haber paquetes nuevos en .venv: Pyrefly en marcha no los ve.
@@ -413,14 +423,18 @@ class AyudaPython(
         reinicioPendiente?.cancel()
         reinicioPendiente = alcance.launch {
             delay(700.milliseconds) // varios procesos seguidos (uv sync, uv run…) cuentan como uno
-            val actual = huella()
-            val cambio = cerrojo.withLock {
-                if (SERVIDOR_DE_TIPOS !in clientes || actual == huellaEntorno) return@withLock false
-                huellaEntorno = actual
-                true
-            }
-            if (cambio) reiniciarServidor(SERVIDOR_DE_TIPOS)
+            comprobarEntorno()
         }
+    }
+
+    private suspend fun comprobarEntorno() {
+        val actual = huella()
+        val cambio = cerrojo.withLock {
+            if (SERVIDOR_DE_TIPOS !in clientes || actual == huellaEntorno) return@withLock false
+            huellaEntorno = actual
+            true
+        }
+        if (cambio) reiniciarServidor(SERVIDOR_DE_TIPOS)
     }
 
     /** Resumen barato del `.venv`: cuándo cambiaron `pyvenv.cfg` y `site-packages`, y cuántas entradas tiene. */
@@ -485,11 +499,15 @@ class AyudaPython(
 
     /** Arranca los servidores que falten (cada uno por su cuenta: si muere uno, el otro sigue). */
     private suspend fun asegurarArranque() {
-        val trabajo = cerrojo.withLock {
-            if (faltan().isEmpty()) return
-            arranque?.takeIf { it.isActive } ?: alcance.launch { arrancar() }.also { arranque = it }
+        // Un arranque ya en marcha tiene su lista de pendientes de antes: si mientras tanto se quitó
+        // un servidor (p. ej. Pyrefly se reinició al cambiar el .venv), hace falta otra vuelta.
+        repeat(3) {
+            val trabajo = cerrojo.withLock {
+                if (faltan().isEmpty()) return
+                arranque?.takeIf { it.isActive } ?: alcance.launch { arrancar() }.also { arranque = it }
+            }
+            trabajo.join()
         }
-        trabajo.join()
     }
 
     private suspend fun reiniciar() {

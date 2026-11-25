@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -323,5 +324,36 @@ class AyudaPythonTest {
         esperar("no instalada") { ayuda.estado.value is EstadoAyuda.NoInstalada }
         assertNull(ayuda.informacion("p/a.py", 0, 0))
         assertNull(ayuda.definicion("p/a.py", 0, 0))
+    }
+
+    private fun cambiarElEntorno() {
+        File(puente.raiz, "p/.venv/lib/python3.14/site-packages").mkdirs()
+        File(puente.raiz, "p/.venv/pyvenv.cfg").writeText("home = /usr/bin\n")
+        File(puente.raiz, "p/.venv/bin").mkdirs()
+        File(puente.raiz, "p/.venv/bin/python").writeText("")
+    }
+
+    @Test fun test_reiniciar_pyrefly_mientras_aun_arranca_ruff_no_lo_deja_parado() = runBlocking<Unit> {
+        arrancar()
+        File(puente.home, "ruff-lento").writeText("")
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("Pyrefly arrancó (Ruff aún no)") { File(puente.home, "init-pyrefly.json").exists() }
+        assertTrue(ayuda.estado.value != EstadoAyuda.Lista)
+        cambiarElEntorno()
+        terminarUnProceso() // → refrescarEntorno → reinicio de Pyrefly durante el arranque
+        esperar("Pyrefly reabrió el archivo tras reiniciarse") { registro().count { it.startsWith("pyrefly abrir") } == 2 }
+        esperar("todo listo") { ayuda.estado.value == EstadoAyuda.Lista }
+        assertNotNull(ayuda.completar("p/a.py", 0, 1, texto = "x"))
+    }
+
+    @Test fun test_un_paquete_instalado_desde_una_terminal_tambien_se_nota() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance, intervaloEntorno = 300.milliseconds)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        // Nada termina ningún proceso (una pestaña de terminal sigue abierta), pero el .venv cambia.
+        cambiarElEntorno()
+        esperar("Pyrefly se reinició solo") { registro().count { it.startsWith("pyrefly abrir") } == 2 }
     }
 }

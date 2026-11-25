@@ -74,7 +74,7 @@ object PuenteDePrueba {
      * cada didOpen en $HOME/lsp.log. «MORIR_PYREFLY» en el texto mata a Pyrefly.
      */
     private val LSP_FALSO = """
-        |import json, os, sys
+        |import json, os, sys, time
         |nombre = sys.argv[1]
         |casa = os.environ["HOME"]
         |entrada, salida = sys.stdin.buffer, sys.stdout.buffer
@@ -111,6 +111,8 @@ object PuenteDePrueba {
         |    msg = json.loads(entrada.read(longitud))
         |    m, p = msg.get("method"), msg.get("params") or {}
         |    if m == "initialize":
+        |        if nombre == "ruff" and os.path.exists(os.path.join(casa, "ruff-lento")):
+        |            time.sleep(2)
         |        with open(os.path.join(casa, "init-" + nombre + ".json"), "w") as f:
         |            json.dump(p.get("initializationOptions"), f)
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"capabilities": {"textDocumentSync": 1, "completionProvider": {}}}})

@@ -202,8 +202,11 @@ fun PantallaEspacio(
         val a = ayuda
         if (e == null || ruta == null || a == null) return
         alcance.launch {
-            val ediciones = pedir(a, ruta, e.text.toString())
+            val enviado = e.text.toString()
+            val ediciones = pedir(a, ruta, enviado)
             val mensaje = when {
+                // Las posiciones valen para el texto que se envió: si se siguió escribiendo, no se aplican.
+                ediciones != null && e.text.toString() != enviado -> "Seguiste escribiendo mientras tanto. Vuelve a intentarlo."
                 ediciones == null -> if (a.estado.value is EstadoAyuda.NoInstalada) {
                     "Instala «Ayuda para Python» en Ajustes → Lenguajes."
                 } else {

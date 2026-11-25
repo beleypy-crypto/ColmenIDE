@@ -39,6 +39,16 @@ class EdicionesTest {
         assertEquals("Z\ncd!", texto.toString())
     }
 
+    @Test fun test_el_import_y_la_palabra_en_la_misma_posicion() {
+        // Pyrefly pone el import en (0,0) y la palabra que se escribe puede empezar justo ahí.
+        val texto = Content("Pat")
+        aplicarEdiciones(texto, listOf(importar, EdicionTexto(0, 0, 0, 3, "Path")))
+        assertEquals("from pathlib import Path\nPath", texto.toString())
+        val otra = Content("Pat")
+        aplicarEdiciones(otra, listOf(EdicionTexto(0, 0, 0, 3, "Path"), importar))
+        assertEquals("from pathlib import Path\nPath", otra.toString())
+    }
+
     private fun sugerencia(vararg extra: EdicionTexto) =
         Sugerencia("Path", "Path", null, TipoSugerencia.CLASE, "1", "Path", extra.toList())
 
@@ -63,6 +73,15 @@ class EdicionesTest {
         assertEquals("from pathlib import Path\nimport os\n\nx = Path", e.text.toString())
         assertEquals(3, e.cursor.leftLine)
         assertEquals(8, e.cursor.leftColumn)
+    }
+
+    @Test fun test_elegir_en_la_primera_linea_con_el_import_en_la_misma_posicion() {
+        val e = editor("Pat")
+        e.setSelection(0, 3)
+        elegirSugerencia(e, sugerencia(importar), prefijo = 3)
+        assertEquals("from pathlib import Path\nPath", e.text.toString())
+        assertEquals(1, e.cursor.leftLine)
+        assertEquals(4, e.cursor.leftColumn)
     }
 
     @Test fun test_deshacer_revierte_todo_de_una_vez() {

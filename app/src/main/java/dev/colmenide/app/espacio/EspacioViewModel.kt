@@ -9,8 +9,7 @@ import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.lsp.AyudaPython
 import dev.colmenide.app.lsp.planInstalarPaquete
 import dev.colmenide.app.lsp.EstadoAyuda
-import dev.colmenide.app.ejecucion.CREAR_VENV
-import dev.colmenide.app.ejecucion.conUv
+import dev.colmenide.app.ejecucion.planEntornoPython
 import dev.colmenide.app.terminal.SesionesRemotas
 import dev.colmenide.app.terminal.TipoSesion
 import dev.colmenide.app.ejecucion.PlanEjecucion
@@ -159,11 +158,17 @@ class EspacioViewModel(
         }
     }
 
-    /** Un proyecto con .py y sin `.venv` lo recibe: se crea con uv, en silencio (Pyrefly y ▶ lo usan). */
+    /**
+     * Un proyecto con .py y sin `.venv` lo recibe, en silencio (Pyrefly y ▶ lo usan): se crea con uv
+     * y, si el proyecto declara dependencias (`pyproject.toml` o `requirements.txt`), se instalan.
+     */
     private suspend fun asegurarEntorno(nombre: String) {
         runCatching {
-            val raiz = archivos.listar(nombre).map { it.nombre }
-            if (".venv" !in raiz) sesiones.abrir(TipoSesion.PROCESO, cwd = nombre, comando = conUv(CREAR_VENV))
+            val raiz = archivos.listar(nombre).map { it.nombre }.toSet()
+            if (".venv" in raiz) return@runCatching
+            val pyproject = if ("pyproject.toml" in raiz) runCatching { archivos.leer(archivos.unir(nombre, "pyproject.toml")).texto }.getOrNull() else null
+            val plan = planEntornoPython(raiz) { if (it == "pyproject.toml") pyproject else null } ?: return@runCatching
+            sesiones.abrir(TipoSesion.PROCESO, cwd = nombre, comando = plan.comando)
         }
     }
 

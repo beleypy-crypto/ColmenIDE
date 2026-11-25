@@ -24,7 +24,9 @@ fun aplicarEdiciones(texto: Content, ediciones: List<EdicionTexto>) {
             val b = indiceSeguro(texto, e.lineaFin, e.columnaFin).coerceAtLeast(a)
             Triple(a, b, e.texto)
         }
-        .sortedByDescending { it.first }
+        // De la última a la primera; si dos empiezan en el mismo sitio, primero la que abarca más
+        // (la palabra que se completa) y después la inserción (el import), que queda delante.
+        .sortedWith(compareByDescending<Triple<Int, Int, String>> { it.first }.thenByDescending { it.second })
     texto.beginBatchEdit()
     try {
         ordenadas.forEach { (a, b, nuevo) -> texto.replace(a, b, nuevo) }
