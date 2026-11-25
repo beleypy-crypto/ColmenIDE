@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.colmenide.app.ajustes.PantallaAjustes
 import dev.colmenide.app.configuracion.ConfiguracionViewModel
 import dev.colmenide.app.configuracion.PantallaConfiguracion
 import dev.colmenide.app.configuracion.Paso
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
                                     puente,
                                     alAbrir = { navegacion.ir(Pantalla.Espacio(it)) },
                                     alPuente = { navegacion.ir(Pantalla.Puente) },
+                                    alAjustes = { navegacion.ir(Pantalla.Ajustes) },
                                     alQuitarProyecto = espacio::olvidarProyecto,
                                     credenciales = { app.credenciales.leer() },
                                 )
@@ -114,7 +116,16 @@ class MainActivity : ComponentActivity() {
                             )
                             is Pantalla.VistaPrevia -> PantallaVistaPrevia(pantalla.url, alAtras = { navegacion.atras() })
                             Pantalla.Lenguajes -> PantallaLenguajes(lenguajes, terminales, alAtras = { navegacion.atras() })
-                            Pantalla.Ajustes -> Unit
+                            Pantalla.Ajustes -> PantallaAjustes(
+                                ajustes = app.ajustes,
+                                puente = puente,
+                                credenciales = { app.credenciales.leer() },
+                                alGuardarCredenciales = { c -> if (c == null) app.credenciales.borrar() else app.credenciales.guardar(c) },
+                                alLenguajes = { navegacion.ir(Pantalla.Lenguajes) },
+                                alPuente = { navegacion.ir(Pantalla.Puente) },
+                                alRepetirConfiguracion = configuracion::repetir,
+                                alAtras = { navegacion.atras() },
+                            )
                             Pantalla.Puente -> PantallaPuente(
                                 puente,
                                 alRepetirConfiguracion = configuracion::repetir,

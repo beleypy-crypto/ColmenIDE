@@ -68,6 +68,7 @@ fun PantallaInicio(
     puente: PuenteViewModel,
     alAbrir: (String) -> Unit,
     alPuente: () -> Unit,
+    alAjustes: () -> Unit = {},
     alQuitarProyecto: suspend (String) -> Unit = {},
     credenciales: () -> Credenciales? = { null },
 ) {
@@ -83,6 +84,7 @@ fun PantallaInicio(
                 Text("ColmenIDE", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Colores.miel)
                 Spacer(Modifier.weight(1f))
                 EstadoDelPuente(puente, alPuente)
+                BotonIcono(R.drawable.ic_settings, "Ajustes", onClick = alAjustes)
             }
             Spacer(Modifier.size(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
