@@ -18,21 +18,21 @@ object GuionesTermux {
         listOf("-c", guion.trimIndent(), NOMBRE) + argumentos
 
     /**
-     * Instala Python y Git sin preguntas (necesita internet; puede tardar varios minutos).
+     * Instala Python, uv y Git sin preguntas (necesita internet; puede tardar varios minutos).
      * La entrada estándar se cierra para que ninguna pregunta de dpkg pueda dejarlo esperando para
      * siempre, y todas las llamadas a pkg conservan los archivos de configuración sin preguntar.
      */
     fun instalarPaquetesBase(): List<String> = bash(
         """
         exec </dev/null
-        if command -v python3 >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
-          echo "Python y Git ya están instalados."
+        if command -v python3 >/dev/null 2>&1 && command -v git >/dev/null 2>&1 && command -v uv >/dev/null 2>&1; then
+          echo "Python, uv y Git ya están instalados."
           exit 0
         fi
         export DEBIAN_FRONTEND=noninteractive
         set -- -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
         dpkg --configure -a --force-confdef --force-confold || true
-        pkg upgrade -y "${'$'}@" && pkg install -y "${'$'}@" python git
+        pkg upgrade -y "${'$'}@" && pkg install -y "${'$'}@" python uv git
         """,
     )
 

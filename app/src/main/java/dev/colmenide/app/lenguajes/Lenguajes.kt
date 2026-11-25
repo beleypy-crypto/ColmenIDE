@@ -24,9 +24,22 @@ data class Lenguaje(
     val quitable: Boolean get() = id != "python"
 }
 
-private val NOMBRES = mapOf("python" to "Python", "javascript" to "JavaScript", "java" to "Java", "cpp" to "C++", "rust" to "Rust")
-private val APROXIMADO_MB = mapOf("python" to 100, "javascript" to 80, "java" to 450, "cpp" to 350, "rust" to 600)
-private val ORDEN = listOf("python", "javascript", "java", "cpp", "rust")
+private val NOMBRES = mapOf(
+    "python" to "Python",
+    "ayuda-python" to "Ayuda para Python",
+    "javascript" to "JavaScript",
+    "java" to "Java",
+    "cpp" to "C++",
+    "rust" to "Rust",
+)
+private val APROXIMADO_MB =
+    mapOf("python" to 100, "ayuda-python" to 120, "javascript" to 80, "java" to 450, "cpp" to 350, "rust" to 600)
+private val ORDEN = listOf("python", "ayuda-python", "javascript", "java", "cpp", "rust")
+
+/** Qué aporta cada entrada que no es un lenguaje (se muestra en su tarjeta). */
+val DESCRIPCIONES = mapOf(
+    "ayuda-python" to "Sugerencias de código (Pyright) y errores al escribir (Pyright y Ruff).",
+)
 
 /** Lenguajes a través del puente (`paquetes.*`). */
 class Lenguajes(private val canal: CanalPuente) {

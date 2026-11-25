@@ -161,11 +161,11 @@ fun PantallaConfiguracion(vm: ConfiguracionViewModel, lenguajes: @Composable () 
             }
 
             Paso.PAQUETES_BASE -> Paso(
-                titulo = "Instala Python y Git",
-                texto = "ColmenIDE instalará Python y Git en Termux. Necesita internet y puede tardar varios " +
+                titulo = "Instala Python, uv y Git",
+                texto = "ColmenIDE instalará Python, uv (para los paquetes de Python) y Git en Termux. Necesita internet y puede tardar varios " +
                     "minutos. No cierres Termux mientras tanto.",
             ) {
-                if (ui.trabajando) Trabajando("Instalando Python y Git…")
+                if (ui.trabajando) Trabajando("Instalando Python, uv y Git…")
                 else Principal("Instalar") { vm.instalarPaquetes() }
             }
 

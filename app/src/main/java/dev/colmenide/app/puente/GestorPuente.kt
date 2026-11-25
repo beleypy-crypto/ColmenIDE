@@ -208,7 +208,7 @@ class GestorPuente(
         1 -> "error interno del puente"
         2 -> "el puente recibió opciones no válidas"
         4 -> "problema con el archivo del token (vacío o con permisos abiertos)"
-        126, 127 -> "no se encontró Python (python3); repite el paso «Instalar Python y Git»"
+        126, 127 -> "no se encontró Python (python3); repite el paso «Instala Python, uv y Git»"
         else -> "terminó con el código $codigo"
     }
 

@@ -49,9 +49,9 @@ class ConfiguracionViewModel(private val app: Aplicacion) : ViewModel() {
     }
 
     fun instalarPaquetes() = trabajar {
-        app.registro.agregar("Instalando Python y Git en Termux…")
+        app.registro.agregar("Instalando Python, uv y Git en Termux…")
         val r = app.termux.ejecutar(
-            PeticionTermux(GuionesTermux.instalarPaquetesBase(), etiqueta = "ColmenIDE: instalar Python y Git"),
+            PeticionTermux(GuionesTermux.instalarPaquetesBase(), etiqueta = "ColmenIDE: instalar Python, uv y Git"),
             20.minutes,
         )
         if (r is ResultadoTermux.Terminado) {

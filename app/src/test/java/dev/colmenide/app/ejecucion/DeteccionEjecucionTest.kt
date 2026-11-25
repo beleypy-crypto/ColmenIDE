@@ -47,26 +47,13 @@ class DeteccionEjecucionTest {
         assertEquals("make", detectar(setOf("Makefile"), contenidos = mapOf("Makefile" to "all:\n\tcc a.c\n"))!!.comando)
     }
 
-    @Test fun test_python_con_requirements_ofrece_instalar() {
-        val plan = detectar(setOf("requirements.txt", "main.py"))!!
-        assertEquals("python main.py", plan.comando)
-        assertEquals("pip install -r requirements.txt", plan.preparacion)
-        assertEquals("pip install .", detectar(setOf("pyproject.toml", "app.py"))!!.preparacion)
-    }
-
-    @Test fun test_python_usa_el_activo_o_main() {
-        assertEquals("python src/util.py", detectar(setOf("main.py", "src"), activo = "src/util.py")!!.comando)
-        assertEquals("python main.py", detectar(setOf("main.py", "README.md"), activo = "README.md")!!.comando)
-        assertEquals("python app.py", detectar(setOf("app.py"))!!.comando)
-    }
-
     @Test fun test_web_estatica_sirve_con_python() {
         val plan = detectar(setOf("index.html", "app.js", "estilos.css"), activo = "app.js")!!
         assertEquals("python -m http.server 8000 --bind 127.0.0.1", plan.comando)
     }
 
     @Test fun test_archivos_sueltos_por_extension() {
-        assertEquals("python hola.py", detectar(setOf("hola.py"), activo = "hola.py")!!.comando)
+        assertEquals(conUv("$CREAR_VENV && .venv/bin/python hola.py"), detectar(setOf("hola.py"), activo = "hola.py")!!.comando)
         assertEquals("node hola.js", detectar(setOf("hola.js"), activo = "hola.js")!!.comando)
         assertEquals("java Main.java", detectar(setOf("Main.java"), activo = "Main.java")!!.comando)
         assertEquals(
@@ -86,9 +73,9 @@ class DeteccionEjecucionTest {
     }
 
     @Test fun test_rutas_con_espacios_y_comillas() {
-        assertEquals("python 'mi programa.py'", detectar(setOf("mi programa.py"), activo = "mi programa.py")!!.comando)
-        assertEquals("python 'l'\\''apóstrofo.py'", detectar(setOf("l'apóstrofo.py"), activo = "l'apóstrofo.py")!!.comando)
-        assertEquals("python '\$HOME.py'", detectar(setOf("\$HOME.py"), activo = "\$HOME.py")!!.comando)
+        assertEquals(".venv/bin/python 'mi programa.py'", detectar(setOf("mi programa.py", ".venv"), activo = "mi programa.py")!!.comando)
+        assertEquals(".venv/bin/python 'l'\\''apóstrofo.py'", detectar(setOf("l'apóstrofo.py", ".venv"), activo = "l'apóstrofo.py")!!.comando)
+        assertEquals(".venv/bin/python '\$HOME.py'", detectar(setOf("\$HOME.py", ".venv"), activo = "\$HOME.py")!!.comando)
         assertEquals(
             "mkdir -p .colmenide && clang++ -std=c++20 -g 'mi juego.cpp' -o '.colmenide/mi juego' && './.colmenide/mi juego'",
             detectar(setOf("mi juego.cpp"), activo = "mi juego.cpp")!!.comando,
@@ -105,7 +92,7 @@ class DeteccionEjecucionTest {
 
     @Test fun test_json_mal_formado_no_rompe() {
         assertEquals("npm start", detectar(setOf("package.json", "node_modules"), contenidos = mapOf("package.json" to "{roto"))!!.comando)
-        assertEquals("python main.py", detectar(setOf("colmenide.json", "main.py"), contenidos = mapOf("colmenide.json" to "no es json"))!!.comando)
+        assertEquals(".venv/bin/python main.py", detectar(setOf("colmenide.json", "main.py", ".venv"), contenidos = mapOf("colmenide.json" to "no es json"))!!.comando)
     }
 
     @Test fun test_titulos() {
@@ -114,7 +101,89 @@ class DeteccionEjecucionTest {
     }
 
     @Test fun test_nombres_que_empiezan_por_guion() {
-        assertEquals("python ./-x.py", detectar(setOf("-x.py"), activo = "-x.py")!!.comando)
+        assertEquals(".venv/bin/python ./-x.py", detectar(setOf("-x.py", ".venv"), activo = "-x.py")!!.comando)
         assertEquals("./-x.py", comillas("-x.py"))
+    }
+
+    // --- Python con uv (plan 8) -------------------------------------------------
+
+    private val proyectoUv = mapOf("pyproject.toml" to "[project]\nname = \"demo\"\ndependencies = []\n")
+
+    @Test fun test_python_con_pyproject_usa_uv_run() {
+        val plan = detectar(setOf("pyproject.toml", "main.py"), contenidos = proyectoUv)!!
+        assertEquals(conUv("uv run main.py"), plan.comando)
+        assertNull(plan.preparacion) // uv run instala lo que falte
+        assertEquals(conUv("uv run src/util.py"), detectar(setOf("pyproject.toml", "src"), activo = "src/util.py", contenidos = proyectoUv)!!.comando)
+    }
+
+    @Test fun test_pyproject_sin_project_es_como_un_script() {
+        val plan = detectar(setOf("pyproject.toml", "main.py"), contenidos = mapOf("pyproject.toml" to "[tool.ruff]\nline-length = 100\n"))!!
+        assertEquals(conUv("$CREAR_VENV && .venv/bin/python main.py"), plan.comando)
+    }
+
+    @Test fun test_requirements_crea_venv_e_instala_con_uv() {
+        val plan = detectar(setOf("requirements.txt", "main.py"))!!
+        assertEquals(conUv("$CREAR_VENV && .venv/bin/python main.py"), plan.comando)
+        assertEquals(conUv("$CREAR_VENV && uv pip install -r requirements.txt"), plan.preparacion)
+    }
+
+    @Test fun test_requirements_con_venv_no_pregunta() {
+        val plan = detectar(setOf("requirements.txt", "app.py", ".venv"))!!
+        assertEquals(".venv/bin/python app.py", plan.comando)
+        assertNull(plan.preparacion)
+    }
+
+    @Test fun test_py_suelto_usa_el_venv() {
+        assertEquals(".venv/bin/python src/util.py", detectar(setOf("main.py", "src", ".venv"), activo = "src/util.py")!!.comando)
+        assertEquals(".venv/bin/python main.py", detectar(setOf("main.py", "README.md", ".venv"), activo = "README.md")!!.comando)
+        assertEquals(conUv("$CREAR_VENV && .venv/bin/python app.py"), detectar(setOf("app.py"))!!.comando)
+    }
+
+    @Test fun test_entorno_python() {
+        assertEquals(conUv("uv sync"), planEntornoPython(setOf("pyproject.toml", "main.py")) { proyectoUv[it] }!!.comando)
+        assertEquals(conUv("$CREAR_VENV && uv pip install -r requirements.txt"), planEntornoPython(setOf("requirements.txt")) { null }!!.comando)
+        assertEquals(conUv(CREAR_VENV), planEntornoPython(setOf("hola.py")) { null }!!.comando)
+        assertNull(planEntornoPython(setOf("index.js", "package.json")) { null })
+    }
+
+    private fun bash(dir: java.io.File, comando: String, path: String): Pair<Int, String> {
+        val p = ProcessBuilder("bash", "-c", comando).directory(dir).redirectErrorStream(true)
+        p.environment()["PATH"] = path
+        val proceso = p.start()
+        val salida = proceso.inputStream.bufferedReader().readText()
+        return proceso.waitFor() to salida
+    }
+
+    @Test fun test_python_sin_uv_explica() {
+        val dir = kotlin.io.path.createTempDirectory("sin-uv").toFile()
+        val (codigo, salida) = bash(dir, detectar(setOf("main.py"))!!.comando, "/usr/bin:/bin")
+        assertEquals(127, codigo)
+        org.junit.Assert.assertTrue(salida, "Falta uv" in salida && "Ajustes" in salida)
+    }
+
+    @Test fun test_preparar_y_ejecutar_crea_el_venv_una_sola_vez() {
+        val dir = kotlin.io.path.createTempDirectory("con-uv").toFile()
+        val bin = java.io.File(dir, "bin").apply { mkdir() }
+        val registro = java.io.File(dir, "uv.log")
+        java.io.File(bin, "uv").apply {
+            writeText(
+                """
+                |#!/bin/bash
+                |echo "${'$'}*" >> ${registro.absolutePath}
+                |if [ "${'$'}1" = venv ]; then
+                |  mkdir -p .venv/bin
+                |  printf '#!/bin/bash\necho "py ${'$'}*"\n' > .venv/bin/python
+                |  chmod +x .venv/bin/python
+                |fi
+                |""".trimMargin()
+            )
+            setExecutable(true)
+        }
+        val proyecto = java.io.File(dir, "p").apply { mkdir() }
+        val plan = detectar(setOf("requirements.txt", "main.py"))!!
+        val (codigo, salida) = bash(proyecto, "${plan.preparacion} && ${plan.comando}", "${bin.absolutePath}:/usr/bin:/bin")
+        assertEquals(salida, 0, codigo)
+        org.junit.Assert.assertTrue(salida, "py main.py" in salida)
+        assertEquals(listOf("venv", "pip install -r requirements.txt"), registro.readLines())
     }
 }

@@ -115,6 +115,27 @@ class EspacioViewModelTest {
         esperar("árbol refrescado") { vm.arbol.value.any { it.ruta == "p/nuevo.py" } }
     }
 
+    @Test fun test_ejecutar_proyecto_uv_lee_pyproject() = runBlocking<Unit> {
+        File(puente.raiz, "uvp").mkdirs()
+        File(puente.raiz, "uvp/pyproject.toml").writeText("[project]\nname = \"uvp\"\ndependencies = []\n")
+        File(puente.raiz, "uvp/main.py").writeText("print(1)\n")
+        val vm = vm()
+        vm.abrirProyecto("uvp")
+        esperar("árbol cargado") { vm.arbol.value.isNotEmpty() }
+        assertEquals(dev.colmenide.app.ejecucion.conUv("uv run main.py"), vm.prepararEjecucion()!!.comando)
+        assertEquals(dev.colmenide.app.ejecucion.conUv("uv sync"), vm.planEntornoPython()!!.comando)
+    }
+
+    @Test fun test_entorno_python_en_proyecto_sin_python_avisa() = runBlocking<Unit> {
+        File(puente.raiz, "web").mkdirs()
+        File(puente.raiz, "web/index.html").writeText("<p>hola</p>\n")
+        val vm = vm()
+        vm.abrirProyecto("web")
+        esperar("árbol cargado") { vm.arbol.value.isNotEmpty() }
+        org.junit.Assert.assertNull(vm.planEntornoPython())
+        org.junit.Assert.assertTrue(vm.aviso.value.orEmpty().contains("Python"))
+    }
+
     @Test fun test_cambiar_de_pestana_guarda_la_anterior() = runBlocking<Unit> {
         val vm = vm(retardoGuardado = 60.seconds)
         vm.abrirProyecto("p")

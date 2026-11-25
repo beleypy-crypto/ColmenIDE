@@ -32,8 +32,10 @@ class LenguajesTest {
 
     @Test fun test_catalogo_en_orden_y_con_aproximados() = runBlocking<Unit> {
         val lista = lenguajes.catalogo()
-        assertEquals(listOf("Python", "JavaScript", "Java", "C++", "Rust"), lista.map { it.nombre })
-        assertEquals(listOf(100, 80, 450, 350, 600), lista.map { it.aproximadoMb })
+        assertEquals(listOf("Python", "Ayuda para Python", "JavaScript", "Java", "C++", "Rust"), lista.map { it.nombre })
+        assertEquals(listOf(100, 120, 80, 450, 350, 600), lista.map { it.aproximadoMb })
+        assertEquals(listOf("ruff", "nodejs-lts", "npm", "pyright"), lista.single { it.id == "ayuda-python" }.paquetes)
+        assertTrue(lista.single { it.id == "ayuda-python" }.quitable)
         val python = lista.first()
         assertTrue(python.instalado)
         assertEquals("1.0-python", python.version)

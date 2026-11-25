@@ -89,14 +89,14 @@ class GuionesTermuxTest {
         val llamadas = File(home, "llamadas").readLines()
         assertFalse(llamadas.joinToString("\n"), llamadas.any { it.contains("STDIN_ABIERTA") })
         val pkg = llamadas.filter { it.startsWith("pkg ") }
-        assertTrue(llamadas.joinToString("\n"), pkg.any { it.contains("install") && it.contains("python git") })
+        assertTrue(llamadas.joinToString("\n"), pkg.any { it.contains("install") && it.contains("python uv git") })
         pkg.forEach { assertTrue(it, it.contains("-y") && it.contains("--force-confdef") && it.contains("--force-confold")) }
         assertTrue(llamadas.any { it.startsWith("dpkg --configure -a") })
     }
 
     @Test fun test_paquetes_base_no_reinstala_si_ya_estan() {
         val bin = File(home, "bin").apply { mkdirs() }
-        listOf("python3", "git").forEach { File(bin, it).apply { writeText("#!/bin/bash\n"); setExecutable(true) } }
+        listOf("python3", "uv", "git").forEach { File(bin, it).apply { writeText("#!/bin/bash\n"); setExecutable(true) } }
         File(bin, "pkg").apply { writeText("#!/bin/bash\necho pkg >> \$HOME/llamadas\n"); setExecutable(true) }
         val pb = ProcessBuilder(listOf("/bin/bash") + GuionesTermux.instalarPaquetesBase()).directory(home)
         pb.environment()["HOME"] = home.path

@@ -57,6 +57,26 @@ class InicioViewModelTest {
         }
     }
 
+    @Test fun test_crear_python_prepara_el_entorno_con_uv() = runBlocking<Unit> {
+        val vm = InicioViewModel(canal, Borradores(temporal.newFolder()))
+        var abierto: String? = null
+        vm.crear("py1", Plantilla.PYTHON) { abierto = it }
+        esperar("proyecto creado") { abierto == "py1" }
+        val sesiones = dev.colmenide.app.terminal.SesionesRemotas(canal)
+        esperar("uv sync lanzado en el proyecto") {
+            runBlocking { sesiones.listar() }.any { it.cwd == "py1" && it.comando.orEmpty().endsWith("uv sync") }
+        }
+    }
+
+    @Test fun test_crear_otros_no_lanza_uv() = runBlocking<Unit> {
+        val vm = InicioViewModel(canal, Borradores(temporal.newFolder()))
+        var abierto: String? = null
+        vm.crear("js1", Plantilla.NODE) { abierto = it }
+        esperar("proyecto creado") { abierto == "js1" }
+        delay(300)
+        assertTrue(dev.colmenide.app.terminal.SesionesRemotas(canal).listar().none { it.cwd == "js1" })
+    }
+
     @Test fun test_renombrar_cierra_antes_y_mueve_los_borradores() = runBlocking<Unit> {
         val borradores = Borradores(temporal.newFolder("b"))
         borradores.guardar(Borrador("p/a.py", 1L, "sin guardar"))

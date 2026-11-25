@@ -45,11 +45,20 @@ class SesionesRemotas(private val canal: CanalPuente) {
 
     val eventos: Flow<EventoSesion> = canal.eventos.mapNotNull(::traducir)
 
-    suspend fun abrir(tipo: TipoSesion, cwd: String, comando: String? = null, columnas: Int = 80, filas: Int = 24): String =
+    /** [activarVenv]: en una terminal, activa el `.venv` de [cwd] si existe. */
+    suspend fun abrir(
+        tipo: TipoSesion,
+        cwd: String,
+        comando: String? = null,
+        columnas: Int = 80,
+        filas: Int = 24,
+        activarVenv: Boolean = false,
+    ): String =
         canal.llamar("sesiones.abrir", buildJsonObject {
             put("tipo", if (tipo == TipoSesion.TERMINAL) "terminal" else "proceso")
             put("cwd", cwd)
             if (comando != null) put("comando", comando)
+            if (activarVenv) put("activar_venv", true)
             put("columnas", columnas.coerceIn(1, 10000))
             put("filas", filas.coerceIn(1, 10000))
         }).texto("sesion_id")

@@ -106,7 +106,7 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
         viewModelScope.launch {
             val p = proyecto ?: return@launch
             intentar {
-                val id = sesiones.abrir(TipoSesion.TERMINAL, cwd = p, columnas = columnas, filas = filas)
+                val id = sesiones.abrir(TipoSesion.TERMINAL, cwd = p, columnas = columnas, filas = filas, activarVenv = true)
                 registrar(id, TipoSesion.TERMINAL, "Terminal ${++contador}")
             }
         }

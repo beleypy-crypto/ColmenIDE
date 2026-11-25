@@ -46,4 +46,16 @@ class PlantillasTest {
         assertTrue(Plantilla.REACT.archivos("x").getValue(".gitignore").contains("node_modules"))
         assertTrue(Plantilla.RUST.archivos("x").getValue(".gitignore").contains("target"))
     }
+
+    @Test fun test_plantilla_python_es_proyecto_uv() {
+        val archivos = Plantilla.PYTHON.archivos("Mi App ñ")
+        val pyproject = archivos.getValue("pyproject.toml")
+        assertTrue(pyproject, pyproject.contains("[project]"))
+        assertTrue(pyproject, pyproject.contains("name = \"mi-app\""))
+        assertTrue(pyproject, pyproject.contains("dependencies = []"))
+        assertTrue(pyproject, pyproject.contains("requires-python"))
+        assertTrue(archivos.getValue(".gitignore").contains(".venv/"))
+        assertEquals("app", nombrePaquetePython("ñ"))
+        assertEquals("hola-mundo_2", nombrePaquetePython("Hola Mundo_2"))
+    }
 }

@@ -62,7 +62,7 @@ object PuenteDePrueba {
             )
             setExecutable(true)
         }
-        File(home, ".pkg-falso").writeText("python\n")
+        File(home, ".pkg-falso").writeText("python\nuv\n")
         return bin
     }
 

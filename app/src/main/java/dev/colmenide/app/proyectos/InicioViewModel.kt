@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.espacio.Borradores
+import dev.colmenide.app.ejecucion.conUv
 import dev.colmenide.app.git.Credenciales
 import dev.colmenide.app.git.GitRemoto
 import dev.colmenide.app.git.credencialesPara
@@ -13,6 +14,7 @@ import dev.colmenide.app.git.pistaDeFallo
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
 import dev.colmenide.app.terminal.SesionesRemotas
+import dev.colmenide.app.terminal.TipoSesion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +52,10 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
 
     fun crear(nombre: String, plantilla: Plantilla, alCrear: (String) -> Unit) = trabajar {
         proyectos.crear(nombre, plantilla)
+        if (plantilla == Plantilla.PYTHON) {
+            // Deja listo el .venv (sin red: no hay dependencias). Si falla, ▶ lo vuelve a intentar.
+            runCatching { sesiones.abrir(TipoSesion.PROCESO, cwd = nombre, comando = conUv("uv sync")) }
+        }
         cargar()
         alCrear(nombre)
     }

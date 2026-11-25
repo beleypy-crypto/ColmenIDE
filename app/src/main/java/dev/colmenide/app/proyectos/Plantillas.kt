@@ -3,7 +3,7 @@ package dev.colmenide.app.proyectos
 /** Plantillas para crear un proyecto nuevo. */
 enum class Plantilla(val titulo: String, val descripcion: String) {
     VACIO("Vacío", "Una carpeta vacía."),
-    PYTHON("Python", "Un programa main.py."),
+    PYTHON("Python", "Un programa main.py con su entorno .venv (uv)."),
     NODE("JavaScript (Node.js)", "Un programa index.js con package.json."),
     EXPRESS("Web con Express", "Un servidor web en Node.js con una página."),
     WEB("Web estática", "HTML, CSS y JavaScript sin servidor propio."),
@@ -34,6 +34,15 @@ fun nombrePaqueteNpm(proyecto: String): String =
         .trim('-')
         .ifEmpty { "app" }
 
+/** Nombre de proyecto de Python (PEP 508): minúsculas, letras, números, «-» y «_». */
+fun nombrePaquetePython(proyecto: String): String =
+    proyecto.lowercase()
+        .map { if (it in 'a'..'z' || it in '0'..'9' || it == '_') it else '-' }
+        .joinToString("")
+        .replace(Regex("-+"), "-")
+        .trim('-', '_')
+        .ifEmpty { "app" }
+
 /** Archivos de la plantilla: ruta relativa al proyecto → contenido. */
 fun Plantilla.archivos(proyecto: String): Map<String, String> = when (this) {
     Plantilla.VACIO -> emptyMap()
@@ -45,6 +54,14 @@ fun Plantilla.archivos(proyecto: String): Map<String, String> = when (this) {
             |
             |if __name__ == "__main__":
             |    main()
+            |""".trimMargin(),
+        // Proyecto de uv: «uv add paquete» en la terminal y ▶ con «uv run».
+        "pyproject.toml" to """
+            |[project]
+            |name = "${nombrePaquetePython(proyecto)}"
+            |version = "0.1.0"
+            |requires-python = ">=3.12"
+            |dependencies = []
             |""".trimMargin(),
         ".gitignore" to "__pycache__/\n.venv/\n*.pyc\n.colmenide/\n",
     )

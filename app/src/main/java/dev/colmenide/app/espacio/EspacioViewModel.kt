@@ -190,7 +190,7 @@ class EspacioViewModel(
             guardado.guardarTodo()
             val raiz = archivos.listar(nombre).map { it.nombre }.toSet()
             val contenidos = mutableMapOf<String, String?>()
-            for (n in listOf("colmenide.json", "package.json", "CMakeLists.txt", "Makefile", "makefile", "GNUmakefile")) {
+            for (n in ARCHIVOS_DE_CONFIGURACION) {
                 if (n in raiz) contenidos[n] = runCatching { archivos.leer(archivos.unir(nombre, n)).texto }.getOrNull()
             }
             val activo = _pestanas.value.activa?.takeIf { estaDentro(it, nombre) }?.removePrefix("$nombre/")
@@ -199,6 +199,23 @@ class EspacioViewModel(
                 _aviso.value = "No sé cómo ejecutar este proyecto. Abre el archivo que quieres ejecutar o crea " +
                     "colmenide.json con {\"ejecutar\": \"tu comando\"}."
             }
+        }
+        return plan
+    }
+
+    /** Cómo preparar el `.venv` del proyecto con uv. `null` y un aviso si no es de Python. */
+    suspend fun planEntornoPython(): PlanEjecucion? {
+        val nombre = _proyecto.value ?: return null
+        var plan: PlanEjecucion? = null
+        intentar {
+            val raiz = archivos.listar(nombre).map { it.nombre }.toSet()
+            val pyproject = if ("pyproject.toml" in raiz) {
+                runCatching { archivos.leer(archivos.unir(nombre, "pyproject.toml")).texto }.getOrNull()
+            } else {
+                null
+            }
+            plan = dev.colmenide.app.ejecucion.planEntornoPython(raiz) { if (it == "pyproject.toml") pyproject else null }
+            if (plan == null) _aviso.value = "Este proyecto no tiene archivos de Python en su carpeta principal."
         }
         return plan
     }
@@ -280,3 +297,7 @@ class EspacioViewModel(
         }
     }
 }
+
+/** Archivos de la raíz que ▶ Ejecutar necesita leer para decidir. */
+private val ARCHIVOS_DE_CONFIGURACION =
+    listOf("colmenide.json", "package.json", "pyproject.toml", "CMakeLists.txt", "Makefile", "makefile", "GNUmakefile")

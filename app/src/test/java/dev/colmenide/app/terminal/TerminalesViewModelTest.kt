@@ -67,6 +67,18 @@ class TerminalesViewModelTest {
         esperar("salida en el motor") { texto(vm, id).contains("hola-42") }
     }
 
+    @Test fun test_nueva_terminal_activa_el_venv() = runBlocking<Unit> {
+        File(puente.raiz, "p/.venv/bin").mkdirs()
+        File(puente.raiz, "p/.venv/bin/activate").writeText("export PRUEBA_VENV=activado\n")
+        val vm = TerminalesViewModel(canal)
+        vm.usarProyecto("p")
+        vm.nuevaTerminal()
+        esperar("pestaña creada") { vm.pestanas.value.size == 1 }
+        val id = vm.pestanas.value.single().id
+        vm.escribir(id, "echo valor=\$PRUEBA_VENV\r".toByteArray())
+        esperar("venv activado") { texto(vm, id).contains("valor=activado") }
+    }
+
     @Test fun test_salida_temprana_no_se_pierde() = runBlocking<Unit> {
         val vm = TerminalesViewModel(canal)
         vm.usarProyecto("p")

@@ -216,6 +216,9 @@ fun PantallaEspacio(
                     alGuardar = { vm.guardar() },
                     alVistaPrevia = { ultimaUrl?.let(alVistaPrevia) },
                     alGit = alGit,
+                    alEntornoPython = {
+                        alcance.launch { vm.planEntornoPython()?.let { lanzar(it, it.comando) } }
+                    },
                 )
                 if (panel != Panel.COMPLETO) {
                     if (pestanas.abiertas.isNotEmpty()) {
@@ -351,6 +354,7 @@ private fun BarraSuperior(
     alGuardar: () -> Unit,
     alVistaPrevia: () -> Unit,
     alGit: () -> Unit,
+    alEntornoPython: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -416,6 +420,11 @@ private fun BarraSuperior(
                     leadingIcon = { Icono(R.drawable.ic_public, null) },
                     enabled = urlVista != null,
                     onClick = { menu = false; alVistaPrevia() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Entorno de Python (uv)") },
+                    leadingIcon = { Icono(R.drawable.ic_sync, null) },
+                    onClick = { menu = false; alEntornoPython() },
                 )
                 DropdownMenuItem(text = { Text("Estado del puente") }, leadingIcon = { Icono(R.drawable.ic_hub, null) }, onClick = { menu = false; alPuente() })
             }
