@@ -41,7 +41,7 @@ private val COMPROBAR_UV = "{ command -v uv >/dev/null 2>&1 || { echo ${comillas
 fun conUv(comando: String): String = "$COMPROBAR_UV && $comando"
 
 /** Si `pyproject.toml` es un proyecto de uv (tiene `[project]`). */
-private fun proyectoUv(archivos: Set<String>, leer: (String) -> String?): Boolean =
+fun esProyectoUv(archivos: Set<String>, leer: (String) -> String?): Boolean =
     "pyproject.toml" in archivos &&
         Regex("^\\s*\\[project]\\s*$", RegexOption.MULTILINE).containsMatchIn(leer("pyproject.toml").orEmpty())
 
@@ -54,7 +54,7 @@ private fun pythonDelVenv(archivos: Set<String>, ruta: String): String =
  * `.venv` (e instala `requirements.txt` si existe). `null` si el proyecto no es de Python.
  */
 fun planEntornoPython(archivos: Set<String>, leer: (String) -> String?): PlanEjecucion? = when {
-    proyectoUv(archivos, leer) -> PlanEjecucion("uv sync", conUv("uv sync"))
+    esProyectoUv(archivos, leer) -> PlanEjecucion("uv sync", conUv("uv sync"))
     "requirements.txt" in archivos -> PlanEjecucion("uv venv", conUv("$CREAR_VENV && uv pip install -r requirements.txt"))
     "pyproject.toml" in archivos || archivos.any { it.endsWith(".py") } -> PlanEjecucion("uv venv", conUv(CREAR_VENV))
     else -> null
@@ -82,7 +82,7 @@ fun detectarEjecucion(archivos: Set<String>, activo: String?, leer: (String) -> 
         if (principal != null) {
             val titulo = "▶ ${principal.substringAfterLast('/')}"
             // uv run crea .venv e instala lo que falte según pyproject.toml/uv.lock.
-            if (proyectoUv(archivos, leer)) return PlanEjecucion(titulo, conUv("uv run ${comillas(principal)}"))
+            if (esProyectoUv(archivos, leer)) return PlanEjecucion(titulo, conUv("uv run ${comillas(principal)}"))
             val preparacion = if ("requirements.txt" in archivos && ".venv" !in archivos) {
                 conUv("$CREAR_VENV && uv pip install -r requirements.txt")
             } else {

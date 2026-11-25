@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.colmenide.app.Aplicacion
 import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.lsp.AyudaPython
+import dev.colmenide.app.lsp.planInstalarPaquete
 import dev.colmenide.app.lsp.EstadoAyuda
 import dev.colmenide.app.ejecucion.CREAR_VENV
 import dev.colmenide.app.ejecucion.conUv
@@ -269,6 +270,22 @@ class EspacioViewModel(
         return plan
     }
 
+    /** Cómo instalar [paquete] en el proyecto abierto con uv (`uv add` o `uv pip install`). */
+    suspend fun planInstalar(paquete: String): PlanEjecucion? {
+        val nombre = _proyecto.value ?: return null
+        var plan: PlanEjecucion? = null
+        intentar {
+            val raiz = archivos.listar(nombre).map { it.nombre }.toSet()
+            val pyproject = if ("pyproject.toml" in raiz) {
+                runCatching { archivos.leer(archivos.unir(nombre, "pyproject.toml")).texto }.getOrNull()
+            } else {
+                null
+            }
+            plan = planInstalarPaquete(raiz, pyproject, paquete)
+        }
+        return plan
+    }
+
     /** Cómo preparar el `.venv` del proyecto con uv. `null` y un aviso si no es de Python. */
     suspend fun planEntornoPython(): PlanEjecucion? {
         val nombre = _proyecto.value ?: return null
@@ -284,6 +301,10 @@ class EspacioViewModel(
             if (plan == null) _aviso.value = "Este proyecto no tiene archivos de Python en su carpeta principal."
         }
         return plan
+    }
+
+    fun avisar(texto: String) {
+        _aviso.value = texto
     }
 
     fun descartarAviso() {

@@ -2,6 +2,7 @@ package dev.colmenide.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -79,6 +80,7 @@ class HumoTest {
             "git.estado" -> j("""{"rama":"main","commit":"abc","upstream":null,"adelante":0,"atras":0,"cambios":[{"ruta":"main.py","original":null,"indice":".","arbol":"M","conflicto":false,"sin_seguimiento":false}]}""")
             "git.ramas" -> j("""{"ramas":[{"nombre":"main","actual":true}]}""")
             "sesiones.listar" -> j("""{"sesiones":[{"sesion_id":"s1","tipo":"terminal","comando":null,"cwd":"demo","viva":true,"codigo_salida":null,"creada":1,"urls":[]}]}""")
+            "sesiones.abrir" -> j("""{"sesion_id":"s9"}""")
             "sesiones.adjuntar" -> j("""{"historial_b64":"$historial","viva":true,"codigo_salida":null,"urls":[]}""")
             "paquetes.catalogo" -> j(
                 """{"lenguajes":[
@@ -97,7 +99,10 @@ class HumoTest {
                 when (m["method"]?.jsonPrimitive?.content) {
                     "initialize" -> lspEventos.tryEmit(Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":{"capabilities":{}}}}""")))
                     "textDocument/didOpen" -> if (id == "pyrefly") lspEventos.tryEmit(
-                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyrefly","message":"«print» falla aquí"}]}}}""")),
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyrefly","message":"«print» falla aquí"},{"range":{"start":{"line":0,"character":7},"end":{"line":0,"character":16}},"severity":1,"source":"Pyrefly","code":"missing-import","message":"Cannot find module `langchain`\\n  Looked in these locations"}]}}}""")),
+                    )
+                    "textDocument/codeAction" -> lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"title":"Arreglo de prueba","kind":"quickfix","edit":{"changes":{"file:///r/demo/main.py":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"# arreglado\\n"}]}}}]}}""")),
                     )
                 }
                 JsonObject(emptyMap())
@@ -159,11 +164,37 @@ class HumoTest {
             throw AssertionError("aviso=${vm.aviso.value} proyecto=${vm.proyecto.value} pestanas=${vm.pestanas.value.abiertas} estado=${vm.ayuda.value?.estado?.value} docs=${vm.documentos.value.keys} diags=${vm.ayuda.value?.diagnosticos?.value}")
         }
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Problemas: 1").performClick()
+        compose.onNodeWithContentDescription("Problemas: 2").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Línea 2: «print» falla aquí", substring = true).assertExists()
         compose.onNodeWithText("Línea 2: «print» falla aquí", substring = true).performClick()
+        // El detalle: mensaje completo y los arreglos del servidor.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Arreglo de prueba", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Ir a la línea").performClick()
         compose.waitForIdle()
+        compose.onAllNodesWithText("Ir a la línea").assertCountEquals(0)
+    }
+
+    @Test fun un_paquete_que_falta_se_instala_con_uv() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        vm.abrirArchivo("demo/main.py")
+        val limite = System.currentTimeMillis() + 5_000
+        while (vm.ayuda.value?.diagnosticos?.value.orEmpty().isEmpty()) {
+            check(System.currentTimeMillis() < limite)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Problemas: 2").performClick()
+        compose.onNodeWithText("Cannot find module `langchain`", substring = true).performClick()
+        compose.onNodeWithText("Falta el paquete «langchain»").assertExists()
+        compose.onNodeWithText("langchain").assertExists() // el nombre propuesto en el campo
+        compose.onNodeWithText("Instalar con uv").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Falta el paquete «langchain»").assertCountEquals(0)
     }
 
     @Test fun la_x_cierra_el_panel_de_terminal() {

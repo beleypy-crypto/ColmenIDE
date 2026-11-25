@@ -9,6 +9,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -51,6 +52,46 @@ class AyudaPythonRealTest {
             ayuda.cambiar("p/a.py", "x = 1\nPat")
             val auto = ayuda.completar("p/a.py", 1, 3, texto = "x = 1\nPat")!!.single { it.etiqueta == "Path" }
             assertTrue(auto.ediciones.any { it.texto.contains("from pathlib import Path") })
+            ayuda.detener()
+        } finally {
+            alcance.cancel()
+            canal.cerrarTodo()
+            puente.detener()
+            hilo.close()
+        }
+    }
+
+    @Test fun test_arreglos_formato_y_paquetes_reales() = runBlocking<Unit> {
+        val prefijo = System.getenv("COLMENIDE_PREFIJO_LSP")?.let(::File)
+        assumeTrue("sin COLMENIDE_PREFIJO_LSP", prefijo != null)
+        val hilo = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val alcance = CoroutineScope(SupervisorJob() + hilo)
+        val puente = PuenteDePrueba.arrancar(prefijoReal = prefijo)
+        val canal = CanalCambiable(puente)
+        try {
+            File(puente.raiz, "p").mkdirs()
+            canal.reconectar()
+            val ayuda = AyudaPython(canal, "p", alcance)
+            val texto = "import time\nimport os\nimport langchain\n\n\ndef f( a,b ):\n    x=1\n    return a+b\n"
+            ayuda.abrir("p/a.py", texto)
+            withTimeout(60.seconds) {
+                while (ayuda.diagnosticos.value["p/a.py"].orEmpty().map { it.fuente }.toSet() != setOf("Pyrefly", "Ruff")) delay(100)
+            }
+            val diags = ayuda.diagnosticos.value.getValue("p/a.py")
+            // El paquete que falta se reconoce (y la persona puede instalarlo con uv).
+            val faltante = diags.firstNotNullOf { moduloFaltante(it) }
+            assertEquals("langchain", faltante)
+            // Arreglos de Ruff para un import sin usar y de Pyrefly para el mismo problema.
+            val sinUsar = diags.first { it.codigo == "F401" }
+            val acciones = ayuda.acciones("p/a.py", sinUsar, texto)!!
+            println("ACCIONES: " + acciones.joinToString { it.titulo })
+            assertTrue(acciones.any { it.titulo.contains("Remove unused import") })
+            val ordenar = ayuda.ordenarImports("p/a.py", texto)!!
+            val todo = ayuda.arreglarTodo("p/a.py", texto)!!
+            val formato = ayuda.formatear("p/a.py", texto)!!
+            println("ORDENAR=${ordenar.size} ARREGLAR=${todo.size} FORMATO=${formato.size} -> " + formato.firstOrNull()?.texto?.replace("\n", "\\n"))
+            assertTrue(ordenar.isNotEmpty() && todo.isNotEmpty() && formato.isNotEmpty())
+            assertTrue(formato.first().texto.contains("def f(a, b):"))
             ayuda.detener()
         } finally {
             alcance.cancel()

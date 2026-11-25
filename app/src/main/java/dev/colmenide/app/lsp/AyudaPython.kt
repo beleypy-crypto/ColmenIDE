@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -71,6 +72,9 @@ data class Sugerencia(
     /** Ediciones extra al elegirla (p. ej. el `import` de un nombre de otro módulo). */
     val ediciones: List<EdicionTexto> = emptyList(),
 )
+
+/** Un arreglo que ofrece un servidor para un problema: sus ediciones sobre el documento. */
+data class Accion(val titulo: String, val ediciones: List<EdicionTexto>, val preferida: Boolean = false)
 
 sealed interface EstadoAyuda {
     data object Inactiva : EstadoAyuda
@@ -247,6 +251,117 @@ class AyudaPython(
             return null
         }
         return sugerencias(resultado)
+    }
+
+    // --- Arreglos, formato y orden de imports ------------------------------------------------
+
+    /** Cliente vivo de [nombre], o `null`. */
+    private suspend fun vivo(nombre: String): ClienteLsp? =
+        cerrojo.withLock { clientes[nombre] }?.takeIf { !it.terminado.value }
+
+    /** Como [ClienteLsp.pedir] pero devuelve `null` si falla o tarda (nunca cuelga a quien llama). */
+    private suspend fun preguntar(c: ClienteLsp, metodo: String, params: JsonObject, tiempo: Duration): JsonElement? =
+        try {
+            c.pedir(metodo, params, tiempo)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+
+    /** Deja a los servidores con el texto actual del editor antes de preguntarles. */
+    private suspend fun sincronizar(ruta: String, texto: String?) {
+        if (texto != null) cambiar(ruta, texto)
+        vaciar()
+    }
+
+    private fun rango(d: Diagnostico): JsonObject = buildJsonObject {
+        putJsonObject("start") { put("line", d.linea); put("character", d.columna) }
+        putJsonObject("end") { put("line", d.lineaFin); put("character", d.columnaFin) }
+    }
+
+    /**
+     * Los arreglos que su servidor da para [d] (quitar un import que no se usa, `# noqa`…). Solo se
+     * pregunta a quien publicó el problema. `null` si ese servidor no está disponible o no contesta.
+     */
+    suspend fun acciones(ruta: String, d: Diagnostico, texto: String? = null, tiempo: Duration = 4.seconds): List<Accion>? {
+        if (!esPython(ruta)) return emptyList()
+        val servidor = d.fuente?.lowercase()?.takeIf { it in SERVIDORES } ?: return emptyList()
+        val c = vivo(servidor) ?: return null
+        sincronizar(ruta, texto)
+        val respuesta = preguntar(c, "textDocument/codeAction", buildJsonObject {
+            putJsonObject("textDocument") { put("uri", uri(c, ruta)) }
+            put("range", rango(d))
+            putJsonObject("context") {
+                putJsonArray("diagnostics") { d.crudo?.let { add(it) } }
+                putJsonArray("only") { add("quickfix") }
+            }
+        }, tiempo) ?: return null
+        return (respuesta as? JsonArray).orEmpty().mapNotNull { a ->
+            runCatching {
+                val o = a.jsonObject
+                val ediciones = edicionesDelDocumento(c, ruta, o["edit"])
+                if (ediciones.isEmpty()) {
+                    null
+                } else {
+                    Accion(o["title"]!!.jsonPrimitive.content, ediciones, o["isPreferred"]?.jsonPrimitive?.booleanOrNull == true)
+                }
+            }.getOrNull()
+        }
+    }
+
+    /** Ediciones de un `WorkspaceEdit` que son de [ruta] (`changes` o `documentChanges`). */
+    private fun edicionesDelDocumento(c: ClienteLsp, ruta: String, edit: JsonElement?): List<EdicionTexto> {
+        val o = edit as? JsonObject ?: return emptyList()
+        val resultado = mutableListOf<EdicionTexto>()
+        (o["changes"] as? JsonObject)?.forEach { (u, lista) -> if (rutaRelativa(c, u) == ruta) resultado += edicionesDe(lista) }
+        (o["documentChanges"] as? JsonArray)?.forEach { cambio ->
+            val x = cambio as? JsonObject ?: return@forEach
+            val u = x["textDocument"]?.jsonObject?.get("uri")?.jsonPrimitive?.contentOrNull ?: return@forEach
+            if (rutaRelativa(c, u) == ruta) resultado += edicionesDe(x["edits"])
+        }
+        return resultado
+    }
+
+    /** Ediciones que dan formato a todo [ruta] (Ruff). `null` si Ruff no está disponible o no contesta. */
+    suspend fun formatear(ruta: String, texto: String? = null, tiempo: Duration = 8.seconds): List<EdicionTexto>? {
+        if (!esPython(ruta)) return null
+        val ruff = vivo("ruff") ?: return null
+        sincronizar(ruta, texto)
+        val respuesta = preguntar(ruff, "textDocument/formatting", buildJsonObject {
+            putJsonObject("textDocument") { put("uri", uri(ruff, ruta)) }
+            putJsonObject("options") {
+                put("tabSize", 4)
+                put("insertSpaces", true)
+            }
+        }, tiempo) ?: return null
+        return edicionesDe(respuesta)
+    }
+
+    /** Ediciones de Ruff que ordenan los imports de [ruta]. */
+    suspend fun ordenarImports(ruta: String, texto: String? = null, tiempo: Duration = 8.seconds): List<EdicionTexto>? =
+        accionDeCodigo(ruta, texto, "source.organizeImports", tiempo)
+
+    /** Ediciones de Ruff que arreglan todo lo que se puede arreglar solo (imports sin usar…). */
+    suspend fun arreglarTodo(ruta: String, texto: String? = null, tiempo: Duration = 8.seconds): List<EdicionTexto>? =
+        accionDeCodigo(ruta, texto, "source.fixAll", tiempo)
+
+    private suspend fun accionDeCodigo(ruta: String, texto: String?, tipo: String, tiempo: Duration): List<EdicionTexto>? {
+        if (!esPython(ruta)) return null
+        val ruff = vivo("ruff") ?: return null
+        sincronizar(ruta, texto)
+        val respuesta = preguntar(ruff, "textDocument/codeAction", buildJsonObject {
+            putJsonObject("textDocument") { put("uri", uri(ruff, ruta)) }
+            putJsonObject("range") {
+                putJsonObject("start") { put("line", 0); put("character", 0) }
+                putJsonObject("end") { put("line", 0); put("character", 0) }
+            }
+            putJsonObject("context") {
+                putJsonArray("diagnostics") {}
+                putJsonArray("only") { add(tipo) }
+            }
+        }, tiempo) ?: return null
+        return (respuesta as? JsonArray).orEmpty().flatMap { edicionesDelDocumento(ruff, ruta, (it as? JsonObject)?.get("edit")) }
     }
 
     /**

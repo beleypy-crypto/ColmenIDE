@@ -126,6 +126,23 @@ class EspacioViewModelTest {
         assertEquals(dev.colmenide.app.ejecucion.conUv("uv sync"), vm.planEntornoPython()!!.comando)
     }
 
+    @Test fun test_plan_para_instalar_un_paquete_con_uv() = runBlocking<Unit> {
+        File(puente.raiz, "uvp2").mkdirs()
+        File(puente.raiz, "uvp2/pyproject.toml").writeText("[project]\nname = \"uvp2\"\ndependencies = []\n")
+        val vm = vm()
+        vm.abrirProyecto("uvp2")
+        esperar("árbol cargado") { vm.arbol.value.isNotEmpty() }
+        assertEquals(dev.colmenide.app.ejecucion.conUv("uv add langchain"), vm.planInstalar("langchain")!!.comando)
+        // Sin pyproject (proyecto «p» de la prueba): se crea .venv y uv pip install.
+        val otro = vm()
+        otro.abrirProyecto("p")
+        esperar("árbol de p") { otro.arbol.value.isNotEmpty() }
+        assertEquals(
+            dev.colmenide.app.ejecucion.conUv("${dev.colmenide.app.ejecucion.CREAR_VENV} && uv pip install langchain"),
+            otro.planInstalar("langchain")!!.comando,
+        )
+    }
+
     @Test fun test_entorno_python_en_proyecto_sin_python_avisa() = runBlocking<Unit> {
         File(puente.raiz, "web").mkdirs()
         File(puente.raiz, "web/index.html").writeText("<p>hola</p>\n")

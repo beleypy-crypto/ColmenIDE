@@ -1,5 +1,18 @@
 package dev.colmenide.app.espacio
 
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import dev.colmenide.app.editor.aplicarEdiciones
+import dev.colmenide.app.lsp.nombreValido
+import dev.colmenide.app.lsp.nombreDePaquete
+import dev.colmenide.app.lsp.moduloFaltante
+import dev.colmenide.app.lsp.EstadoAyuda
+import dev.colmenide.app.lsp.EdicionTexto
+import dev.colmenide.app.lsp.AyudaPython
+import dev.colmenide.app.lsp.Accion
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
 import dev.colmenide.app.lsp.Severidad
 import dev.colmenide.app.lsp.Diagnostico
@@ -153,12 +166,38 @@ fun PantallaEspacio(
     }
     LaunchedEffect(editores, diagnosticos) { editores.ponerDiagnosticos(diagnosticos) }
     var verProblemas by remember { mutableStateOf(false) }
-    LaunchedEffect(terminales) { terminales.urls.collect { urlNueva = it } }
+    var problemaElegido by remember { mutableStateOf<Diagnostico?>(null) }
 
     val activa = pestanas.activa
     val doc = activa?.let { documentos[it] }
     val editor: EditorCodigo? = doc?.let { editores.editor(it) }
     val problemas = activa?.let { diagnosticos[it] }.orEmpty()
+
+    /** Pide ediciones a Ruff (formato, imports, arreglos) y las aplica al editor en un solo paso. */
+    fun conRuff(titulo: String, pedir: suspend (AyudaPython, String, String) -> List<EdicionTexto>?) {
+        val e = editor
+        val ruta = activa
+        val a = ayuda
+        if (e == null || ruta == null || a == null) return
+        alcance.launch {
+            val ediciones = pedir(a, ruta, e.text.toString())
+            val mensaje = when {
+                ediciones == null -> if (a.estado.value is EstadoAyuda.NoInstalada) {
+                    "Instala «Ayuda para Python» en Ajustes → Lenguajes."
+                } else {
+                    "La ayuda para Python no responde ahora. Prueba otra vez en unos segundos."
+                }
+                ediciones.isEmpty() -> "$titulo: ya está todo en orden."
+                else -> {
+                    aplicarEdiciones(e.text, ediciones)
+                    null
+                }
+            }
+            if (mensaje != null) Toast.makeText(contexto, mensaje, Toast.LENGTH_LONG).show()
+        }
+    }
+    LaunchedEffect(terminales) { terminales.urls.collect { urlNueva = it } }
+
 
     fun lanzar(plan: PlanEjecucion, comando: String) {
         alcance.launch {
@@ -233,6 +272,10 @@ fun PantallaEspacio(
                     alVistaPrevia = { ultimaUrl?.let(alVistaPrevia) },
                     alGit = alGit,
                     problemas = problemas,
+                    esPython = doc?.ruta?.endsWith(".py") == true,
+                    alFormatear = { conRuff("Dar formato") { a, r, t -> a.formatear(r, t) } },
+                    alOrdenarImports = { conRuff("Ordenar imports") { a, r, t -> a.ordenarImports(r, t) } },
+                    alArreglarTodo = { conRuff("Arreglar todo") { a, r, t -> a.arreglarTodo(r, t) } },
                     alProblemas = { verProblemas = true },
                     alEntornoPython = {
                         alcance.launch { vm.planEntornoPython()?.let { lanzar(it, it.comando) } }
@@ -319,7 +362,17 @@ fun PantallaEspacio(
         DialogoProblemas(
             archivo = activa?.substringAfterLast('/').orEmpty(),
             problemas = problemas,
-            alElegir = { d ->
+            alElegir = { d -> problemaElegido = d },
+            alCerrar = { verProblemas = false },
+        )
+    }
+
+    problemaElegido?.let { d ->
+        DialogoProblema(
+            d = d,
+            cargarAcciones = { activa?.let { ruta -> ayuda?.acciones(ruta, d, editor?.text?.toString()) } },
+            alIrALinea = {
+                problemaElegido = null
                 verProblemas = false
                 editor?.let { e ->
                     val linea = d.linea.coerceIn(0, (e.text.lineCount - 1).coerceAtLeast(0))
@@ -327,7 +380,20 @@ fun PantallaEspacio(
                     e.requestFocus()
                 }
             },
-            alCerrar = { verProblemas = false },
+            alAplicar = { accion ->
+                problemaElegido = null
+                verProblemas = false
+                editor?.let { aplicarEdiciones(it.text, accion.ediciones) }
+            },
+            alInstalar = { paquete ->
+                problemaElegido = null
+                verProblemas = false
+                alcance.launch {
+                    val plan = vm.planInstalar(paquete) ?: return@launch
+                    lanzar(plan, plan.comando)
+                }
+            },
+            alCerrar = { problemaElegido = null },
         )
     }
 
@@ -389,6 +455,10 @@ private fun BarraSuperior(
     alVistaPrevia: () -> Unit,
     alGit: () -> Unit,
     problemas: List<Diagnostico>,
+    esPython: Boolean,
+    alFormatear: () -> Unit,
+    alOrdenarImports: () -> Unit,
+    alArreglarTodo: () -> Unit,
     alProblemas: () -> Unit,
     alEntornoPython: () -> Unit,
 ) {
@@ -466,6 +536,11 @@ private fun BarraSuperior(
                     enabled = urlVista != null,
                     onClick = { menu = false; alVistaPrevia() },
                 )
+                if (esPython) {
+                    DropdownMenuItem(text = { Text("Dar formato (Ruff)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alFormatear() })
+                    DropdownMenuItem(text = { Text("Ordenar imports") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alOrdenarImports() })
+                    DropdownMenuItem(text = { Text("Arreglar todo (Ruff)") }, leadingIcon = { Icono(R.drawable.ic_check, null) }, onClick = { menu = false; alArreglarTodo() })
+                }
                 DropdownMenuItem(
                     text = { Text("Entorno de Python (uv)") },
                     leadingIcon = { Icono(R.drawable.ic_sync, null) },
@@ -608,5 +683,92 @@ private fun DialogoProblemas(archivo: String, problemas: List<Diagnostico>, alEl
             }
         },
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
+}
+
+/**
+ * Un problema con todo su mensaje, los arreglos que su servidor ofrece (se piden al abrir) y, si es
+ * un paquete que falta, instalarlo con uv (el nombre se puede corregir antes).
+ */
+@Composable
+private fun DialogoProblema(
+    d: Diagnostico,
+    cargarAcciones: suspend () -> List<Accion>?,
+    alIrALinea: () -> Unit,
+    alAplicar: (Accion) -> Unit,
+    alInstalar: (String) -> Unit,
+    alCerrar: () -> Unit,
+) {
+    var acciones by remember(d) { mutableStateOf<List<Accion>?>(null) }
+    var cargando by remember(d) { mutableStateOf(true) }
+    LaunchedEffect(d) {
+        acciones = cargarAcciones()
+        cargando = false
+    }
+    val modulo = moduloFaltante(d)
+    var paquete by remember(d) { mutableStateOf(modulo?.let(::nombreDePaquete).orEmpty()) }
+    val completo = d.crudo?.get("message")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: d.mensaje
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text("Línea ${d.linea + 1}" + (d.fuente?.let { " · $it" } ?: "") + (d.codigo?.let { " ($it)" } ?: "")) },
+        text = {
+            LazyColumn {
+                item {
+                    Text(
+                        completo,
+                        color = when (d.severidad) {
+                            Severidad.ERROR -> Colores.error
+                            Severidad.AVISO -> Colores.ambar
+                            Severidad.INFO -> MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+                if (modulo != null) {
+                    item {
+                        Column(Modifier.padding(top = 16.dp)) {
+                            Text("Falta el paquete «$modulo»", fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = paquete,
+                                onValueChange = { paquete = it.trim() },
+                                label = { Text("Nombre en PyPI") },
+                                singleLine = true,
+                                isError = paquete.isNotEmpty() && !nombreValido(paquete),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (paquete.isNotEmpty() && !nombreValido(paquete)) {
+                                Text("Solo letras, números, «.», «_» y «-».", style = MaterialTheme.typography.bodySmall, color = Colores.error)
+                            }
+                            Button(
+                                onClick = { alInstalar(paquete) },
+                                enabled = nombreValido(paquete),
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) { Text("Instalar con uv") }
+                            Text(
+                                "Se instala en el .venv de este proyecto. Comprueba que el nombre es el que quieres.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                item {
+                    Column(Modifier.padding(top = 16.dp)) {
+                        Text("Arreglos", fontWeight = FontWeight.Bold)
+                        when {
+                            cargando -> Text("Buscando arreglos…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            acciones == null -> Text("La ayuda para Python no responde ahora.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            acciones.orEmpty().isEmpty() -> Text("Este problema no tiene arreglo automático.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else -> acciones.orEmpty().forEach { a ->
+                                OutlinedButton(onClick = { alAplicar(a) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                    Text(a.titulo + if (a.preferida) " ★" else "")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alIrALinea) { Text("Ir a la línea") } },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
     )
 }

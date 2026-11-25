@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** AyudaPython contra el puente real, con un Pyrefly y un Ruff falsos (PuenteDePrueba.lspFalso). */
@@ -246,5 +247,54 @@ class AyudaPythonTest {
         ayuda.reintentar()
         esperar("lista tras reintentar") { ayuda.estado.value == EstadoAyuda.Lista }
         esperar("diagnósticos") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
+    }
+
+    @Test fun test_acciones_de_un_problema_las_da_su_servidor() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "ERROR\n")
+        esperar("diagnósticos") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
+        val deTipos = ayuda.diagnosticos.value.getValue("p/a.py").single { it.fuente == "Pyrefly" }
+        val acciones = ayuda.acciones("p/a.py", deTipos)!!
+        // El «comando sin edición» no se ofrece; el arreglo trae su edición.
+        assertEquals(listOf(Accion("pyrefly arregla E0", listOf(EdicionTexto(0, 0, 0, 5, "ARREGLADO")), preferida = true)), acciones)
+        assertEquals(1, registro().count { it == "pyrefly codeAction" })
+        assertEquals(0, registro().count { it == "ruff codeAction" }) // solo se pregunta a quien lo publicó
+        val deRuff = ayuda.diagnosticos.value.getValue("p/a.py").single { it.fuente == "Ruff" }
+        assertEquals("ruff arregla E0", ayuda.acciones("p/a.py", deRuff)!!.single().titulo)
+        assertEquals(1, registro().count { it == "ruff codeAction" })
+    }
+
+    @Test fun test_formatear_ordenar_imports_y_arreglar_todo_usan_ruff() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        assertEquals(listOf(EdicionTexto(0, 0, 0, 0, "# formateado\n")), ayuda.formatear("p/a.py"))
+        assertEquals(listOf(EdicionTexto(0, 0, 0, 0, "# organizado\n")), ayuda.ordenarImports("p/a.py"))
+        assertEquals(listOf(EdicionTexto(0, 0, 0, 0, "# arreglado\n")), ayuda.arreglarTodo("p/a.py"))
+        assertEquals(0, registro().count { it.startsWith("pyrefly ") && ("formatting" in it || "codeAction" in it) })
+    }
+
+    @Test fun test_acciones_sin_servidor_avisan() = runBlocking<Unit> {
+        arrancar(conLsp = false)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("no instalada") { ayuda.estado.value is EstadoAyuda.NoInstalada }
+        assertNull(ayuda.formatear("p/a.py"))
+        assertNull(ayuda.ordenarImports("p/a.py"))
+        assertNull(ayuda.arreglarTodo("p/a.py"))
+        val d = Diagnostico(0, 0, 0, 1, Severidad.ERROR, "m", "Pyrefly")
+        assertNull(ayuda.acciones("p/a.py", d))
+    }
+
+    @Test fun test_un_servidor_que_no_responde_no_cuelga() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "SIN_RESPUESTA\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        val t0 = System.currentTimeMillis()
+        assertNull(ayuda.formatear("p/a.py", tiempo = 700.milliseconds))
+        assertTrue(System.currentTimeMillis() - t0 < 5_000)
     }
 }

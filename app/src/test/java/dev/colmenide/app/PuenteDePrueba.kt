@@ -133,6 +133,40 @@ object PuenteDePrueba {
         |        publicar(uri)
         |    elif m == "${'$'}/cancelRequest":
         |        anotar(nombre + " cancelar")
+        |    elif m == "textDocument/codeAction":
+        |        anotar(nombre + " codeAction")
+        |        ctx, uri = p.get("context") or {}, p["textDocument"]["uri"]
+        |        cero = {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}
+        |        acciones = []
+        |        if ctx.get("diagnostics"):
+        |            d = ctx["diagnostics"][0]
+        |            acciones.append({"title": nombre + " arregla " + str(d.get("code")), "kind": "quickfix", "isPreferred": True,
+        |                             "edit": {"changes": {uri: [{"range": d["range"], "newText": "ARREGLADO"}]}}})
+        |            acciones.append({"title": "solo un comando", "kind": "quickfix", "command": {"title": "x", "command": "x"}})
+        |        for k in ctx.get("only") or []:
+        |            if k.startswith("source.organizeImports"):
+        |                acciones.append({"title": "Organizar", "kind": "source.organizeImports." + nombre,
+        |                                 "edit": {"documentChanges": [{"textDocument": {"uri": uri, "version": 1},
+        |                                                               "edits": [{"range": cero, "newText": "# organizado\n"}]}]}})
+        |            if k.startswith("source.fixAll"):
+        |                acciones.append({"title": "Todo", "kind": "source.fixAll." + nombre,
+        |                                 "edit": {"changes": {uri: [{"range": cero, "newText": "# arreglado\n"}]}}})
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": acciones})
+        |    elif m == "textDocument/formatting":
+        |        anotar(nombre + " formatting")
+        |        if "SIN_RESPUESTA" not in textos.get(p["textDocument"]["uri"], ""):
+        |            enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [
+        |                {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}, "newText": "# formateado\n"}]})
+        |    elif m == "textDocument/hover":
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"contents": {"kind": "markdown",
+        |                "value": "```python\n(function) f: int\n```\n---\nDocumentación de f"}}})
+        |    elif m == "textDocument/definition":
+        |        uri, pos = p["textDocument"]["uri"], p["position"]
+        |        if "FUERA" in textos.get(uri, "").split("\n")[pos["line"]]:
+        |            loc = {"uri": "file:///usr/lib/python3/os.py", "range": {"start": {"line": 10, "character": 4}, "end": {"line": 10, "character": 6}}}
+        |        else:
+        |            loc = {"uri": uri, "range": {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 8}}}
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [loc]})
         |    elif m == "textDocument/didClose":
         |        textos.pop(p["textDocument"]["uri"], None)
         |    elif m == "textDocument/completion":
