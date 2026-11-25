@@ -259,6 +259,10 @@ fun PantallaEspacio(
                         tamanoLetra = tamanoLetra - 1,
                         alVista = { vistaTerminal = it },
                         alEnfocar = { terminalEnfocada = it },
+                        alOcultar = {
+                            terminalEnfocada = false
+                            ponerPanel(Panel.OCULTO)
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }

@@ -126,6 +126,20 @@ class HumoTest {
         compose.waitForIdle()
     }
 
+    @Test fun la_x_cierra_el_panel_de_terminal() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        compose.onNodeWithContentDescription("Mostrar la terminal").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Terminal 1").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Cerrar el panel de la terminal").performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(dev.colmenide.app.espacio.Panel.OCULTO, vm.panel.value)
+        compose.onNodeWithContentDescription("Mostrar la terminal").assertExists()
+        org.junit.Assert.assertTrue(compose.onAllNodesWithText("Terminal 1").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun git_con_cambios() {
         val vm = GitViewModel(CanalFalso) { null }
         dibujar(oscuro = false) {

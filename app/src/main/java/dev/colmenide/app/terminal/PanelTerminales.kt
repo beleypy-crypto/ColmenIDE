@@ -45,6 +45,7 @@ fun PanelTerminales(
     tamanoLetra: Float,
     alVista: (VistaTerminal?) -> Unit,
     alEnfocar: (Boolean) -> Unit,
+    alOcultar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pestanas by vm.pestanas.collectAsStateWithLifecycle()
@@ -78,6 +79,8 @@ fun PanelTerminales(
                         if (!texto.isNullOrEmpty()) vm.motor(actual.id)?.pegar(texto)
                     }
                 }
+                // Solo oculta el panel: las terminales y los procesos siguen vivos.
+                BotonIcono(R.drawable.ic_close, "Cerrar el panel de la terminal") { alOcultar() }
             }
         }
         aviso?.let {
