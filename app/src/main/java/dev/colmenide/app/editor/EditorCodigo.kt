@@ -28,6 +28,10 @@ class EditorCodigo(context: Context) : CodeEditor(context) {
         typefaceText = Typeface.MONOSPACE
         typefaceLineNumber = Typeface.MONOSPACE
         tabWidth = 4
+        // ⌫ en la sangría quita un nivel (tabWidth espacios), como en VS Code; Sora, por defecto,
+        // borraba la línea entera si solo tenía espacios.
+        props.deleteEmptyLineFast = false
+        props.deleteMultiSpaces = -1
     }
 
     override fun commitText(text: CharSequence, applyAutoIndent: Boolean, applySymbolCompletion: Boolean) {
