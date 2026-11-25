@@ -18,6 +18,7 @@ sus resultados (sobre todo del editor elegido en el plan 1).
 | 5 | [Terminal y ejecución](2026-11-24-plan-5-terminal-y-ejecucion.md) | Terminal integrada, botón ▶ Ejecutar con la detección de §6.4, vista previa web | 4 | Hecho (0.3.0) |
 | 6 | [Git](2026-11-24-plan-6-git.md) | Panel Git (§6.1), clonar y credenciales con token HTTPS cifradas | 4, 5 | Hecho (0.4.0) |
 | 7 | [Lenguajes y ajustes](2026-11-24-plan-7-lenguajes-y-ajustes.md) | Gestor de lenguajes (§6.5), ajustes (letra, tema, cuenta de Git, puente), prueba de humo y [lista de comprobación 1.0](../../pruebas/2026-11-24-prueba-de-colmenide-1.0.md) | 4, 5 | Hecho (1.0.0) |
+| 8 | [Ayuda para Python y uv](2026-11-25-plan-8-ayuda-python-y-uv.md) | Arreglo de la sangría, X de la terminal, `.venv` por defecto con uv, sugerencias y errores con Pyright y Ruff (canal LSP del puente) | 7 | Hecho (1.1.0) |
 
 Al final de los planes 3 a 7 se entrega un APK instalable para probarlo en el
 teléfono.

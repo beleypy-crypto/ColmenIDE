@@ -122,6 +122,28 @@ personal**: en GitHub, Settings → Developer settings → Personal access token
 | 8.3 | Reinicia la tablet y abre ColmenIDE | Se conecta sola (las terminales anteriores ya no existen; es normal) | |
 | 8.4 | Gira la tablet con el teclado abierto | No se pierde nada; la terminal se ajusta al ancho | |
 
+## 9. Novedades de la 1.1
+
+Instala `ColmenIDE-1.1.0.apk` encima. La primera vez el puente se actualiza a la 0.1.2
+(si tenías terminales abiertas en Termux, se cierran solo esta vez).
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 9.1 | En un `.py`, escribe `def f():` + Enter y pulsa borrar (⌫) | Se quita la sangría de 4 en 4 espacios; la línea no desaparece | |
+| 9.2 | Abre la terminal y pulsa la **X** de su cabecera | El panel se oculta; las terminales siguen vivas al volver a abrirlo | |
+| 9.3 | **Ajustes → Lenguajes**: Python dice si falta **uv**; pulsa Instalar si hace falta | Se instala uv | |
+| 9.4 | Crea un proyecto **Python** nuevo | Tiene `pyproject.toml`; al momento aparece `.venv` (se crea con `uv sync`) | |
+| 9.5 | Abre una terminal en ese proyecto | Se escribe sola `source .venv/bin/activate` y el indicador muestra `(.venv)` | |
+| 9.6 | En la terminal: `uv add requests` y en `main.py` pon `import requests`; pulsa ▶ | Se instala con uv y ▶ (`uv run main.py`) lo ejecuta sin error | |
+| 9.7 | Proyecto viejo con `requirements.txt` sin `.venv`: pulsa ▶ | Pregunta si instalar; con «Instalar y ejecutar» crea `.venv` con uv y usa `uv pip install` | |
+| 9.8 | Menú «⋮» → **Entorno de Python (uv)** | Crea o sincroniza el `.venv` en una pestaña de la terminal | |
+| 9.9 | **Ajustes → Lenguajes → Ayuda para Python → Instalar** (≈ 120 MB, con internet) | Instala Ruff, Node, npm y Pyright; al acabar dice «Ayuda para Python instalado.» | |
+| 9.10 | Abre un `.py` y escribe `x: int = "hola"` | En 1–3 s aparece un subrayado rojo y arriba un triángulo «Problemas»; al tocarlo ves «Línea N: …» y, al tocar el problema, el cursor va allí | |
+| 9.11 | Escribe `import os` y en otra línea `os.pa` | Salen sugerencias de Pyright (`path`, `pardir`…); tocar una la escribe | |
+| 9.12 | Escribe `import requests` en el proyecto de 9.6 | No marca error (Pyright ve los paquetes del `.venv`) | |
+| 9.13 | Sin la ayuda instalada, abre un `.py` | Aviso una vez: «…instala «Ayuda para Python» en Ajustes → Lenguajes». Se siguen sugiriendo palabras del archivo | |
+| 9.14 | **Ajustes → Lenguajes → JavaScript** | Ahora incluye `npm`; si dice «no instalado», instálalo otra vez (antes npm podía faltar) | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*
