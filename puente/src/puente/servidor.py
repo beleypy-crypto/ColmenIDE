@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from puente import VERSION, VERSION_PROTOCOLO, archivos, git, paquetes, vigilante
+from puente import VERSION, VERSION_PROTOCOLO, archivos, git, lsp, paquetes, vigilante
 from puente.sesiones import GestorSesiones
 from puente.protocolo import Enrutador
 from puente.ws import ConexionWS, aceptar
@@ -47,6 +47,8 @@ class Config:
     comando_dpkg_query: str = "dpkg-query"
     comando_npm: str = "npm"
     dir_node_modules: Path = field(default_factory=_node_modules_por_defecto)
+    # nombre -> argv (None = no instalado). Por defecto: pyright y ruff de Termux.
+    comandos_lsp: dict[str, list[str] | None] | None = None
 
 
 TIEMPO_CIERRE = 2.0
@@ -124,6 +126,7 @@ class Servidor:
         vigilante.registrar(self)
         git.registrar(self)
         paquetes.registrar(self)
+        self.lsp = lsp.registrar(self)
         self.sesiones = GestorSesiones(self)
         self.sesiones.registrar()
 
@@ -150,6 +153,7 @@ class Servidor:
         if self._servidor is None:
             return
         await self.sesiones.cerrar_todas()
+        await self.lsp.cerrar_todos()
         await git.terminar_mutantes()
         self._servidor.close()
         for con in list(self._conexiones):

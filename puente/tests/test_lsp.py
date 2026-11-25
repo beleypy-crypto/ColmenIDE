@@ -1,0 +1,221 @@
+"""Pruebas de ``lsp.*`` con un servidor de lenguaje falso (JSON-RPC por tuberías)."""
+
+import asyncio
+import os
+import sys
+
+import pytest
+
+from conftest import ErrorRemoto
+
+SERVIDOR_FALSO = r'''
+import json, os, sys
+
+pidfile = sys.argv[1] if len(sys.argv) > 1 else None
+if pidfile:
+    with open(pidfile, "w") as f:
+        f.write(str(os.getpid()))
+
+entrada, salida = sys.stdin.buffer, sys.stdout.buffer
+notas = []
+
+def enviar(obj):
+    cuerpo = json.dumps(obj).encode()
+    salida.write(b"Content-Length: %d\r\n\r\n" % len(cuerpo) + cuerpo)
+    salida.flush()
+
+while True:
+    longitud = None
+    while True:
+        linea = entrada.readline()
+        if not linea:
+            sys.exit(0)
+        if linea in (b"\r\n", b"\n"):
+            break
+        nombre, _, valor = linea.decode().partition(":")
+        if nombre.lower() == "content-length":
+            longitud = int(valor)
+    msg = json.loads(entrada.read(longitud))
+    metodo = msg.get("method")
+    if metodo == "nota":
+        notas.append(msg["params"]["n"])
+    elif metodo == "lista":
+        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": notas})
+    elif metodo == "eco":
+        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"cwd": os.getcwd(), "params": msg["params"]}})
+    elif metodo == "basura":
+        salida.write(b"Content-Length: nada\r\n\r\nContent-Length: 5\r\n\r\n{nope")
+        salida.flush()
+        enviar({"jsonrpc": "2.0", "method": "despues", "params": {}})
+    elif metodo == "morir":
+        sys.exit(3)
+'''
+
+
+@pytest.fixture
+def falso(tmp_path):
+    guion = tmp_path / "lsp_falso.py"
+    guion.write_text(SERVIDOR_FALSO)
+    return guion
+
+
+@pytest.fixture
+async def entorno(tmp_path, falso, crear_puente, crear_cliente):
+    pidfile = tmp_path / "lsp.pid"
+    servidor = await crear_puente(
+        comandos_lsp={
+            "falso": [sys.executable, str(falso), str(pidfile)],
+            "ausente": None,
+        }
+    )
+    (servidor.config.raiz / "demo").mkdir(parents=True)
+    cliente = await crear_cliente(servidor)
+    return servidor, cliente, pidfile
+
+
+def _respuesta(id_):
+    return lambda p: p["mensaje"].get("id") == id_
+
+
+async def test_iniciar_y_eco(entorno):
+    servidor, cliente, _ = entorno
+    r = await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo")
+    ruta = os.path.realpath(servidor.config.raiz / "demo")
+    assert r["ruta"] == ruta
+    mensaje = {"jsonrpc": "2.0", "id": 1, "method": "eco", "params": {"texto": "ñandú 😀"}}
+    assert await cliente.llamar("lsp.enviar", lsp_id=r["lsp_id"], mensaje=mensaje) == {}
+    p = await cliente.esperar_evento("lsp.mensaje", _respuesta(1))
+    assert p["lsp_id"] == r["lsp_id"]
+    assert p["mensaje"]["result"] == {"cwd": ruta, "params": {"texto": "ñandú 😀"}}
+
+
+async def test_enviar_respeta_el_orden(entorno):
+    _, cliente, _ = entorno
+    lsp_id = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    await asyncio.gather(
+        *(
+            cliente.llamar("lsp.enviar", lsp_id=lsp_id, mensaje={"jsonrpc": "2.0", "method": "nota", "params": {"n": i}})
+            for i in range(200)
+        )
+    )
+    await cliente.llamar("lsp.enviar", lsp_id=lsp_id, mensaje={"jsonrpc": "2.0", "id": 7, "method": "lista"})
+    p = await cliente.esperar_evento("lsp.mensaje", _respuesta(7))
+    assert p["mensaje"]["result"] == list(range(200))
+
+
+async def test_no_instalado(entorno):
+    _, cliente, _ = entorno
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("lsp.iniciar", servidor="ausente", proyecto="demo")
+    assert e.value.codigo == "NO_INSTALADO"
+    assert "Ajustes" in e.value.mensaje
+
+
+async def test_servidor_desconocido(entorno):
+    _, cliente, _ = entorno
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("lsp.iniciar", servidor="bash", proyecto="demo")
+    assert e.value.codigo == "SERVIDOR_DESCONOCIDO"
+
+
+async def test_proyecto_inexistente(entorno):
+    _, cliente, _ = entorno
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="otro")
+    assert e.value.codigo == "NO_EXISTE"
+
+
+async def test_servidor_que_muere_avisa(entorno):
+    _, cliente, _ = entorno
+    lsp_id = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    await cliente.llamar("lsp.enviar", lsp_id=lsp_id, mensaje={"jsonrpc": "2.0", "id": 1, "method": "morir"})
+    p = await cliente.esperar_evento("lsp.terminado", lambda p: p["lsp_id"] == lsp_id)
+    assert p["codigo"] == 3
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("lsp.enviar", lsp_id=lsp_id, mensaje={"jsonrpc": "2.0", "method": "nota", "params": {"n": 1}})
+    assert e.value.codigo == "NO_EXISTE"
+
+
+async def _muerto(pid: int, tiempo: float = 5.0) -> bool:
+    limite = asyncio.get_running_loop().time() + tiempo
+    while asyncio.get_running_loop().time() < limite:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        await asyncio.sleep(0.05)
+    return False
+
+
+async def test_cerrar_conexion_mata_servidores(entorno):
+    _, cliente, pidfile = entorno
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo")
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text():
+            break
+        await asyncio.sleep(0.05)
+    pid = int(pidfile.read_text())
+    await cliente.cerrar()
+    assert await _muerto(pid)
+
+
+async def test_detener(entorno):
+    _, cliente, pidfile = entorno
+    lsp_id = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text():
+            break
+        await asyncio.sleep(0.05)
+    assert await cliente.llamar("lsp.detener", lsp_id=lsp_id) == {}
+    assert await _muerto(int(pidfile.read_text()))
+    await cliente.esperar_evento("lsp.terminado", lambda p: p["lsp_id"] == lsp_id)
+
+
+async def test_trama_rota_se_ignora(entorno):
+    _, cliente, _ = entorno
+    lsp_id = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    await cliente.llamar("lsp.enviar", lsp_id=lsp_id, mensaje={"jsonrpc": "2.0", "method": "basura"})
+    await cliente.esperar_evento("lsp.mensaje", lambda p: p["mensaje"].get("method") == "despues")
+    await cliente.llamar("lsp.enviar", lsp_id=lsp_id, mensaje={"jsonrpc": "2.0", "id": 2, "method": "eco", "params": {}})
+    await cliente.esperar_evento("lsp.mensaje", _respuesta(2))
+
+
+async def test_otra_conexion_no_puede_usarlo(entorno, crear_cliente):
+    servidor, cliente, _ = entorno
+    lsp_id = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    otro = await crear_cliente(servidor)
+    with pytest.raises(ErrorRemoto) as e:
+        await otro.llamar("lsp.enviar", lsp_id=lsp_id, mensaje={"jsonrpc": "2.0", "method": "nota", "params": {"n": 1}})
+    assert e.value.codigo == "NO_EXISTE"
+
+
+async def test_limite_de_servidores(entorno, monkeypatch):
+    from puente import lsp
+
+    monkeypatch.setattr(lsp, "MAX_SERVIDORES", 2)
+    _, cliente, _ = entorno
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo")
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo")
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo")
+    assert e.value.codigo == "DEMASIADOS"
+
+
+def test_comandos_por_defecto(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from puente.lsp import comandos_por_defecto
+
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for nombre in ("node", "ruff"):
+        (bin_ / nombre).write_text("#!/bin/sh\n")
+        (bin_ / nombre).chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_))
+    modulos = tmp_path / "node_modules"
+    assert comandos_por_defecto(modulos) == {"pyright": None, "ruff": [str(bin_ / "ruff"), "server"]}
+    (modulos / "pyright").mkdir(parents=True)
+    (modulos / "pyright" / "langserver.index.js").write_text("")
+    assert comandos_por_defecto(modulos)["pyright"] == [
+        str(bin_ / "node"), str(Path(modulos / "pyright" / "langserver.index.js")), "--stdio"
+    ]
