@@ -130,7 +130,7 @@ fun ListaLenguajes(vm: LenguajesViewModel, terminales: TerminalesViewModel) {
         DialogoConfirmar(
             titulo = "¿Quitar ${l.nombre}?",
             mensaje = if (l.id == "ayuda-python") {
-                "Se borran Pyright y Ruff de Termux (Node.js se queda: lo usa JavaScript). Podrás instalarla otra vez."
+                "Se borran Pyrefly y Ruff de Termux. Podrás instalarla otra vez."
             } else {
                 "Se borran ${l.paquetes.joinToString(", ")} de Termux. Tus proyectos no se tocan; podrás instalarlo otra vez."
             },

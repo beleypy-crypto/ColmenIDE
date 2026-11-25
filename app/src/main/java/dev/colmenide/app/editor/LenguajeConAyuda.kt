@@ -9,8 +9,9 @@ import io.github.rosemoe.sora.lang.completion.CompletionHelper
 import io.github.rosemoe.sora.lang.completion.CompletionItem
 import io.github.rosemoe.sora.lang.completion.CompletionItemKind
 import io.github.rosemoe.sora.lang.completion.CompletionPublisher
-import io.github.rosemoe.sora.lang.completion.SimpleCompletionItem
 import io.github.rosemoe.sora.text.CharPosition
+import io.github.rosemoe.sora.text.Content
+import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.text.ContentReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -30,6 +31,25 @@ fun filtrar(lista: List<Sugerencia>, prefijo: String, maximo: Int = MAXIMO): Lis
 }
 
 private fun esIdentificador(c: Char) = c == '_' || Character.isLetterOrDigit(c)
+
+private val CONTEXTO_IMPORT = Regex("""^\s*(from\s+[\w.]+\s+import\s+([\w\s]*,\s*)?|import\s+([\w.\s]*,\s*)?)$""")
+
+/** Si [antes] (la línea hasta el cursor) es el sitio de un nombre tras `import ` o `from x import `. */
+fun esContextoDeImport(antes: String): Boolean = CONTEXTO_IMPORT.matches(antes)
+
+/** Una sugerencia en la lista de Sora: al elegirla también aplica su import (si lo trae). */
+private class ItemSugerencia(private val s: Sugerencia, prefijo: Int, indice: Int) :
+    CompletionItem(s.etiqueta, s.detalle?.trim() ?: DESCRIPCION[s.tipo].orEmpty()) {
+    init {
+        prefixLength = prefijo
+        kind = tipoSora(s.tipo)
+        sortText = "%04d".format(indice)
+    }
+
+    override fun performCompletion(editor: CodeEditor, text: Content, line: Int, column: Int) {
+        elegirSugerencia(editor, s, prefixLength)
+    }
+}
 
 private val DESCRIPCION = mapOf(
     TipoSugerencia.FUNCION to "función",
@@ -54,9 +74,9 @@ private fun tipoSora(t: TipoSugerencia) = when (t) {
 }
 
 /**
- * El lenguaje de [base] (colores, sangría…) con sugerencias de Pyright: [pedir] da las de
+ * El lenguaje de [base] (colores, sangría…) con sugerencias de Pyrefly: [pedir] da las de
  * (línea, columna) o `null` si no hay ayuda, y entonces se usan las de [base] (palabras del archivo).
- * Solo se pregunta con algo escrito o justo detrás de un punto.
+ * Solo se pregunta con algo escrito, tras un punto o en el sitio de un nombre tras `import`.
  */
 class LenguajeConAyuda(
     private val base: Language,
@@ -71,9 +91,11 @@ class LenguajeConAyuda(
         extraArguments: Bundle,
     ) {
         val prefijo = CompletionHelper.computePrefix(content, position, ::esIdentificador)
+        val linea = content.getLine(position.line)
         val antes = position.column - prefijo.length - 1
-        val trasPunto = antes >= 0 && content.getLine(position.line)[antes] == '.'
-        if (prefijo.isEmpty() && !trasPunto) return
+        val trasPunto = antes >= 0 && linea[antes] == '.'
+        val enImport = esContextoDeImport(linea.substring(0, position.column.coerceAtMost(linea.length)))
+        if (prefijo.isEmpty() && !trasPunto && !enImport) return
         // Sora llama aquí desde su propio hilo: se espera la respuesta sin bloquear la app y se
         // abandona si el usuario sigue escribiendo (Sora cancela esta petición).
         val texto = content.reference.toString()
@@ -94,12 +116,6 @@ class LenguajeConAyuda(
         }
         val elegidas = filtrar(lista, prefijo)
         publisher.setComparator(compareBy<CompletionItem> { it.sortText })
-        publisher.addItems(
-            elegidas.mapIndexed { i, s ->
-                SimpleCompletionItem(s.etiqueta, s.detalle ?: DESCRIPCION[s.tipo].orEmpty(), prefijo.length, s.insertar)
-                    .kind(tipoSora(s.tipo))
-                    .also { it.sortText = "%04d".format(i) }
-            },
-        )
+        publisher.addItems(elegidas.mapIndexed { i, s -> ItemSugerencia(s, prefijo.length, i) })
     }
 }

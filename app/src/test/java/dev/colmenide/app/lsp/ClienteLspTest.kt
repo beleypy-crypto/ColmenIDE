@@ -45,7 +45,7 @@ class ClienteLspTest {
     @Test fun test_cancelar_una_peticion_avisa_al_servidor() = runBlocking<Unit> {
         val canal = Canal()
         val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val c = ClienteLsp(canal, "pyright", "p", alcance)
+        val c = ClienteLsp(canal, "pyrefly", "p", alcance)
         c.iniciar({ JsonObject(emptyMap()) })
         val trabajo = launch(Dispatchers.Default) { c.pedir("textDocument/completion", JsonObject(emptyMap())) }
         withTimeout(5.seconds) { while (canal.enviados.none { it["method"]?.jsonPrimitive?.content == "textDocument/completion" }) delay(10) }

@@ -8,6 +8,10 @@ import dev.colmenide.app.Aplicacion
 import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.lsp.AyudaPython
 import dev.colmenide.app.lsp.EstadoAyuda
+import dev.colmenide.app.ejecucion.CREAR_VENV
+import dev.colmenide.app.ejecucion.conUv
+import dev.colmenide.app.terminal.SesionesRemotas
+import dev.colmenide.app.terminal.TipoSesion
 import dev.colmenide.app.ejecucion.PlanEjecucion
 import dev.colmenide.app.ejecucion.detectarEjecucion
 import dev.colmenide.app.proyectos.InicioViewModel
@@ -39,6 +43,7 @@ class EspacioViewModel(
     io: CoroutineContext = Dispatchers.IO,
 ) : ViewModel() {
     private val archivos = ArchivosRemotos(canal)
+    private val sesiones = SesionesRemotas(canal)
     private val guardado = GuardadoDocumentos(archivos, borradores, viewModelScope, retardoGuardado = retardoGuardado, io = io)
 
     private val _proyecto = MutableStateFlow<String?>(null)
@@ -59,13 +64,13 @@ class EspacioViewModel(
     val arbolCargado: StateFlow<Boolean> = _arbolCargado.asStateFlow()
     private val io = Dispatchers.IO.limitedParallelism(1)
     /**
-     * Para terminar de cerrar (guardar, parar Pyright y Ruff) aunque el ViewModel ya no exista:
+     * Para terminar de cerrar (guardar, parar Pyrefly y Ruff) aunque el ViewModel ya no exista:
      * en onCleared viewModelScope ya está cancelado y no ejecutaría nada.
      */
     private val alcanceCierre = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _ayuda = MutableStateFlow<AyudaPython?>(null)
-    /** Sugerencias y errores de Python del proyecto abierto (Pyright y Ruff en Termux). */
+    /** Sugerencias y errores de Python del proyecto abierto (Pyrefly y Ruff en Termux). */
     val ayuda: StateFlow<AyudaPython?> = _ayuda.asStateFlow()
 
     private var arbolActual: ArbolArchivos? = null
@@ -137,14 +142,27 @@ class EspacioViewModel(
     /** Pasa a la ayuda los .py del proyecto: abiertos, cambiados (por el editor o el disco) y cerrados. */
     private suspend fun seguirDocumentos(nombre: String, ayuda: AyudaPython) {
         var vistos = emptyMap<String, String>()
+        var entornoRevisado = false
         guardado.documentos.collect { docs ->
             val actuales = docs.filterKeys { estaDentro(it, nombre) && it.endsWith(".py") }.mapValues { it.value.texto }
+            if (actuales.isNotEmpty() && !entornoRevisado) {
+                entornoRevisado = true
+                viewModelScope.launch { asegurarEntorno(nombre) }
+            }
             actuales.forEach { (ruta, texto) ->
                 val antes = vistos[ruta]
                 if (antes == null) ayuda.abrir(ruta, texto) else if (antes !== texto) ayuda.cambiar(ruta, texto)
             }
             (vistos.keys - actuales.keys).forEach { ayuda.cerrar(it) }
             vistos = actuales
+        }
+    }
+
+    /** Un proyecto con .py y sin `.venv` lo recibe: se crea con uv, en silencio (Pyrefly y ▶ lo usan). */
+    private suspend fun asegurarEntorno(nombre: String) {
+        runCatching {
+            val raiz = archivos.listar(nombre).map { it.nombre }
+            if (".venv" !in raiz) sesiones.abrir(TipoSesion.PROCESO, cwd = nombre, comando = conUv(CREAR_VENV))
         }
     }
 

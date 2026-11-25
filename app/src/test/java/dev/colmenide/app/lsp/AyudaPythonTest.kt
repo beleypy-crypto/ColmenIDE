@@ -10,6 +10,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,7 +21,7 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.seconds
 
-/** AyudaPython contra el puente real, con un Pyright y un Ruff falsos (PuenteDePrueba.lspFalso). */
+/** AyudaPython contra el puente real, con un Pyrefly y un Ruff falsos (PuenteDePrueba.lspFalso). */
 class AyudaPythonTest {
     private lateinit var hilo: ExecutorCoroutineDispatcher
     private lateinit var alcance: CoroutineScope
@@ -56,12 +58,13 @@ class AyudaPythonTest {
         arrancar()
         val ayuda = AyudaPython(canal, "p", alcance)
         ayuda.abrir("p/a.py", "x = 1\nERROR aquí\n")
-        esperar("diagnósticos de Pyright y Ruff") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
+        esperar("diagnósticos de Pyrefly y Ruff") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
         val lista = ayuda.diagnosticos.value.getValue("p/a.py")
-        assertEquals(setOf("Pyright", "Ruff"), lista.map { it.fuente }.toSet())
+        assertEquals(setOf("Pyrefly", "Ruff"), lista.map { it.fuente }.toSet())
         assertTrue(lista.all { it.linea == 1 && it.columna == 0 })
         assertEquals(setOf(Severidad.ERROR, Severidad.AVISO), lista.map { it.severidad }.toSet())
-        assertEquals("pyright: error en la línea 2", lista.single { it.fuente == "Pyright" }.mensaje) // solo la primera línea
+        assertEquals("pyrefly: error en la línea 2", lista.single { it.fuente == "Pyrefly" }.mensaje) // solo la primera línea
+        assertEquals("E1", lista.single { it.fuente == "Pyrefly" }.codigo)
         assertEquals(EstadoAyuda.Lista, ayuda.estado.value)
         // Un archivo que no es .py ni del proyecto no se envía.
         ayuda.abrir("p/notas.txt", "ERROR")
@@ -100,23 +103,89 @@ class AyudaPythonTest {
 
     @Test fun test_responde_configuracion_con_el_venv() = runBlocking<Unit> {
         arrancar()
-        val config = File(puente.home, "config-pyright.json")
+        val config = File(puente.home, "config-pyrefly.json")
         val ayuda = AyudaPython(canal, "p", alcance)
         ayuda.abrir("p/a.py", "x = 1\n")
-        esperar("Pyright pidió la configuración") { config.exists() }
-        assertEquals("[null,null]", config.readText().replace(" ", ""))
-        // Tras crear .venv (p. ej. con ▶), al terminar un proceso Pyright vuelve a preguntar.
+        esperar("Pyrefly pidió la configuración") { config.exists() }
+        assertEquals("[null]", config.readText().replace(" ", ""))
+        // Una ayuda nueva sobre un proyecto que ya tiene .venv le da su Python a Pyrefly.
+        ayuda.detener()
         File(puente.raiz, "p/.venv/bin").mkdirs()
         File(puente.raiz, "p/.venv/bin/python").writeText("")
         config.delete()
+        val otra = AyudaPython(canal, "p", alcance)
+        otra.abrir("p/a.py", "x = 1\n")
+        esperar("Pyrefly pidió la configuración con el venv") { config.exists() && config.readText().contains("pythonPath") }
+        val ruta = File(puente.raiz, "p").canonicalPath
+        assertTrue(config.readText(), config.readText().contains("$ruta/.venv/bin/python"))
+    }
+
+    private suspend fun terminarUnProceso() {
         canal.llamar("sesiones.abrir", kotlinx.serialization.json.buildJsonObject {
             put("tipo", kotlinx.serialization.json.JsonPrimitive("proceso"))
             put("comando", kotlinx.serialization.json.JsonPrimitive("true"))
             put("cwd", kotlinx.serialization.json.JsonPrimitive("p"))
         })
-        esperar("Pyright volvió a pedir la configuración") { config.exists() && config.readText().contains("pythonPath") }
+    }
+
+    @Test fun test_reinicia_pyrefly_si_cambia_el_entorno() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        // Un proceso que no toca el entorno no reinicia nada.
+        terminarUnProceso()
+        delay(1500)
+        assertEquals(1, registro().count { it.startsWith("pyrefly abrir") })
+        // uv crea .venv y le instala algo: Pyrefly en marcha no lo vería, así que se reinicia.
+        val sitio = File(puente.raiz, "p/.venv/lib/python3.14/site-packages").apply { mkdirs() }
+        File(puente.raiz, "p/.venv/pyvenv.cfg").writeText("home = /usr/bin\n")
+        File(puente.raiz, "p/.venv/bin").mkdirs()
+        File(puente.raiz, "p/.venv/bin/python").writeText("")
+        terminarUnProceso()
+        esperar("Pyrefly se reinició") { registro().count { it.startsWith("pyrefly abrir") } == 2 }
+        assertEquals(1, registro().count { it.startsWith("ruff abrir") }) // Ruff no se toca
+        esperar("y sigue lista") { ayuda.estado.value == EstadoAyuda.Lista }
+        File(sitio, "paquete-nuevo").mkdirs()
+        File(sitio, "paquete-nuevo").setLastModified(System.currentTimeMillis() + 5_000)
+        sitio.setLastModified(System.currentTimeMillis() + 5_000)
+        terminarUnProceso()
+        esperar("otra vez al instalar un paquete") { registro().count { it.startsWith("pyrefly abrir") } == 3 }
+    }
+
+    @Test fun test_pyrefly_recibe_sus_opciones_y_ruff_no() = runBlocking<Unit> {
+        arrancar()
+        File(puente.raiz, "p/.venv/bin").mkdirs()
+        File(puente.raiz, "p/.venv/bin/python").writeText("")
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        val pyrefly = kotlinx.serialization.json.Json.parseToJsonElement(File(puente.home, "init-pyrefly.json").readText()).jsonObject
+        // Sin esto Pyrefly no enseña errores de tipos en proyectos sin pyrefly.toml (comprobado con el real).
+        assertEquals("force-on", pyrefly["pyrefly"]!!.jsonObject["displayTypeErrors"]!!.jsonPrimitive.content)
+        assertEquals("openFilesOnly", pyrefly["analysis"]!!.jsonObject["diagnosticMode"]!!.jsonPrimitive.content)
         val ruta = File(puente.raiz, "p").canonicalPath
-        assertTrue(config.readText(), config.readText().contains("$ruta/.venv/bin/python"))
+        assertEquals("$ruta/.venv/bin/python", pyrefly["pythonPath"]!!.jsonPrimitive.content)
+        assertEquals("null", File(puente.home, "init-ruff.json").readText().trim())
+    }
+
+    @Test fun test_las_pistas_de_pyrefly_se_ocultan() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "import os HINT\nERROR\n")
+        esperar("diagnósticos") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
+        delay(300)
+        assertTrue(ayuda.diagnosticos.value.getValue("p/a.py").none { it.mensaje == "pista" })
+    }
+
+    @Test fun test_sugerencias_traen_las_ediciones_del_import() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\nPa")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        val path = ayuda.completar("p/a.py", 1, 2, texto = "x = 1\nPa")!!.single { it.etiqueta == "Path" }
+        assertEquals(listOf(EdicionTexto(0, 0, 0, 0, "from pathlib import Path\n")), path.ediciones)
+        assertEquals("Path", path.insertar)
     }
 
     @Test fun test_sin_servidores_no_rompe() = runBlocking<Unit> {
@@ -155,20 +224,20 @@ class AyudaPythonTest {
         assertNull(ayuda.completar("p/a.py", 0, 0))
     }
 
-    @Test fun test_si_muere_solo_pyright_se_rearranca() = runBlocking<Unit> {
+    @Test fun test_si_muere_solo_pyrefly_se_rearranca() = runBlocking<Unit> {
         arrancar()
         val ayuda = AyudaPython(canal, "p", alcance)
         ayuda.abrir("p/a.py", "x = 1\n")
         esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
-        ayuda.cambiar("p/a.py", "MORIR_PYRIGHT\n")
-        esperar("Pyright vuelve a abrir el archivo") { registro().count { it.startsWith("pyright abrir") } == 2 }
+        ayuda.cambiar("p/a.py", "MORIR_PYREFLY\n")
+        esperar("Pyrefly vuelve a abrir el archivo") { registro().count { it.startsWith("pyrefly abrir") } == 2 }
         esperar("sugerencias otra vez") { ayuda.completar("p/a.py", 0, 2, texto = "ab") != null }
     }
 
     @Test fun test_tras_instalar_se_puede_reintentar() = runBlocking<Unit> {
         arrancar()
         val prefijo = File(puente.home, "prefijo")
-        File(prefijo, "lib/node_modules/pyright/langserver.index.js").delete()
+        File(prefijo, "bin/pyrefly").delete()
         File(prefijo, "bin/ruff").delete()
         val ayuda = AyudaPython(canal, "p", alcance)
         ayuda.abrir("p/a.py", "ERROR\n")

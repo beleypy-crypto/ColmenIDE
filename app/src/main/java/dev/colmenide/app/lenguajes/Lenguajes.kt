@@ -33,12 +33,12 @@ private val NOMBRES = mapOf(
     "rust" to "Rust",
 )
 private val APROXIMADO_MB =
-    mapOf("python" to 100, "ayuda-python" to 120, "javascript" to 80, "java" to 450, "cpp" to 350, "rust" to 600)
+    mapOf("python" to 100, "ayuda-python" to 80, "javascript" to 80, "java" to 450, "cpp" to 350, "rust" to 600)
 private val ORDEN = listOf("python", "ayuda-python", "javascript", "java", "cpp", "rust")
 
 /** Qué aporta cada entrada que no es un lenguaje (se muestra en su tarjeta). */
 val DESCRIPCIONES = mapOf(
-    "ayuda-python" to "Sugerencias de código (Pyright) y errores al escribir (Pyright y Ruff).",
+    "ayuda-python" to "Sugerencias de código y paquetes (Pyrefly), errores, arreglos y formato (Ruff). No necesita Node.",
 )
 
 /** Lenguajes a través del puente (`paquetes.*`). */

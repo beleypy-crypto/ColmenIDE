@@ -83,21 +83,21 @@ class HumoTest {
             "paquetes.catalogo" -> j(
                 """{"lenguajes":[
                 {"id":"python","paquetes":["python"],"instalado":true,"version":"3.14.10","tamano_kib":102400},
-                {"id":"ayuda-python","paquetes":["ruff","nodejs-lts","npm","pyright"],"instalado":false,"version":null,"tamano_kib":0},
+                {"id":"ayuda-python","paquetes":["pyrefly","ruff"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"javascript","paquetes":["nodejs-lts"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"java","paquetes":["openjdk-21","maven","gradle"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"cpp","paquetes":["clang","cmake","make"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"rust","paquetes":["rust"],"instalado":false,"version":null,"tamano_kib":0}]}""",
             )
-            // Un Pyright/Ruff en memoria: contesta initialize y marca un error al abrir un .py.
+            // Un Pyrefly/Ruff en memoria: contesta initialize y marca un error al abrir un .py.
             "lsp.iniciar" -> j("""{"lsp_id":"${params["servidor"]!!.jsonPrimitive.content}","ruta":"/r/demo"}""")
             "lsp.enviar" -> {
                 val id = params["lsp_id"]!!.jsonPrimitive.content
                 val m = params["mensaje"]!!.jsonObject
                 when (m["method"]?.jsonPrimitive?.content) {
                     "initialize" -> lspEventos.tryEmit(Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":{"capabilities":{}}}}""")))
-                    "textDocument/didOpen" -> if (id == "pyright") lspEventos.tryEmit(
-                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyright","message":"«print» falla aquí"}]}}}""")),
+                    "textDocument/didOpen" -> if (id == "pyrefly") lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyrefly","message":"«print» falla aquí"}]}}}""")),
                     )
                 }
                 JsonObject(emptyMap())
@@ -195,7 +195,7 @@ class HumoTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Rust").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Lo usa ColmenIDE").assertExists()
         compose.onNodeWithText("Ayuda para Python").assertExists()
-        compose.onNodeWithText("Sugerencias de código (Pyright)", substring = true).assertExists()
+        compose.onNodeWithText("Sugerencias de código y paquetes (Pyrefly)", substring = true).assertExists()
     }
 
     @Test fun ajustes() {

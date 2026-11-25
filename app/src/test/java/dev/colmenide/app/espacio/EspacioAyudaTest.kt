@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.lifecycle.viewmodel.initializer
 import org.junit.Rule
@@ -21,7 +22,7 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.seconds
 
-/** El espacio pasa los .py abiertos a la ayuda para Python (con el Pyright/Ruff falsos). */
+/** El espacio pasa los .py abiertos a la ayuda para Python (con el Pyrefly/Ruff falsos). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EspacioAyudaTest {
     @get:Rule val temporal = TemporaryFolder()
@@ -29,10 +30,10 @@ class EspacioAyudaTest {
     private lateinit var puente: PuenteDePrueba.EnMarcha
     private lateinit var canal: CanalCambiable
 
-    private fun arrancar(conLsp: Boolean) = runBlocking {
+    private fun arrancar(conLsp: Boolean, guiones: Map<String, String> = emptyMap()) = runBlocking {
         principal = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         Dispatchers.setMain(principal)
-        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp)
+        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp, guiones = guiones)
         File(puente.raiz, "p").mkdirs()
         File(puente.raiz, "p/a.py").writeText("x = 1\nERROR\n")
         File(puente.raiz, "p/notas.txt").writeText("ERROR\n")
@@ -103,5 +104,34 @@ class EspacioAyudaTest {
         assertTrue(servidoresVivos() == 2)
         kotlinx.coroutines.withContext(Dispatchers.Main) { almacen.clear() }
         esperar("servidores parados") { servidoresVivos() == 0 }
+    }
+
+    private val UV_FALSO = """
+        |#!/bin/bash
+        |echo "${'$'}*" >> ${'$'}HOME/uv.log
+        |if [ "${'$'}1" = venv ]; then mkdir -p .venv/bin && echo "home = /usr/bin" > .venv/pyvenv.cfg && : > .venv/bin/python; fi
+        |""".trimMargin()
+
+    @Test fun test_abrir_un_py_crea_el_venv_con_uv() = runBlocking<Unit> {
+        arrancar(conLsp = false, guiones = mapOf("uv" to UV_FALSO))
+        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("uv venv lanzado y .venv creado") { File(puente.raiz, "p/.venv/pyvenv.cfg").exists() }
+        assertEquals(listOf("venv"), File(puente.home, "uv.log").readLines())
+        // Con .venv ya hecho y otro .py, no se vuelve a crear.
+        vm.abrirArchivo("p/b.py".also { File(puente.raiz, it).writeText("y = 2\n") })
+        delay(800)
+        assertEquals(listOf("venv"), File(puente.home, "uv.log").readLines())
+    }
+
+    @Test fun test_sin_venv_ni_uv_no_rompe() = runBlocking<Unit> {
+        arrancar(conLsp = false) // sin uv en el PATH de la prueba
+        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        delay(1500)
+        assertTrue(!File(puente.raiz, "p/.venv").exists())
+        assertTrue(vm.pestanas.value.activa == "p/a.py") // el editor sigue en pie
     }
 }

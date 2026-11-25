@@ -70,7 +70,7 @@ class ClienteLsp(
      * absoluta del proyecto y devuelve los parámetros de `initialize`. Lanza [ErrorPuente]
      * (`NO_INSTALADO`, …) o [ErrorLsp].
      */
-    suspend fun iniciar(inicializar: (ruta: String) -> JsonObject, tiempo: Duration = 60.seconds): JsonElement {
+    suspend fun iniciar(inicializar: suspend (ruta: String) -> JsonObject, tiempo: Duration = 60.seconds): JsonElement {
         val r = canal.llamar("lsp.iniciar", buildJsonObject {
             put("servidor", servidor)
             put("proyecto", proyecto)

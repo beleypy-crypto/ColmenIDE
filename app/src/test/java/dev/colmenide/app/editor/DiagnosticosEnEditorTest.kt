@@ -31,7 +31,7 @@ class DiagnosticosEnEditorTest {
             if (e.isEditable) return@repeat
             Thread.sleep(20)
         }
-        editores.ponerDiagnosticos(mapOf("p/a.py" to listOf(Diagnostico(1, 4, 1, 5, Severidad.ERROR, "c no existe", "Pyright"))))
+        editores.ponerDiagnosticos(mapOf("p/a.py" to listOf(Diagnostico(1, 4, 1, 5, Severidad.ERROR, "c no existe", "Pyrefly"))))
         assertEquals(10, e.diagnostics!!.regions.single().startIndex)
         e.text.insert(0, 0, "# hola\n")
         val r = e.diagnostics!!.regions.single()

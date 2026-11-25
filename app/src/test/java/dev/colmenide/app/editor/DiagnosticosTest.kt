@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class DiagnosticosTest {
     private fun d(l: Int, c: Int, lf: Int, cf: Int, s: Severidad = Severidad.ERROR) =
-        Diagnostico(l, c, lf, cf, s, "mensaje $l", "Pyright")
+        Diagnostico(l, c, lf, cf, s, "mensaje $l", "Pyrefly")
 
     @Test fun test_severidades() {
         val texto = Content("a = 1\nb = 2\nc = 3\n")
@@ -26,7 +26,7 @@ class DiagnosticosTest {
         assertEquals(6, r[1].startIndex)
         assertEquals(11, r[1].endIndex)
         assertEquals("mensaje 0", r[0].detail!!.briefMessage.toString())
-        assertEquals("Pyright", r[0].detail!!.detailedMessage.toString())
+        assertEquals("Pyrefly", r[0].detail!!.detailedMessage.toString())
     }
 
     @Test fun test_diagnostico_fuera_de_rango() {

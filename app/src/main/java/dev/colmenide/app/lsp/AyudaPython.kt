@@ -26,6 +26,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -48,11 +49,18 @@ data class Diagnostico(
     val severidad: Severidad,
     val mensaje: String,
     val fuente: String?,
+    /** Código del servidor (p. ej. `missing-import`, `F401`). */
+    val codigo: String? = null,
+    /** El diagnóstico tal como llegó: los servidores lo piden de vuelta para dar sus arreglos. */
+    val crudo: JsonObject? = null,
 )
+
+/** Una edición de texto LSP (rango desde 0, UTF-16) que sustituye lo que haya por [texto]. */
+data class EdicionTexto(val linea: Int, val columna: Int, val lineaFin: Int, val columnaFin: Int, val texto: String)
 
 enum class TipoSugerencia { FUNCION, METODO, CLASE, VARIABLE, MODULO, PALABRA_CLAVE, PROPIEDAD, OTRA }
 
-/** Una sugerencia de código de Pyright. */
+/** Una sugerencia de código de Pyrefly. */
 data class Sugerencia(
     val etiqueta: String,
     val insertar: String,
@@ -60,6 +68,8 @@ data class Sugerencia(
     val tipo: TipoSugerencia,
     val orden: String,
     val filtro: String,
+    /** Ediciones extra al elegirla (p. ej. el `import` de un nombre de otro módulo). */
+    val ediciones: List<EdicionTexto> = emptyList(),
 )
 
 sealed interface EstadoAyuda {
@@ -70,11 +80,14 @@ sealed interface EstadoAyuda {
     data class Fallo(val mensaje: String) : EstadoAyuda
 }
 
-private val SERVIDORES = listOf("pyright", "ruff")
+private val SERVIDORES = listOf("pyrefly", "ruff")
+/** El que sabe de tipos y paquetes: hay que reiniciarlo cuando cambia el `.venv`. */
+private const val SERVIDOR_DE_TIPOS = "pyrefly"
 private const val MAX_REINTENTOS = 3
 
 /**
- * Ayuda para Python de un proyecto: Pyright (sugerencias y errores) y Ruff (errores), en Termux.
+ * Ayuda para Python de un proyecto: Pyrefly (sugerencias, tipos y paquetes) y Ruff (errores, arreglos
+ * y formato), los dos nativos de Termux.
  * Los `.py` abiertos se mantienen sincronizados con los servidores; los diagnósticos de ambos se
  * juntan por archivo. Las rutas son relativas a la raíz del puente («proyecto/carpeta/a.py»).
  */
@@ -104,6 +117,9 @@ class AyudaPython(
     private var mensajeNoInstalado: String? = null
     private val reintentos = mutableMapOf<String, Int>()
     private val inicios = mutableMapOf<String, Long>()
+    /** Cómo estaba el `.venv` cuando arrancó Pyrefly (para saber si hay que reiniciarlo). */
+    private var huellaEntorno: String? = null
+    private var reinicioPendiente: Job? = null
 
     private val _estado = MutableStateFlow<EstadoAyuda>(EstadoAyuda.Inactiva)
     val estado: StateFlow<EstadoAyuda> = _estado.asStateFlow()
@@ -127,7 +143,7 @@ class AyudaPython(
                 if (anterior != null && anterior !== c && _estado.value != EstadoAyuda.Inactiva) reiniciar()
             }
         }
-        // Al terminar un proceso (▶, uv) puede haber paquetes nuevos en .venv: Pyright los vuelve a buscar.
+        // Al terminar un proceso (▶, uv) puede haber paquetes nuevos en .venv: Pyrefly en marcha no los ve.
         trabajos += alcance.launch {
             canal.eventos.collect { e -> if (e.nombre == "sesion.terminada") refrescarEntorno() }
         }
@@ -202,8 +218,8 @@ class AyudaPython(
     }
 
     /**
-     * Sugerencias de Pyright en ([linea], [columna]) de [ruta], tal como las da el servidor (sin
-     * filtrar). `null` si Pyright no está disponible o no contesta a tiempo.
+     * Sugerencias de Pyrefly en ([linea], [columna]) de [ruta], tal como las da el servidor (sin
+     * filtrar). `null` si Pyrefly no está disponible o no contesta a tiempo.
      */
     suspend fun completar(
         ruta: String,
@@ -215,11 +231,11 @@ class AyudaPython(
     ): List<Sugerencia>? {
         if (!esPython(ruta)) return null
         if (texto != null) cambiar(ruta, texto)
-        val pyright = cerrojo.withLock { clientes["pyright"] }?.takeIf { !it.terminado.value } ?: return null
+        val tipos = cerrojo.withLock { clientes[SERVIDOR_DE_TIPOS] }?.takeIf { !it.terminado.value } ?: return null
         vaciar()
         val resultado = try {
-            pyright.pedir("textDocument/completion", buildJsonObject {
-                putJsonObject("textDocument") { put("uri", uri(pyright, ruta)) }
+            tipos.pedir("textDocument/completion", buildJsonObject {
+                putJsonObject("textDocument") { put("uri", uri(tipos, ruta)) }
                 putJsonObject("position") {
                     put("line", linea)
                     put("character", columna)
@@ -233,12 +249,43 @@ class AyudaPython(
         return sugerencias(resultado)
     }
 
-    /** Pide a Pyright que vuelva a leer la configuración (p. ej. tras crear `.venv` o instalar paquetes). */
+    /**
+     * Si cambió el `.venv` (se creó, o se instaló o quitó algún paquete), reinicia Pyrefly: uno ya en
+     * marcha no ve los paquetes nuevos. Se llama al terminar cualquier proceso; si el entorno no
+     * cambió no hace nada. Ruff no se toca.
+     */
     fun refrescarEntorno() {
-        alcance.launch {
-            val pyright = cerrojo.withLock { clientes["pyright"] } ?: return@launch
-            runCatching { pyright.avisar("workspace/didChangeConfiguration", buildJsonObject { putJsonObject("settings") {} }) }
+        reinicioPendiente?.cancel()
+        reinicioPendiente = alcance.launch {
+            delay(700.milliseconds) // varios procesos seguidos (uv sync, uv run…) cuentan como uno
+            val actual = huella()
+            val cambio = cerrojo.withLock {
+                if (SERVIDOR_DE_TIPOS !in clientes || actual == huellaEntorno) return@withLock false
+                huellaEntorno = actual
+                true
+            }
+            if (cambio) reiniciarServidor(SERVIDOR_DE_TIPOS)
         }
+    }
+
+    /** Resumen barato del `.venv`: cuándo cambiaron `pyvenv.cfg` y `site-packages`, y cuántas entradas tiene. */
+    private suspend fun huella(): String? {
+        val venv = runCatching { archivos.listar("$proyecto/.venv") }.getOrNull() ?: return null
+        val cfg = venv.firstOrNull { it.nombre == "pyvenv.cfg" }?.modificado
+        val python = runCatching { archivos.listar("$proyecto/.venv/lib") }.getOrNull()
+            ?.firstOrNull { it.nombre.startsWith("python") }?.nombre
+        val sitio = python?.let {
+            runCatching { archivos.listar("$proyecto/.venv/lib/$it") }.getOrNull()?.firstOrNull { e -> e.nombre == "site-packages" }
+        }
+        val contenido = sitio?.let { runCatching { archivos.listar("$proyecto/.venv/lib/$python/site-packages").size }.getOrNull() }
+        return "cfg=$cfg;sitio=${sitio?.modificado};n=$contenido"
+    }
+
+    private suspend fun reiniciarServidor(nombre: String) {
+        val viejo = cerrojo.withLock { clientes.remove(nombre)?.also { porServidor.remove(nombre) } }
+        viejo?.let { dejar(it) }
+        publicarDiagnosticos()
+        if (cerrojo.withLock { docs.isNotEmpty() }) asegurarArranque()
     }
 
     /**
@@ -306,9 +353,13 @@ class AyudaPython(
         if (ninguno) _estado.value = EstadoAyuda.Arrancando
         var fallo: String? = null
         for (nombre in lista) {
+            if (nombre == SERVIDOR_DE_TIPOS) {
+                val h = huella()
+                cerrojo.withLock { huellaEntorno = h }
+            }
             val c = ClienteLsp(canal, nombre, proyecto, alcance) { metodo, params -> responder(nombre, metodo, params) }
             try {
-                c.iniciar(::parametrosDeInicio)
+                c.iniciar(inicializar = { ruta -> parametrosDeInicio(ruta, nombre) })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ErrorPuente) {
@@ -409,10 +460,31 @@ class AyudaPython(
         return "$proyecto/${abs.removePrefix("$base/")}"
     }
 
-    private fun parametrosDeInicio(ruta: String): JsonObject = buildJsonObject {
+    private suspend fun parametrosDeInicio(ruta: String, servidor: String): JsonObject {
+        val python = if (servidor == SERVIDOR_DE_TIPOS) {
+            val hay = runCatching { archivos.listar("$proyecto/.venv/bin").any { it.nombre == "python" } }.getOrDefault(false)
+            if (hay) "$ruta/.venv/bin/python" else null
+        } else {
+            null
+        }
+        return construirParametrosDeInicio(ruta, servidor, python)
+    }
+
+    private fun construirParametrosDeInicio(ruta: String, servidor: String, python: String?): JsonObject = buildJsonObject {
         val raiz = uriDeArchivo(ruta)
         put("processId", JsonNull)
         put("rootUri", raiz)
+        if (servidor == SERVIDOR_DE_TIPOS) {
+            putJsonObject("initializationOptions") {
+                // Sin «force-on» Pyrefly calla los errores de tipos si el proyecto no tiene pyrefly.toml.
+                putJsonObject("pyrefly") { put("displayTypeErrors", "force-on") }
+                putJsonObject("analysis") {
+                    put("diagnosticMode", "openFilesOnly")
+                    put("autoImportCompletions", true)
+                }
+                if (python != null) put("pythonPath", python)
+            }
+        }
         putJsonArray("workspaceFolders") {
             addJsonObject {
                 put("uri", raiz)
@@ -438,7 +510,7 @@ class AyudaPython(
         }
     }
 
-    /** Peticiones del servidor. Pyright pide `python.pythonPath`: el Python del `.venv` si existe. */
+    /** Peticiones del servidor. Pyrefly pide `python`: se le da el Python del `.venv` si existe. */
     private suspend fun responder(servidor: String, metodo: String, params: JsonElement?): JsonElement = when (metodo) {
         "workspace/configuration" -> {
             val items = (params as? JsonObject)?.get("items")?.jsonArray.orEmpty()
@@ -502,6 +574,8 @@ private fun diagnostico(e: JsonElement): Diagnostico? = runCatching {
     val rango = d["range"]!!.jsonObject
     val ini = rango["start"]!!.jsonObject
     val fin = rango["end"]!!.jsonObject
+    // Las pistas (severidad 4, p. ej. «Import may be unused») repiten lo que ya dice Ruff.
+    if (d["severity"]?.jsonPrimitive?.intOrNull == 4) return@runCatching null
     Diagnostico(
         linea = ini["line"]!!.jsonPrimitive.intOrNull!!,
         columna = ini["character"]!!.jsonPrimitive.intOrNull!!,
@@ -509,12 +583,14 @@ private fun diagnostico(e: JsonElement): Diagnostico? = runCatching {
         columnaFin = fin["character"]!!.jsonPrimitive.intOrNull!!,
         severidad = when (d["severity"]?.jsonPrimitive?.intOrNull) {
             2 -> Severidad.AVISO
-            3, 4 -> Severidad.INFO
+            3 -> Severidad.INFO
             else -> Severidad.ERROR
         },
-        // Pyright añade detalles en líneas siguientes (con espacios duros): basta la primera.
+        // Los servidores añaden detalles en líneas siguientes: basta la primera.
         mensaje = d["message"]!!.jsonPrimitive.content.lineSequence().first().trim(),
         fuente = d["source"]?.jsonPrimitive?.contentOrNull,
+        codigo = d["code"]?.jsonPrimitive?.contentOrNull,
+        crudo = d,
     )
 }.getOrNull()
 
@@ -547,7 +623,26 @@ fun sugerencias(resultado: JsonElement?): List<Sugerencia> {
                 },
                 orden = i["sortText"]?.jsonPrimitive?.contentOrNull ?: etiqueta,
                 filtro = i["filterText"]?.jsonPrimitive?.contentOrNull ?: etiqueta,
+                ediciones = edicionesDe(i["additionalTextEdits"]),
             )
         }.getOrNull()
     }
 }
+
+/** Lista de `TextEdit` de LSP → [EdicionTexto] (ignora las mal formadas). */
+fun edicionesDe(e: JsonElement?): List<EdicionTexto> =
+    (e as? JsonArray).orEmpty().mapNotNull { x ->
+        runCatching {
+            val o = x.jsonObject
+            val r = o["range"]!!.jsonObject
+            val a = r["start"]!!.jsonObject
+            val b = r["end"]!!.jsonObject
+            EdicionTexto(
+                a["line"]!!.jsonPrimitive.int,
+                a["character"]!!.jsonPrimitive.int,
+                b["line"]!!.jsonPrimitive.int,
+                b["character"]!!.jsonPrimitive.int,
+                o["newText"]!!.jsonPrimitive.content,
+            )
+        }.getOrNull()
+    }

@@ -45,7 +45,7 @@ class EditoresAbiertos(
      */
     private val propios = mutableMapOf<EditorCodigo, DiagnosticsContainer>()
 
-    /** Ayuda para Python del proyecto (sugerencias de Pyright); `null` si no hay. */
+    /** Ayuda para Python del proyecto (sugerencias de Pyrefly); `null` si no hay. */
     @Volatile var ayuda: AyudaPython? = null
     var tamanoLetra: Float = 15f
         set(valor) {

@@ -68,6 +68,25 @@ class LenguajeConAyudaTest {
         assertEquals(listOf("path/0", "sep/0"), pedir(l, "os.", 3))
     }
 
+    @Test fun test_tras_import_o_from_import_pregunta_sin_prefijo() {
+        var veces = 0
+        val l = LenguajeConAyuda(Base(), alcance) { _, _, _ -> veces++; listOf(s("os"), s("sys")) }
+        assertEquals(listOf("os/0", "sys/0"), pedir(l, "import ", 7))
+        assertEquals(listOf("os/0", "sys/0"), pedir(l, "from pathlib import ", 20))
+        assertEquals(listOf("os/0", "sys/0"), pedir(l, "from pathlib import Path, ", 25))
+        assertEquals(3, veces)
+    }
+
+    @Test fun test_contexto_de_import() {
+        assertTrue(esContextoDeImport("import "))
+        assertTrue(esContextoDeImport("    import os, "))
+        assertTrue(esContextoDeImport("from a.b import "))
+        assertTrue(esContextoDeImport("from a import x, "))
+        assertTrue(!esContextoDeImport("x = "))
+        assertTrue(!esContextoDeImport("important = "))
+        assertTrue(!esContextoDeImport("from a "))
+    }
+
     @Test fun test_sin_prefijo_ni_punto_no_pregunta() {
         var veces = 0
         val l = LenguajeConAyuda(Base(), alcance) { _, _, _ -> veces++; listOf(s("x")) }
