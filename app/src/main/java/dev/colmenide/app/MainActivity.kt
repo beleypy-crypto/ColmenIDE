@@ -7,8 +7,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -17,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.colmenide.app.configuracion.ConfiguracionViewModel
 import dev.colmenide.app.configuracion.PantallaConfiguracion
 import dev.colmenide.app.configuracion.Paso
+import dev.colmenide.app.editor.RegistroTextMate
 import dev.colmenide.app.espacio.EspacioViewModel
 import dev.colmenide.app.espacio.PantallaEspacio
 import dev.colmenide.app.git.GitViewModel
@@ -35,7 +38,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         val app = Aplicacion.de(this)
         setContent {
-            Tema {
+            val modo by app.ajustes.tema.collectAsStateWithLifecycle()
+            val tamanoLetra by app.ajustes.tamanoLetra.collectAsStateWithLifecycle()
+            val oscuro = when (modo) {
+                ModoTema.OSCURO -> true
+                ModoTema.CLARO -> false
+                ModoTema.SISTEMA -> isSystemInDarkTheme()
+            }
+            LaunchedEffect(oscuro) {
+                RegistroTextMate.usarTema(oscuro)
+                // Iconos de la barra de estado legibles con el tema elegido.
+                val barras = if (oscuro) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(barras, barras)
+            }
+            Tema(oscuro) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val configuracion: ConfiguracionViewModel = viewModel(factory = ConfiguracionViewModel.fabrica(app))
                     val ui by configuracion.ui.collectAsStateWithLifecycle()
@@ -75,6 +91,7 @@ class MainActivity : ComponentActivity() {
                                 alPuente = { navegacion.ir(Pantalla.Puente) },
                                 alVistaPrevia = { navegacion.ir(Pantalla.VistaPrevia(it)) },
                                 alGit = { navegacion.ir(Pantalla.Git(pantalla.proyecto)) },
+                                tamanoLetra = tamanoLetra,
                             )
                             is Pantalla.Git -> PantallaGit(
                                 git,

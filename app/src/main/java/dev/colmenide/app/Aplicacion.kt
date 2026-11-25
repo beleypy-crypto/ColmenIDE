@@ -36,6 +36,9 @@ class Aplicacion : Application() {
         )
     }
 
+    /** Tamaño de letra y tema. */
+    val ajustes: Ajustes by lazy { Ajustes(AlmacenAndroid(this)) }
+
     /** Cambios sin guardar, en la memoria privada de la app. */
     val borradores: Borradores by lazy { Borradores(File(filesDir, "borradores")) }
 

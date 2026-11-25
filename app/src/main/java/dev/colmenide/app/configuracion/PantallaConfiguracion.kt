@@ -115,7 +115,7 @@ fun PantallaConfiguracion(vm: ConfiguracionViewModel) {
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Colores.fondo, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                         .padding(12.dp),
                 )
                 Principal("Copiar el comando") { contexto.copiar(COMANDO_APPS_EXTERNAS) }
@@ -191,7 +191,7 @@ fun PantallaConfiguracion(vm: ConfiguracionViewModel) {
                 color = Colores.error,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Colores.fondo, RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                     .padding(12.dp),
             )
         }

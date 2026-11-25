@@ -22,6 +22,9 @@ object RegistroTextMate {
 
     private var listo = false
 
+    /** Tema que deben tener los editores (se aplica al registrar o al cambiarlo en Ajustes). */
+    @Volatile private var oscuro = true
+
     @Synchronized
     fun asegurar(contexto: Context) {
         if (listo) return
@@ -33,13 +36,15 @@ object RegistroTextMate {
             val fuente = IThemeSource.fromInputStream(assets.open(ruta), ruta, null)
             temas.loadTheme(ThemeModel(fuente, nombre).apply { isDark = oscuro })
         }
-        temas.setTheme(OSCURO)
+        temas.setTheme(if (oscuro) OSCURO else CLARO)
         listo = true
     }
 
     /** Cambia el tema de todos los editores (claro u oscuro). */
+    @Synchronized
     fun usarTema(oscuro: Boolean) {
-        ThemeRegistry.getInstance().setTheme(if (oscuro) OSCURO else CLARO)
+        this.oscuro = oscuro
+        if (listo) ThemeRegistry.getInstance().setTheme(if (oscuro) OSCURO else CLARO)
     }
 
     fun esquema(): EditorColorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())

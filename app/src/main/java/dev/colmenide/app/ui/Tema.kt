@@ -2,6 +2,7 @@ package dev.colmenide.app.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
@@ -30,7 +31,21 @@ private val esquema = darkColorScheme(
     error = Colores.error,
 )
 
+private val esquemaClaro = lightColorScheme(
+    primary = Colores.naranja,
+    onPrimary = Colores.fondo,
+    secondary = Colores.ambar,
+    onSecondary = Colores.fondo,
+    background = Colores.crema,
+    onBackground = Colores.fondo,
+    surface = Color(0xFFFFE7B0),
+    onSurface = Colores.fondo,
+    surfaceVariant = Color(0xFFFFDC8F),
+    onSurfaceVariant = Colores.fondo.copy(alpha = 0.8f),
+    error = Color(0xFFB3261E),
+)
+
 @Composable
-fun Tema(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = esquema, content = content)
+fun Tema(oscuro: Boolean = true, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (oscuro) esquema else esquemaClaro, content = content)
 }

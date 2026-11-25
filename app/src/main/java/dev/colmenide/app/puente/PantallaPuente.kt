@@ -69,7 +69,7 @@ fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit, alAt
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().background(Colores.fondo, RoundedCornerShape(12.dp)).padding(14.dp),
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -103,7 +103,7 @@ fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit, alAt
             val (icono, colorPaso) = when (paso.resultado) {
                 ResultadoPaso.OK -> "✅" to Colores.exito
                 ResultadoPaso.FALLO -> "❌" to Colores.error
-                ResultadoPaso.NO_EJECUTADO -> "⏸" to Colores.crema.copy(alpha = 0.6f)
+                ResultadoPaso.NO_EJECUTADO -> "⏸" to MaterialTheme.colorScheme.onSurfaceVariant
                 ResultadoPaso.INFO -> "ℹ️" to Colores.miel
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
