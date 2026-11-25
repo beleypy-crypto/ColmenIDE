@@ -10,7 +10,7 @@ from puente.protocolo import ErrorPuente
 
 async def test_info(cliente):
     r = await cliente.llamar("puente.info")
-    assert r["version"] == "0.1.0" and r["protocolo"] == 1
+    assert r["version"] == "0.1.1" and r["protocolo"] == 1
     assert isinstance(r["termux"], bool) and r["python"] and r["raiz"]
 
 
@@ -33,7 +33,7 @@ async def test_metodo_desconocido(cliente):
 async def test_dos_clientes_a_la_vez(puente, crear_cliente):
     a, b = await crear_cliente(puente), await crear_cliente(puente)
     ra, rb = await asyncio.gather(a.llamar("puente.info"), b.llamar("puente.info"))
-    assert ra["version"] == rb["version"] == "0.1.0"
+    assert ra["version"] == rb["version"] == "0.1.1"
 
 
 async def test_token_incorrecto_401(puente):
@@ -78,7 +78,7 @@ async def test_operacion_lenta_no_bloquea_otras(puente, cliente):
     puente.enrutador.registrar("t.lento", lento)
     tarea = asyncio.create_task(cliente.llamar("t.lento"))
     await asyncio.sleep(0.05)
-    assert (await cliente.llamar("puente.info"))["version"] == "0.1.0"
+    assert (await cliente.llamar("puente.info"))["version"] == "0.1.1"
     soltar.set()
     await tarea
 

@@ -85,7 +85,7 @@ laterales.
 | `sesiones.senal` | `sesion_id`, `senal` (`INT`\|`TERM`\|`KILL`) | – |
 | `sesiones.cerrar` | `sesion_id` | – |
 | `sesiones.listar` | – | `sesiones` (`sesion_id`, `tipo`, `comando`, `cwd`, `viva`, `codigo_salida`, `creada`, `urls`) |
-| `git.estado` | `repo` | estado del repositorio |
+| `git.estado` | `repo` | estado del repositorio (`rama`, `commit`, `upstream`, `adelante`, `atras`, `cambios`, `fusion_en_curso`, `origen`) |
 | `git.diff` | `repo`, `ruta`, `preparado?` | diferencia |
 | `git.preparar` / `git.quitar` | `repo`, `rutas` | – |
 | `git.commit` | `repo`, `mensaje` | `hash`; `SIN_IDENTIDAD` si falta identidad |

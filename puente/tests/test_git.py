@@ -480,3 +480,30 @@ async def test_comandos_de_lectura_no_toman_bloqueos_opcionales(cliente, puente,
     iniciar = [e for a, e in entornos if "init" in a]
     assert estado and estado[0]["GIT_OPTIONAL_LOCKS"] == "0"
     assert iniciar and "GIT_OPTIONAL_LOCKS" not in iniciar[0]
+
+
+async def test_estado_informa_fusion_en_curso_y_origen(cliente, puente):
+    await cliente.llamar("git.iniciar", repo="p")
+    await identidad(cliente)
+    await confirmar(cliente, "p", "a.txt", "base\n", "base")
+    repo = puente.config.raiz / "p"
+    e = await cliente.llamar("git.estado", repo="p")
+    assert e["fusion_en_curso"] is False and e["origen"] is None
+
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["git", "-C", str(repo), "-c", "user.name=x", "-c", "user.email=x@x", *args],
+            capture_output=True, text=True,
+        )
+
+    git("remote", "add", "origin", "https://example.com/yo/repo.git")
+    git("switch", "-q", "-c", "otra")
+    (repo / "a.txt").write_text("de otra\n")
+    git("commit", "-qam", "otra")
+    git("switch", "-q", "main")
+    (repo / "a.txt").write_text("de main\n")
+    git("commit", "-qam", "main")
+    assert git("merge", "otra").returncode != 0  # conflicto
+    e = await cliente.llamar("git.estado", repo="p")
+    assert e["fusion_en_curso"] is True
+    assert e["origen"] == "https://example.com/yo/repo.git"

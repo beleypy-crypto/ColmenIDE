@@ -322,7 +322,17 @@ class ModuloGit:
         salida, _ = await _ejecutar(
             ["-C", str(repo), "status", "--porcelain=v2", "--branch", "-z"]
         )
-        return parsear_estado(salida)
+        estado = parsear_estado(salida)
+        # Una fusión con conflictos resueltos igual que HEAD no deja cambios, pero hay que hacer commit.
+        fusion, _ = await _ejecutar(
+            ["-C", str(repo), "rev-parse", "-q", "--verify", "MERGE_HEAD"], codigos_ok=(0, 1)
+        )
+        estado["fusion_en_curso"] = bool(fusion.strip())
+        origen, _ = await _ejecutar(
+            ["-C", str(repo), "config", "--get", "remote.origin.url"], codigos_ok=(0, 1)
+        )
+        estado["origen"] = _decodificar(origen).strip() or None
+        return estado
 
     async def _diff(self, params: dict, conexion: "Conexion") -> dict:
         repo = self._carpeta(params)

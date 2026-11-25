@@ -32,7 +32,7 @@ def token(tmp_path, modo=0o600, contenido="secreto\n"):
 def test_version():
     p = ejecutar("--version")
     salida, _ = p.communicate(timeout=10)
-    assert salida.strip() == "puente 0.1.0" and p.returncode == 0
+    assert salida.strip() == "puente 0.1.1" and p.returncode == 0
 
 
 def test_sin_argumentos_es_2():
@@ -78,14 +78,14 @@ def test_arranca_y_responde(tmp_path):
     )
     try:
         linea = p.stdout.readline()
-        assert linea.startswith("puente 0.1.0 escuchando en 127.0.0.1:")
+        assert linea.startswith("puente 0.1.1 escuchando en 127.0.0.1:")
         puerto = int(linea.rsplit(":", 1)[1])
         with connect(
             f"ws://127.0.0.1:{puerto}",
             additional_headers={"Authorization": "Bearer secreto"},
         ) as ws:
             ws.send('{"id": 1, "metodo": "puente.info", "params": {}}')
-            assert '"version": "0.1.0"' in ws.recv(timeout=5)
+            assert '"version": "0.1.1"' in ws.recv(timeout=5)
         p.send_signal(signal.SIGTERM)
         assert p.wait(timeout=10) == 0
     finally:
@@ -112,7 +112,7 @@ def test_pid_y_registro_de_arranque(tmp_path):
         assert p.wait(timeout=10) == 0
         assert not archivo.exists()
         err = p.stderr.read()
-        assert "INFO" in err and "puente 0.1.0 iniciado" in err
+        assert "INFO" in err and "puente 0.1.1 iniciado" in err
         assert "secreto" not in err
     finally:
         if p.poll() is None:
