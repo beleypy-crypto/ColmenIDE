@@ -1,0 +1,155 @@
+package dev.colmenide.app.lsp
+
+import dev.colmenide.app.CanalCambiable
+import dev.colmenide.app.PuenteDePrueba
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.seconds
+
+/** AyudaPython contra el puente real, con un Pyright y un Ruff falsos (PuenteDePrueba.lspFalso). */
+class AyudaPythonTest {
+    private lateinit var hilo: ExecutorCoroutineDispatcher
+    private lateinit var alcance: CoroutineScope
+    private lateinit var puente: PuenteDePrueba.EnMarcha
+    private lateinit var canal: CanalCambiable
+
+    private fun arrancar(conLsp: Boolean = true) = runBlocking {
+        hilo = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        alcance = CoroutineScope(SupervisorJob() + hilo)
+        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp)
+        File(puente.raiz, "p").mkdirs()
+        canal = CanalCambiable(puente)
+        canal.reconectar()
+    }
+
+    @After fun terminar() {
+        alcance.cancel()
+        canal.cerrarTodo()
+        puente.detener()
+        hilo.close()
+    }
+
+    private suspend fun esperar(motivo: String, condicion: suspend () -> Boolean) {
+        try {
+            withTimeout(10.seconds) { while (!condicion()) delay(50) }
+        } catch (e: Exception) {
+            throw AssertionError("No pasó a tiempo: $motivo")
+        }
+    }
+
+    private fun registro() = File(puente.home, "lsp.log").takeIf { it.exists() }?.readLines().orEmpty()
+
+    @Test fun test_abre_y_recibe_diagnosticos_de_ambos() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\nERROR aquí\n")
+        esperar("diagnósticos de Pyright y Ruff") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
+        val lista = ayuda.diagnosticos.value.getValue("p/a.py")
+        assertEquals(setOf("Pyright", "Ruff"), lista.map { it.fuente }.toSet())
+        assertTrue(lista.all { it.linea == 1 && it.columna == 0 })
+        assertEquals(setOf(Severidad.ERROR, Severidad.AVISO), lista.map { it.severidad }.toSet())
+        assertEquals("pyright: error en la línea 2", lista.single { it.fuente == "Pyright" }.mensaje) // solo la primera línea
+        assertEquals(EstadoAyuda.Lista, ayuda.estado.value)
+        // Un archivo que no es .py ni del proyecto no se envía.
+        ayuda.abrir("p/notas.txt", "ERROR")
+        ayuda.abrir("otro/b.py", "ERROR")
+        delay(500)
+        assertEquals(setOf("p/a.py"), ayuda.diagnosticos.value.keys)
+        assertEquals(2, registro().count { "abrir" in it })
+    }
+
+    @Test fun test_los_cambios_actualizan_y_cerrar_limpia() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        ayuda.cambiar("p/a.py", "ERROR\nERROR\n")
+        esperar("cuatro diagnósticos") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 4 }
+        ayuda.cerrar("p/a.py")
+        esperar("sin diagnósticos al cerrar") { ayuda.diagnosticos.value.isEmpty() }
+    }
+
+    @Test fun test_sugerencias_ven_el_ultimo_texto() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance, retardoCambios = 5.seconds)
+        ayuda.abrir("p/a.py", "")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        ayuda.cambiar("p/a.py", "impr")
+        val lista = ayuda.completar("p/a.py", 0, 4)!!
+        assertTrue(lista.toString(), lista.any { it.etiqueta == "visto:impr" })
+        val print = lista.single { it.etiqueta == "print" }
+        assertEquals(TipoSugerencia.FUNCION, print.tipo)
+        assertEquals("(*values) -> None", print.detalle)
+        assertEquals("a", print.orden)
+    }
+
+    @Test fun test_responde_configuracion_con_el_venv() = runBlocking<Unit> {
+        arrancar()
+        val config = File(puente.home, "config-pyright.json")
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("Pyright pidió la configuración") { config.exists() }
+        assertEquals("[null,null]", config.readText().replace(" ", ""))
+        // Tras crear .venv (p. ej. con ▶), al terminar un proceso Pyright vuelve a preguntar.
+        File(puente.raiz, "p/.venv/bin").mkdirs()
+        File(puente.raiz, "p/.venv/bin/python").writeText("")
+        config.delete()
+        canal.llamar("sesiones.abrir", kotlinx.serialization.json.buildJsonObject {
+            put("tipo", kotlinx.serialization.json.JsonPrimitive("proceso"))
+            put("comando", kotlinx.serialization.json.JsonPrimitive("true"))
+            put("cwd", kotlinx.serialization.json.JsonPrimitive("p"))
+        })
+        esperar("Pyright volvió a pedir la configuración") { config.exists() && config.readText().contains("pythonPath") }
+        val ruta = File(puente.raiz, "p").canonicalPath
+        assertTrue(config.readText(), config.readText().contains("$ruta/.venv/bin/python"))
+    }
+
+    @Test fun test_sin_servidores_no_rompe() = runBlocking<Unit> {
+        arrancar(conLsp = false)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "ERROR\n")
+        esperar("avisa de que no está instalada") { ayuda.estado.value is EstadoAyuda.NoInstalada }
+        assertTrue((ayuda.estado.value as EstadoAyuda.NoInstalada).mensaje.contains("Ajustes"))
+        assertNull(ayuda.completar("p/a.py", 0, 1))
+        ayuda.cambiar("p/a.py", "otra cosa\n")
+        ayuda.cerrar("p/a.py")
+        delay(300)
+        assertTrue(ayuda.diagnosticos.value.isEmpty())
+    }
+
+    @Test fun test_reconexion_reabre_los_documentos() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "ERROR\n")
+        esperar("diagnósticos") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
+        ayuda.cambiar("p/a.py", "ERROR\nERROR\n")
+        esperar("cambio aplicado") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 4 }
+        canal.reconectar()
+        esperar("se reabrió en los servidores nuevos") { registro().count { "abrir" in it } == 4 }
+        esperar("con el último texto") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 4 }
+        assertEquals(EstadoAyuda.Lista, ayuda.estado.value)
+    }
+
+    @Test fun test_detener_para_los_servidores() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        ayuda.detener()
+        assertEquals(EstadoAyuda.Inactiva, ayuda.estado.value)
+        assertNull(ayuda.completar("p/a.py", 0, 0))
+    }
+}
