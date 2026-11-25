@@ -10,7 +10,7 @@ el chat junto con el número de la fila.
 | # | Qué hacer | Qué debe pasar | ✅ / ❌ |
 |---|-----------|----------------|:------:|
 | 0.1 | Instala `ColmenIDE-1.0.0.apk` encima de la versión anterior (sin desinstalar) | Se instala sin perder la configuración | |
-| 0.2 | Abre ColmenIDE | Aparece el paso nuevo **Elige tus lenguajes** (paso 9 de 9) | |
+| 0.2 | Abre ColmenIDE | Aparece el paso nuevo **Elige tus lenguajes** (paso 9 de 9). La primera vez se actualiza el puente a la 0.1.1: si tenías terminales abiertas en Termux, se cierran (solo esta vez) | |
 | 0.3 | En ese paso, instala **JavaScript** (o el que quieras) y luego pulsa **Terminar** | Ves la salida de la instalación; al acabar dice «JavaScript instalado.» | |
 
 Consejo: Java, C++ y Rust ocupan bastante (350–600 MB cada uno). Instálalos
@@ -89,7 +89,7 @@ personal**: en GitHub, Settings → Developer settings → Personal access token
 
 | # | Qué hacer | Qué debe pasar | ✅ / ❌ |
 |---|-----------|----------------|:------:|
-| 6.1 | **Ajustes → Cuenta de Git**: pon tu usuario y el token | Se guarda; el token no se vuelve a mostrar | |
+| 6.1 | **Ajustes → Cuenta de Git**: servidor `github.com`, tu usuario y el token | Se guarda; el token no se vuelve a mostrar (solo se envía a ese servidor y por HTTPS) | |
 | 6.2 | En Inicio, **Clonar** → pega la dirección `https://github.com/…/….git` | Se ve el progreso y se abre el proyecto | |
 | 6.3 | Cambia un archivo y abre **Git** (icono de rama, o menú «⋮» → Git) | El archivo aparece en «Cambios» | |
 | 6.4 | Tócalo | Se ve el diff en verde y rojo | |
@@ -99,6 +99,8 @@ personal**: en GitHub, Settings → Developer settings → Personal access token
 | 6.8 | Toca la rama → crea `prueba` → vuelve a `main` | Cambia de rama | |
 | 6.9 | En un proyecto sin Git, abre Git | «Este proyecto todavía no usa Git» con **Iniciar Git** | |
 | 6.10 | Borra la cuenta en Ajustes y haz Push | Termina con un aviso que explica que falta usuario y token (no se queda colgado) | |
+| 6.11 | Provoca un conflicto (cambia la misma línea en GitHub y en la tablet) y haz Pull | El archivo sale «En conflicto»; lo arreglas en el editor, «Marcar como resuelto» y «Hacer commit» termina la fusión | |
+| 6.12 | **Clonar** un repositorio grande y pulsa **Cancelar** | Se detiene y no deja una carpeta a medias | |
 
 ## 7. Lenguajes y ajustes
 
@@ -108,7 +110,8 @@ personal**: en GitHub, Settings → Developer settings → Personal access token
 | 7.2 | Instala uno, sal de la app a mitad y vuelve | Sigue instalando y al acabar avisa | |
 | 7.3 | Quita uno que no uses | Pide confirmación y lo quita | |
 | 7.4 | **Ajustes → Tamaño de letra** | El editor y la terminal cambian de tamaño | |
-| 7.5 | **Tema → Claro**, luego **El del teléfono** | Toda la app y el editor cambian de colores; todo se lee bien | |
+| 7.5 | **Tema → Claro**, luego **El del teléfono** | Toda la app y el editor cambian de colores; todo se lee bien (títulos, «Instalado», avisos) | |
+| 7.6 | Instala un lenguaje y pulsa **Cancelar** a mitad | Se detiene y lo avisa | |
 
 ## 8. Resistencia
 
