@@ -15,9 +15,9 @@ sus resultados (sobre todo del editor elegido en el plan 1).
 | 2 | [Puente](2026-11-24-plan-2-puente.md) | Puente en Python (archivos, sesiones PTY, Git, paquetes) empaquetado como `puente.pyz`, probado en Linux | — | Hecho |
 | 3 | [Conexión](2026-11-24-plan-3-conexion.md) | App ColmenIDE con icono, configuración guiada de Termux (`allow-external-apps`, permiso `RUN_COMMAND`, procesos secundarios, batería Samsung, paquetes base), instalación y arranque automático del puente, cliente WebSocket y pantalla **Puente** con **Probar** y registro | 2 | Hecho: ColmenIDE 0.1.1 funciona en la tablet (configuración y Probar); faltan las pruebas de resistencia |
 | 4 | [Proyectos y editor](2026-11-24-plan-4-proyectos-y-editor.md) | Proyectos, explorador, pestañas, editor Sora, barra de teclas, autoguardado con conflictos | 3 | Hecho (0.2.0) |
-| 5 | [Terminal y ejecución](2026-11-24-plan-5-terminal-y-ejecucion.md) | Terminal integrada, botón ▶ Ejecutar con la detección de §6.4, vista previa web | 4 | En curso |
-| 6 | Git | Panel Git (§6.1) y credenciales con token HTTPS | 4, 5 | Pendiente |
-| 7 | Lenguajes y ajustes | Gestor de lenguajes (§6.5), ajustes (letra, tema, estado del puente) | 4, 5 | Pendiente |
+| 5 | [Terminal y ejecución](2026-11-24-plan-5-terminal-y-ejecucion.md) | Terminal integrada, botón ▶ Ejecutar con la detección de §6.4, vista previa web | 4 | Hecho (0.3.0) |
+| 6 | [Git](2026-11-24-plan-6-git.md) | Panel Git (§6.1), clonar y credenciales con token HTTPS cifradas | 4, 5 | Hecho (0.4.0) |
+| 7 | [Lenguajes y ajustes](2026-11-24-plan-7-lenguajes-y-ajustes.md) | Gestor de lenguajes (§6.5), ajustes (letra, tema, cuenta de Git, puente), prueba de humo y [lista de comprobación 1.0](../../pruebas/2026-11-24-prueba-de-colmenide-1.0.md) | 4, 5 | Hecho (1.0.0) |
 
 Al final de los planes 3 a 7 se entrega un APK instalable para probarlo en el
 teléfono.

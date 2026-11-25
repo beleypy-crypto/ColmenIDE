@@ -1,0 +1,124 @@
+# Prueba de ColmenIDE 1.0
+
+Esta lista sirve para probar toda la app en tu Galaxy Tab A9+. No hace falta
+hacerla de una vez: marca cada fila con ✅ o ❌. Si algo falla, abre la pantalla
+**Puente** (el punto de color de Inicio), pulsa **Copiar registro** y pégalo en
+el chat junto con el número de la fila.
+
+## 0. Instalar
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 0.1 | Instala `ColmenIDE-1.0.0.apk` encima de la versión anterior (sin desinstalar) | Se instala sin perder la configuración | |
+| 0.2 | Abre ColmenIDE | Aparece el paso nuevo **Elige tus lenguajes** (paso 9 de 9) | |
+| 0.3 | En ese paso, instala **JavaScript** (o el que quieras) y luego pulsa **Terminar** | Ves la salida de la instalación; al acabar dice «JavaScript instalado.» | |
+
+Consejo: Java, C++ y Rust ocupan bastante (350–600 MB cada uno). Instálalos
+cuando los vayas a usar, desde **Ajustes → Lenguajes**.
+
+## 1. Inicio y proyectos
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 1.1 | Mira la parte de arriba | «ColmenIDE», el estado del puente con un punto verde «Conectado» y el engranaje de Ajustes | |
+| 1.2 | **Nuevo proyecto** → nombre `hola py` → plantilla **Python** | Se abre el proyecto con `main.py` | |
+| 1.3 | Vuelve atrás y crea `web react` con **React con Vite** | Se crea con `package.json`, `src/App.jsx`… | |
+| 1.4 | Intenta crear un proyecto llamado `.oculto` o `a/b` | No deja: explica por qué | |
+| 1.5 | Menú «⋮» de un proyecto → **Renombrar** y luego **Borrar** | Funcionan; borrar pide confirmación con el nombre | |
+
+## 2. Explorador y editor
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 2.1 | En la tablet, el explorador está fijo a la izquierda; toca el icono de menú para ocultarlo y mostrarlo | Se oculta y vuelve | |
+| 2.2 | Mantén pulsada la carpeta `src` → **Nuevo archivo aquí** → `util.py` | Se crea y se abre en una pestaña | |
+| 2.3 | Escribe código con el Teclado Samsung (y Gboard si lo tienes): `def suma(a, b):` + Enter | Sin letras duplicadas ni autocorrección; sangría automática; el cierre `)` se salta si ya está | |
+| 2.4 | Mira el resaltado en Python, JavaScript (`App.jsx`), JSON, HTML y CSS | Cada uno con sus colores | |
+| 2.5 | Con el teclado abierto, usa la barra de teclas: Tab, flechas, `{ }`, Inicio/Fin, ↶ ↷ | Funcionan; la barra se desliza de lado | |
+| 2.6 | Pulsa **Ctrl** en la barra y luego `z` en el teclado | Deshace. **Ctrl** + `f` abre Buscar | |
+| 2.7 | **Buscar y reemplazar**: busca una palabra, usa ↑ ↓, «Uno» y «Todos»; prueba «.*» con `(` | Cuenta «1 de N»; con `(` y «.*» avisa de que la expresión no es válida | |
+| 2.8 | Abre varias pestañas, cámbialas y ciérralas con «×» | La activa se ve en ámbar; «●» si no está guardado | |
+| 2.9 | Abre una imagen o un archivo binario (si tienes uno) | Explica que no es texto, sin cerrarse | |
+
+## 3. Guardado sin perder nada
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 3.1 | Escribe algo y espera 2 s | Arriba pasa de «Sin guardar» a «Guardado» | |
+| 3.2 | Escribe algo y, enseguida, cierra ColmenIDE desde Recientes. Ábrela y entra en el proyecto | El archivo se reabre solo con el aviso «Se recuperaron cambios…» y tu texto | |
+| 3.3 | Con un archivo abierto (sin cambios), cámbialo desde la terminal: `echo "# hola" >> main.py` | El editor se actualiza solo en 1–2 s | |
+| 3.4 | Escribe en un archivo y, sin esperar, cámbialo desde la terminal | Aparece «Este archivo cambió fuera del editor…» con «Usar la del disco» / «Conservar la mía» | |
+| 3.5 | Renombra la carpeta que contiene un archivo abierto | La pestaña sigue al archivo con el nombre nuevo | |
+
+## 4. Terminal
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 4.1 | Botón **Terminal** de la barra de arriba (una vez: media pantalla; otra: completa; otra: oculta) | El panel cambia de tamaño | |
+| 4.2 | «+» → toca la terminal y escribe `ls -la` + Enter | Sale el listado con colores | |
+| 4.3 | Escribe `python3` y prueba `print("ñ 😀")`; luego **Ctrl** (barra) + `d` | Se ve bien; Ctrl+D sale de Python | |
+| 4.4 | Lanza `top` y pulsa **Ctrl** + `c` | Se detiene | |
+| 4.5 | Usa las flechas ↑ ↓ de la barra en la terminal | Recorren el historial de órdenes | |
+| 4.6 | Arrastra hacia abajo con el dedo en una terminal con mucha salida (`seq 1 2000`) | Se ve lo anterior; al escribir vuelve abajo | |
+| 4.7 | Deja `ping -c 60 127.0.0.1` corriendo, sal a la pantalla de inicio de Android 1 minuto y vuelve | Sigue corriendo y no falta salida | |
+| 4.8 | Copiar y Pegar del panel | Copia todo el texto; pega en la terminal | |
+
+## 5. ▶ Ejecutar
+
+| # | Proyecto | Qué debe pasar | ✅ / ❌ |
+|---|----------|----------------|:------:|
+| 5.1 | `hola py` (Python), con `main.py` abierto, pulsa ▶ | Pestaña «▶ main.py» con «¡Hola desde ColmenIDE!» y «Terminó bien (código 0)» | |
+| 5.2 | Un script que pide datos: `nombre = input("¿Nombre? ")` + `print(nombre)` | Puedes escribir la respuesta en la terminal | |
+| 5.3 | Proyecto **JavaScript (Node.js)** | `node index.js` muestra el saludo | |
+| 5.4 | Proyecto **Web con Express** | La primera vez hace `npm install`; luego aparece «Hay una web en marcha en http://127.0.0.1:3000» | |
+| 5.5 | Toca **Ver la vista previa** | Se ve la página con el saludo | |
+| 5.6 | Proyecto **React con Vite** | `npm install` y `npm run dev`; la vista previa muestra el contador y funciona al tocarlo | |
+| 5.7 | Proyecto **Web estática** | Arranca un servidor en el puerto 8000 y la vista previa enseña la página | |
+| 5.8 | **Detener** en un proceso que sigue vivo (p. ej. el servidor de Vite) | Se para | |
+| 5.9 | Proyecto **Java** (con Java instalado) | Compila y muestra el saludo | |
+| 5.10 | Proyecto **C++** (con C++ instalado) | CMake compila y ejecuta `./build/main` | |
+| 5.11 | Proyecto **Rust** (con Rust instalado) | `cargo run` compila y ejecuta | |
+| 5.12 | Un archivo suelto con espacios en el nombre, p. ej. `mi script.py` | Se ejecuta sin errores de comillas | |
+| 5.13 | En la vista previa, toca un enlace a una web de internet | Se abre en el navegador del teléfono, no dentro de ColmenIDE | |
+
+## 6. Git
+
+Para esto necesitas un repositorio en GitHub (puede ser vacío) y un **token
+personal**: en GitHub, Settings → Developer settings → Personal access tokens →
+«Fine-grained», con permiso de escritura en ese repositorio.
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 6.1 | **Ajustes → Cuenta de Git**: pon tu usuario y el token | Se guarda; el token no se vuelve a mostrar | |
+| 6.2 | En Inicio, **Clonar** → pega la dirección `https://github.com/…/….git` | Se ve el progreso y se abre el proyecto | |
+| 6.3 | Cambia un archivo y abre **Git** (icono de rama, o menú «⋮» → Git) | El archivo aparece en «Cambios» | |
+| 6.4 | Tócalo | Se ve el diff en verde y rojo | |
+| 6.5 | **Preparar**, escribe un mensaje y **Hacer commit** | Si es la primera vez, pide nombre y correo y luego hace el commit | |
+| 6.6 | **Push** | La salida dice que subió; en GitHub se ve el commit | |
+| 6.7 | Cambia algo en GitHub (web) y pulsa **Pull** | Llega el cambio y el editor lo muestra | |
+| 6.8 | Toca la rama → crea `prueba` → vuelve a `main` | Cambia de rama | |
+| 6.9 | En un proyecto sin Git, abre Git | «Este proyecto todavía no usa Git» con **Iniciar Git** | |
+| 6.10 | Borra la cuenta en Ajustes y haz Push | Termina con un aviso que explica que falta usuario y token (no se queda colgado) | |
+
+## 7. Lenguajes y ajustes
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 7.1 | **Ajustes → Lenguajes** | Los cinco lenguajes con su estado; Python dice «Lo usa ColmenIDE» | |
+| 7.2 | Instala uno, sal de la app a mitad y vuelve | Sigue instalando y al acabar avisa | |
+| 7.3 | Quita uno que no uses | Pide confirmación y lo quita | |
+| 7.4 | **Ajustes → Tamaño de letra** | El editor y la terminal cambian de tamaño | |
+| 7.5 | **Tema → Claro**, luego **El del teléfono** | Toda la app y el editor cambian de colores; todo se lee bien | |
+
+## 8. Resistencia
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 8.1 | Bloquea la tablet 5 minutos con un servidor corriendo y desbloquéala | Se reconecta sola; el servidor sigue y la terminal tiene toda la salida | |
+| 8.2 | Cierra Termux desde Recientes | ColmenIDE vuelve a arrancar el puente al reconectar | |
+| 8.3 | Reinicia la tablet y abre ColmenIDE | Se conecta sola (las terminales anteriores ya no existen; es normal) | |
+| 8.4 | Gira la tablet con el teclado abierto | No se pierde nada; la terminal se ajusta al ancho | |
+
+## Resultados
+
+*(Se completará con tus respuestas.)*
