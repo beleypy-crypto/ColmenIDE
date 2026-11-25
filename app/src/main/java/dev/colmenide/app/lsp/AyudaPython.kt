@@ -99,7 +99,11 @@ class AyudaPython(
     private val senal = Channel<Unit>(Channel.CONFLATED)
     private var arranque: Job? = null
     private var clienteDelPuente: ClientePuente? = null
-    private var reintentos = 0
+    /** Servidores que el puente dijo que no están instalados (hasta [reintentar]). */
+    private val noInstalados = mutableSetOf<String>()
+    private var mensajeNoInstalado: String? = null
+    private val reintentos = mutableMapOf<String, Int>()
+    private val inicios = mutableMapOf<String, Long>()
 
     private val _estado = MutableStateFlow<EstadoAyuda>(EstadoAyuda.Inactiva)
     val estado: StateFlow<EstadoAyuda> = _estado.asStateFlow()
@@ -237,6 +241,23 @@ class AyudaPython(
         }
     }
 
+    /**
+     * Vuelve a intentar arrancar lo que falte (p. ej. tras instalar «Ayuda para Python» o si se
+     * cerró varias veces). No hace nada si ya está todo en marcha o no hay ningún .py abierto.
+     */
+    fun reintentar() {
+        alcance.launch {
+            val hayDocs = cerrojo.withLock {
+                noInstalados.clear()
+                reintentos.clear()
+                docs.isNotEmpty()
+            }
+            if (!hayDocs) return@launch
+            if (_estado.value is EstadoAyuda.NoInstalada || _estado.value is EstadoAyuda.Fallo) _estado.value = EstadoAyuda.Inactiva
+            asegurarArranque()
+        }
+    }
+
     /** Para los servidores (al salir del proyecto). */
     suspend fun detener() {
         trabajos.forEach { it.cancel() }
@@ -258,16 +279,22 @@ class AyudaPython(
 
     // --- Arranque ---------------------------------------------------------
 
+    private fun faltan(): List<String> = SERVIDORES.filter { it !in clientes && it !in noInstalados }
+
+    /** Arranca los servidores que falten (cada uno por su cuenta: si muere uno, el otro sigue). */
     private suspend fun asegurarArranque() {
         val trabajo = cerrojo.withLock {
-            if (clientes.isNotEmpty() || _estado.value is EstadoAyuda.NoInstalada) return
+            if (faltan().isEmpty()) return
             arranque?.takeIf { it.isActive } ?: alcance.launch { arrancar() }.also { arranque = it }
         }
         trabajo.join()
     }
 
     private suspend fun reiniciar() {
-        val viejos = cerrojo.withLock { clientes.values.toList().also { clientes.clear(); porServidor.clear() } }
+        val viejos = cerrojo.withLock {
+            noInstalados.clear()
+            clientes.values.toList().also { clientes.clear(); porServidor.clear() }
+        }
         viejos.forEach { dejar(it) }
         publicarDiagnosticos()
         _estado.value = EstadoAyuda.Inactiva
@@ -275,17 +302,24 @@ class AyudaPython(
     }
 
     private suspend fun arrancar() {
-        _estado.value = EstadoAyuda.Arrancando
-        var noInstalado: String? = null
+        val (lista, ninguno) = cerrojo.withLock { faltan() to clientes.isEmpty() }
+        if (ninguno) _estado.value = EstadoAyuda.Arrancando
         var fallo: String? = null
-        for (nombre in SERVIDORES) {
+        for (nombre in lista) {
             val c = ClienteLsp(canal, nombre, proyecto, alcance) { metodo, params -> responder(nombre, metodo, params) }
             try {
                 c.iniciar(::parametrosDeInicio)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ErrorPuente) {
-                if (e.codigo == "NO_INSTALADO") noInstalado = e.message else fallo = e.message
+                if (e.codigo == "NO_INSTALADO") {
+                    cerrojo.withLock {
+                        noInstalados += nombre
+                        mensajeNoInstalado = e.message
+                    }
+                } else {
+                    fallo = e.message
+                }
                 runCatching { c.detener() }
                 continue
             } catch (e: Exception) {
@@ -296,14 +330,15 @@ class AyudaPython(
             escuchar(c)
             val abiertos = cerrojo.withLock {
                 clientes[nombre] = c
+                inicios[nombre] = System.currentTimeMillis()
                 docs.keys.toList()
             }
             abiertos.forEach { ruta -> runCatching { abrirEn(c, ruta) } }
         }
-        val hay = cerrojo.withLock { clientes.isNotEmpty() }
+        val (hay, todosFaltan, mensaje) = cerrojo.withLock { Triple(clientes.isNotEmpty(), noInstalados.size == SERVIDORES.size, mensajeNoInstalado) }
         _estado.value = when {
             hay -> EstadoAyuda.Lista
-            noInstalado != null -> EstadoAyuda.NoInstalada(noInstalado)
+            todosFaltan -> EstadoAyuda.NoInstalada(mensaje ?: "No está instalada la ayuda para Python.")
             else -> EstadoAyuda.Fallo(fallo ?: "No se pudo iniciar la ayuda para Python.")
         }
     }
@@ -336,12 +371,19 @@ class AyudaPython(
         }
         if (!seguia) return
         publicarDiagnosticos()
-        // Se vuelve a arrancar unas pocas veces (p. ej. si Android lo mató por memoria).
-        if (reintentos++ < MAX_REINTENTOS && cerrojo.withLock { docs.isNotEmpty() && clientes.isEmpty() }) {
+        // Se vuelve a arrancar (p. ej. si Android lo mató por memoria), pero no sin fin: si se
+        // cierra una y otra vez nada más arrancar, se deja y se avisa. Tras 2 min vivo, se olvida.
+        val (otraVez, hayDocs) = cerrojo.withLock {
+            val vivo = System.currentTimeMillis() - (inicios[c.servidor] ?: 0L)
+            val n = if (vivo > 120_000) 0 else reintentos[c.servidor] ?: 0
+            reintentos[c.servidor] = n + 1
+            (n < MAX_REINTENTOS) to docs.isNotEmpty()
+        }
+        if (otraVez && hayDocs) {
             delay(1.seconds)
             asegurarArranque()
-        } else if (cerrojo.withLock { clientes.isEmpty() }) {
-            _estado.value = EstadoAyuda.Fallo("La ayuda para Python se cerró.")
+        } else if (!otraVez && cerrojo.withLock { clientes.isEmpty() }) {
+            _estado.value = EstadoAyuda.Fallo("La ayuda para Python se cerró varias veces seguidas.")
         }
     }
 

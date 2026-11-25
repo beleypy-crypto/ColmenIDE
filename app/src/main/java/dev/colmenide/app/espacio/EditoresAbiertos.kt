@@ -15,6 +15,7 @@ import dev.colmenide.app.editor.LenguajeConAyuda
 import dev.colmenide.app.editor.regiones
 import dev.colmenide.app.lsp.AyudaPython
 import dev.colmenide.app.lsp.Diagnostico
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticsContainer
 import kotlinx.coroutines.CoroutineScope
 
 /** Ctrl y Alt de la barra, compartidos por el editor y (en el plan 5) la terminal. */
@@ -38,6 +39,11 @@ class EditoresAbiertos(
     private val rutas = mutableMapOf<EditorCodigo, String>()
     private var cargando = false
     private var diagnosticos: Map<String, List<Diagnostico>> = emptyMap()
+    /**
+     * Regiones de cada editor en un contenedor que se desplaza con lo que se escribe (el que Sora
+     * crea al invalidar no se desplaza): así el subrayado sigue a su código hasta el próximo aviso.
+     */
+    private val propios = mutableMapOf<EditorCodigo, DiagnosticsContainer>()
 
     /** Ayuda para Python del proyecto (sugerencias de Pyright); `null` si no hay. */
     @Volatile var ayuda: AyudaPython? = null
@@ -60,7 +66,7 @@ class EditoresAbiertos(
     /** Libera los editores de pestañas que ya no están abiertas. */
     fun retener(abiertas: Collection<String>) {
         (editores.keys - abiertas.toSet()).forEach { ruta ->
-            editores.remove(ruta)?.let { rutas.remove(it); it.release() }
+            editores.remove(ruta)?.let { rutas.remove(it); propios.remove(it); it.release() }
             revisiones.remove(ruta)
         }
     }
@@ -89,10 +95,16 @@ class EditoresAbiertos(
         revisiones[doc.ruta] = doc.revisionDisco
         rutas[e] = doc.ruta
         // Sora pide los problemas al proveedor cada vez que se invalidan (ponerDiagnosticos).
-        e.registerDiagnosticProvider { contenedor ->
-            rutas[e]?.let { ruta -> contenedor.addDiagnostics(regiones(e.text, diagnosticos[ruta].orEmpty())) }
-        }
-        e.subscribeAlways(ContentChangeEvent::class.java) {
+        e.registerDiagnosticProvider { contenedor -> propios[e]?.let { contenedor.addDiagnostics(it.regions) } }
+        aplicarDiagnosticos(e, doc.ruta)
+        e.subscribeAlways(ContentChangeEvent::class.java) { ev ->
+            propios[e]?.let { propio ->
+                when (ev.action) {
+                    ContentChangeEvent.ACTION_INSERT -> propio.shiftOnInsert(ev.changeStart.index, ev.changeEnd.index)
+                    ContentChangeEvent.ACTION_DELETE -> propio.shiftOnDelete(ev.changeStart.index, ev.changeEnd.index)
+                }
+                if (propio.regions.isNotEmpty()) e.invalidateDiagnostics()
+            }
             if (!cargando) rutas[e]?.let { ruta -> alEditar(ruta, e.text.toString()) }
         }
         e.interceptor = interceptor@{ texto ->
@@ -117,7 +129,9 @@ class EditoresAbiertos(
     }
 
     private fun aplicarDiagnosticos(e: EditorCodigo, ruta: String) {
-        if (diagnosticos[ruta].isNullOrEmpty() && e.diagnostics == null) return
+        val lista = diagnosticos[ruta].orEmpty()
+        if (lista.isEmpty() && propios[e]?.regions.isNullOrEmpty()) return
+        propios[e] = DiagnosticsContainer().also { it.addDiagnostics(regiones(e.text, lista)) }
         e.invalidateDiagnostics()
     }
 

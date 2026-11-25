@@ -7,7 +7,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** Qué hace ▶ Ejecutar. [preparacion] (instalar dependencias) se ofrece antes, si existe. */
-data class PlanEjecucion(val titulo: String, val comando: String, val preparacion: String? = null)
+data class PlanEjecucion(
+    val titulo: String,
+    val comando: String,
+    val preparacion: String? = null,
+    /** Lo que se le enseña a la persona en vez de [preparacion] (sin la comprobación de uv). */
+    val explicacion: String? = null,
+)
 
 private val SEGURO = Regex("^[A-Za-z0-9_./+=:,@%-]+$")
 
@@ -82,7 +88,12 @@ fun detectarEjecucion(archivos: Set<String>, activo: String?, leer: (String) -> 
             } else {
                 null
             }
-            return PlanEjecucion(titulo, pythonDelVenv(archivos, principal), preparacion)
+            return PlanEjecucion(
+                titulo,
+                pythonDelVenv(archivos, principal),
+                preparacion,
+                explicacion = preparacion?.let { "uv pip install -r requirements.txt" },
+            )
         }
     }
     if ("index.html" in archivos) return PlanEjecucion("▶ Servidor web", "python -m http.server 8000 --bind 127.0.0.1")

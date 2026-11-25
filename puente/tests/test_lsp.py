@@ -193,11 +193,13 @@ async def test_limite_de_servidores(entorno, monkeypatch):
     from puente import lsp
 
     monkeypatch.setattr(lsp, "MAX_SERVIDORES", 2)
-    _, cliente, _ = entorno
+    servidor, cliente, _ = entorno
+    for nombre in ("b", "c"):
+        (servidor.config.raiz / nombre).mkdir()
     await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo")
-    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo")
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="b")
     with pytest.raises(ErrorRemoto) as e:
-        await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo")
+        await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="c")
     assert e.value.codigo == "DEMASIADOS"
 
 
@@ -219,3 +221,13 @@ def test_comandos_por_defecto(tmp_path, monkeypatch):
     assert comandos_por_defecto(modulos)["pyright"] == [
         str(bin_ / "node"), str(Path(modulos / "pyright" / "langserver.index.js")), "--stdio"
     ]
+
+
+async def test_volver_a_iniciar_para_el_anterior(entorno):
+    _, cliente, _ = entorno
+    primero = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    segundo = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
+    assert primero != segundo
+    await cliente.esperar_evento("lsp.terminado", lambda p: p["lsp_id"] == primero)
+    await cliente.llamar("lsp.enviar", lsp_id=segundo, mensaje={"jsonrpc": "2.0", "id": 3, "method": "eco", "params": {}})
+    await cliente.esperar_evento("lsp.mensaje", lambda p: p["mensaje"].get("id") == 3)

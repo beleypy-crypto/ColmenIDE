@@ -14,6 +14,8 @@ import dev.colmenide.app.proyectos.InicioViewModel
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +58,11 @@ class EspacioViewModel(
     private val _arbolCargado = MutableStateFlow(false)
     val arbolCargado: StateFlow<Boolean> = _arbolCargado.asStateFlow()
     private val io = Dispatchers.IO.limitedParallelism(1)
+    /**
+     * Para terminar de cerrar (guardar, parar Pyright y Ruff) aunque el ViewModel ya no exista:
+     * en onCleared viewModelScope ya está cancelado y no ejecutaría nada.
+     */
+    private val alcanceCierre = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _ayuda = MutableStateFlow<AyudaPython?>(null)
     /** Sugerencias y errores de Python del proyecto abierto (Pyright y Ruff en Termux). */
@@ -78,10 +85,16 @@ class EspacioViewModel(
             viewModelScope.launch {
                 var avisado = false
                 ayuda.estado.collect {
-                    if (it is EstadoAyuda.NoInstalada && !avisado) {
-                        avisado = true
-                        _aviso.value = "Para tener sugerencias y errores al escribir Python, instala " +
+                    val texto = when (it) {
+                        is EstadoAyuda.NoInstalada -> "Para tener sugerencias y errores al escribir Python, instala " +
                             "«Ayuda para Python» en Ajustes → Lenguajes."
+                        is EstadoAyuda.Fallo -> "La ayuda para Python no funciona ahora: ${it.mensaje} " +
+                            "Se volverá a intentar al volver a este proyecto."
+                        else -> null
+                    }
+                    if (texto != null && !avisado) {
+                        avisado = true
+                        _aviso.value = texto
                     }
                 }
             },
@@ -144,7 +157,7 @@ class EspacioViewModel(
         trabajos = emptyList()
         val cierre = Cierre(_pestanas.value.abiertas, vigilancia)
         vigilancia = null
-        _ayuda.value?.let { a -> viewModelScope.launch { a.detener() } }
+        _ayuda.value?.let { a -> alcanceCierre.launch { a.detener() } }
         _ayuda.value = null
         _proyecto.value = null
         arbolActual = null
@@ -164,7 +177,7 @@ class EspacioViewModel(
 
     fun cerrarProyecto() {
         val c = soltarProyecto() ?: return
-        viewModelScope.launch { terminarCierre(c) }
+        alcanceCierre.launch { terminarCierre(c) }
     }
 
     /** El proyecto se va a renombrar o borrar desde Inicio: si es el abierto, se cierra y se espera a guardarlo. */

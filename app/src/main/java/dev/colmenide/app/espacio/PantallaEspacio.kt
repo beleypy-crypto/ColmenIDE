@@ -146,7 +146,11 @@ fun PantallaEspacio(
     LaunchedEffect(tamanoLetra) { editores.tamanoLetra = tamanoLetra }
     val ayuda by vm.ayuda.collectAsStateWithLifecycle()
     val diagnosticos by remember(ayuda) { ayuda?.diagnosticos ?: MutableStateFlow(emptyMap()) }.collectAsStateWithLifecycle()
-    LaunchedEffect(editores, ayuda) { editores.ayuda = ayuda }
+    LaunchedEffect(editores, ayuda) {
+        editores.ayuda = ayuda
+        // Al volver al proyecto (p. ej. tras instalar «Ayuda para Python» en Ajustes), se reintenta.
+        ayuda?.reintentar()
+    }
     LaunchedEffect(editores, diagnosticos) { editores.ponerDiagnosticos(diagnosticos) }
     var verProblemas by remember { mutableStateOf(false) }
     LaunchedEffect(terminales) { terminales.urls.collect { urlNueva = it } }
@@ -331,7 +335,7 @@ fun PantallaEspacio(
         AlertDialog(
             onDismissRequest = { planPendiente = null },
             title = { Text("¿Instalar las dependencias?") },
-            text = { Text("Este proyecto tiene dependencias. ¿Instalarlas antes de ejecutar?\n\n${plan.preparacion}") },
+            text = { Text("Este proyecto tiene dependencias. ¿Instalarlas antes de ejecutar?\n\n${plan.explicacion ?: plan.preparacion}") },
             confirmButton = {
                 TextButton(onClick = {
                     planPendiente = null

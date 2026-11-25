@@ -2,6 +2,7 @@ package dev.colmenide.app.lsp
 
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -110,6 +111,10 @@ class ClienteLsp(
                     cancelar(id)
                     throw ErrorLsp(-32800, "$servidor no respondió a $metodo a tiempo.")
                 }
+        } catch (e: CancellationException) {
+            // Quien preguntó ya no lo quiere (p. ej. se siguió escribiendo): que el servidor no trabaje en balde.
+            cancelar(id)
+            throw e
         } finally {
             pendientes.remove(id)
         }

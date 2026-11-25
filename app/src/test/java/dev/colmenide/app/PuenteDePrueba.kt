@@ -125,7 +125,11 @@ object PuenteDePrueba {
         |    elif m == "textDocument/didChange":
         |        uri = p["textDocument"]["uri"]
         |        textos[uri] = p["contentChanges"][-1]["text"]
+        |        if "MORIR_" + nombre.upper() in textos[uri]:
+        |            sys.exit(1)
         |        publicar(uri)
+        |    elif m == "${'$'}/cancelRequest":
+        |        anotar(nombre + " cancelar")
         |    elif m == "textDocument/didClose":
         |        textos.pop(p["textDocument"]["uri"], None)
         |    elif m == "textDocument/completion":

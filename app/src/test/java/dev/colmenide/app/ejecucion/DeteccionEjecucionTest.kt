@@ -125,6 +125,8 @@ class DeteccionEjecucionTest {
         val plan = detectar(setOf("requirements.txt", "main.py"))!!
         assertEquals(conUv("$CREAR_VENV && .venv/bin/python main.py"), plan.comando)
         assertEquals(conUv("$CREAR_VENV && uv pip install -r requirements.txt"), plan.preparacion)
+        // El diálogo muestra algo legible, no la orden completa con la comprobación de uv.
+        assertEquals("uv pip install -r requirements.txt", plan.explicacion)
     }
 
     @Test fun test_requirements_con_venv_no_pregunta() {

@@ -154,4 +154,28 @@ class AyudaPythonTest {
         assertEquals(EstadoAyuda.Inactiva, ayuda.estado.value)
         assertNull(ayuda.completar("p/a.py", 0, 0))
     }
+
+    @Test fun test_si_muere_solo_pyright_se_rearranca() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        ayuda.cambiar("p/a.py", "MORIR_PYRIGHT\n")
+        esperar("Pyright vuelve a abrir el archivo") { registro().count { it.startsWith("pyright abrir") } == 2 }
+        esperar("sugerencias otra vez") { ayuda.completar("p/a.py", 0, 2, texto = "ab") != null }
+    }
+
+    @Test fun test_tras_instalar_se_puede_reintentar() = runBlocking<Unit> {
+        arrancar()
+        val prefijo = File(puente.home, "prefijo")
+        File(prefijo, "lib/node_modules/pyright/langserver.index.js").delete()
+        File(prefijo, "bin/ruff").delete()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "ERROR\n")
+        esperar("no instalada") { ayuda.estado.value is EstadoAyuda.NoInstalada }
+        PuenteDePrueba.lspFalso(puente.home) // «se instala»
+        ayuda.reintentar()
+        esperar("lista tras reintentar") { ayuda.estado.value == EstadoAyuda.Lista }
+        esperar("diagnósticos") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
+    }
 }

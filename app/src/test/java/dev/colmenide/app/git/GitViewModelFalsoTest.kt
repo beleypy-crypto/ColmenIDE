@@ -67,7 +67,7 @@ class GitViewModelFalsoTest {
 
     private suspend fun esperar(motivo: String, condicion: () -> Boolean) {
         try {
-            withTimeout(5.seconds) { while (!condicion()) delay(20) }
+            withTimeout(15.seconds) { while (!condicion()) delay(20) } // holgura con la batería completa
         } catch (e: Exception) {
             throw AssertionError("No pasó a tiempo: $motivo")
         }

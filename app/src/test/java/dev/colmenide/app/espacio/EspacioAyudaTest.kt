@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertTrue
+import androidx.lifecycle.viewmodel.initializer
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -82,5 +83,25 @@ class EspacioAyudaTest {
         vm.abrirArchivo("p/b.py".also { File(puente.raiz, it).writeText("y = 2\n") })
         delay(800)
         assertTrue(vm.aviso.value == null)
+    }
+
+    private fun servidoresVivos(): Int {
+        val p = ProcessBuilder("pgrep", "-f", File(puente.home, "lsp_falso.py").path).start()
+        return p.inputStream.bufferedReader().readLines().count { it.isNotBlank() }.also { p.waitFor() }
+    }
+
+    @Test fun test_al_destruirse_para_los_servidores() = runBlocking<Unit> {
+        arrancar(conLsp = true)
+        val almacen = androidx.lifecycle.ViewModelStore()
+        val vm = androidx.lifecycle.ViewModelProvider.create(
+            almacen,
+            androidx.lifecycle.viewmodel.viewModelFactory { initializer { EspacioViewModel(canal, Borradores(temporal.newFolder())) } },
+        )[EspacioViewModel::class]
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("diagnósticos") { vm.diags("p/a.py").size == 2 }
+        assertTrue(servidoresVivos() == 2)
+        kotlinx.coroutines.withContext(Dispatchers.Main) { almacen.clear() }
+        esperar("servidores parados") { servidoresVivos() == 0 }
     }
 }

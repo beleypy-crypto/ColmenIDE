@@ -13,7 +13,7 @@ import os
 import secrets
 import shutil
 import signal
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -52,9 +52,9 @@ class ServidorLsp:
     nombre: str
     proc: asyncio.subprocess.Process
     conexion: "Conexion"
+    proyecto: Path
     lectora: asyncio.Task | None = None
     descartados: int = 0
-    tareas: set[asyncio.Task] = field(default_factory=set)
 
 
 class ModuloLsp:
@@ -88,6 +88,10 @@ class ModuloLsp:
         cwd = resolver(self._servidor.config.raiz, proyecto)
         if not cwd.is_dir():
             raise ErrorPuente("NO_EXISTE", "El proyecto no existe.")
+        # La app vuelve a pedir el mismo servidor si se reabre: el anterior sobra.
+        for viejo in [v for v in self._vivos.values() if v.nombre == nombre and v.proyecto == cwd and v.conexion is conexion]:
+            self._matar(viejo)
+            self._vivos.pop(viejo.id, None)
         if len(self._vivos) >= MAX_SERVIDORES:
             raise ErrorPuente("DEMASIADOS", "Hay demasiados servidores de lenguaje abiertos.")
         try:
@@ -103,7 +107,7 @@ class ModuloLsp:
             raise ErrorPuente("NO_INSTALADO", NO_INSTALADO)
         except OSError as e:
             raise ErrorPuente("INTERNO", f"No se pudo iniciar {nombre}: {e.strerror or e}.")
-        s = ServidorLsp(secrets.token_hex(8), nombre, proc, conexion)
+        s = ServidorLsp(secrets.token_hex(8), nombre, proc, conexion, cwd)
         self._vivos[s.id] = s
         conexion.al_cerrar.append(lambda: self._matar(s))
         s.lectora = asyncio.get_running_loop().create_task(self._leer(s))
