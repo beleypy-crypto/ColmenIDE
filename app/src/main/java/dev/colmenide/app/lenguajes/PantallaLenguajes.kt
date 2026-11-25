@@ -1,5 +1,10 @@
 package dev.colmenide.app.lenguajes
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import android.widget.Toast
+import android.content.ClipboardManager
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +59,7 @@ fun ListaLenguajes(vm: LenguajesViewModel, terminales: TerminalesViewModel) {
     val revision by terminales.revision.collectAsStateWithLifecycle()
     var quitando by remember { mutableStateOf<Lenguaje?>(null) }
     var instalando by remember { mutableStateOf<Lenguaje?>(null) }
+    val contexto = LocalContext.current
     val enCurso = ui.enCurso
     LaunchedEffect(enCurso?.sesion) {
         if (enCurso != null) terminales.seguir(enCurso.sesion, "pkg · ${enCurso.lenguaje}")
@@ -67,6 +73,23 @@ fun ListaLenguajes(vm: LenguajesViewModel, terminales: TerminalesViewModel) {
             ) {
                 Text(aviso, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
                 TextButton(onClick = vm::descartarAviso) { Text("Cerrar") }
+            }
+        }
+        ui.salidaFallida?.let { salida ->
+            Column(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Qué dijo pkg", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        contexto.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Salida de pkg", salida))
+                        Toast.makeText(contexto, "Salida copiada.", Toast.LENGTH_SHORT).show()
+                    }) { Text("Copiar") }
+                }
+                Box(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                    Text(salida, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         if (!ui.cargado) Text("Leyendo qué lenguajes hay instalados…")

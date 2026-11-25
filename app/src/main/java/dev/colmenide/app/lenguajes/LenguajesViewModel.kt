@@ -9,6 +9,7 @@ import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
 import dev.colmenide.app.terminal.SesionesRemotas
 import dev.colmenide.app.terminal.TipoSesion
+import dev.colmenide.app.terminal.quitarAnsi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,8 @@ data class UiLenguajes(
     val cargado: Boolean = false,
     val enCurso: Operacion? = null,
     val aviso: String? = null,
+    /** Lo que escribió `pkg` en la última operación que falló (sin colores), para ver por qué. */
+    val salidaFallida: String? = null,
 )
 
 /** Gestor de lenguajes. Una instalación sigue en Termux aunque se cierre la app; al volver se retoma. */
@@ -49,7 +52,7 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
 
     fun quitar(id: String) = operar(id, instalando = false)
 
-    fun descartarAviso() = _ui.update { it.copy(aviso = null) }
+    fun descartarAviso() = _ui.update { it.copy(aviso = null, salidaFallida = null) }
 
     private fun operar(id: String, instalando: Boolean) {
         viewModelScope.launch {
@@ -60,7 +63,7 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
             intentar {
                 val sesion = if (instalando) lenguajes.instalar(id) else lenguajes.quitar(id)
                 val op = Operacion(id, instalando, sesion)
-                _ui.update { it.copy(enCurso = op, aviso = null) }
+                _ui.update { it.copy(enCurso = op, aviso = null, salidaFallida = null) }
                 seguir(op)
             }
         }
@@ -109,6 +112,8 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
             val s = lista.firstOrNull { it.id == op.sesion }
             codigo = if (s == null) DESAPARECIDA else if (!s.viva) s.codigoSalida ?: -1 else null
         }
+        // Mientras la sesión sigue en el puente se guarda su salida: es lo que explica el fallo.
+        val salida = if (codigo != null && codigo != 0 && codigo != DESAPARECIDA) runCatching { ultimaSalida(op.sesion) }.getOrNull() else null
         runCatching { cargar() }
         val lenguaje = _ui.value.lenguajes.firstOrNull { it.id == op.lenguaje }
         val nombre = lenguaje?.nombre ?: op.lenguaje
@@ -121,8 +126,18 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
             op.instalando -> "No se pudo instalar $nombre (código $codigo). Mira la salida y revisa la conexión a internet."
             else -> "No se pudo quitar $nombre (código $codigo). Mira la salida."
         }
-        _ui.update { it.copy(enCurso = null, aviso = aviso) }
+        _ui.update { it.copy(enCurso = null, aviso = aviso, salidaFallida = salida) }
     }
+
+    /** Las últimas líneas que escribió la sesión, sin colores. */
+    private suspend fun ultimaSalida(sesion: String): String? =
+        quitarAnsi(String(sesiones.adjuntar(sesion).historial, Charsets.UTF_8))
+            .replace("\r", "")
+            .lines()
+            .dropLastWhile { it.isBlank() }
+            .takeLast(60)
+            .joinToString("\n")
+            .takeIf { it.isNotBlank() }
 
     private suspend fun cargar() {
         val lista = lenguajes.catalogo()

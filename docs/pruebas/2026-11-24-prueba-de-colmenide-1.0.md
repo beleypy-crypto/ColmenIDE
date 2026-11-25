@@ -144,6 +144,31 @@ Instala `ColmenIDE-1.1.0.apk` encima. La primera vez el puente se actualiza a la
 | 9.13 | Sin la ayuda instalada, abre un `.py` | Aviso una vez: «…instala «Ayuda para Python» en Ajustes → Lenguajes». Se siguen sugiriendo palabras del archivo | |
 | 9.14 | **Ajustes → Lenguajes → JavaScript** | Ahora incluye `npm`; si dice «no instalado», instálalo otra vez (antes npm podía faltar) | |
 
+## 10. Novedades de la 1.2 (editor de Python completo)
+
+Instala `ColmenIDE-1.2.0.apk` encima. El puente se actualiza a la 0.1.3 (las terminales
+abiertas en Termux se cierran solo esta vez). **Pyright ya no se usa**: ahora son **Pyrefly**
+y **Ruff**, que se instalan con `pkg` (sin Node ni npm).
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 10.1 | **Ajustes → Lenguajes → Ayuda para Python → Instalar** (≈ 80 MB) | Instala `pyrefly` y `ruff`; al acabar dice «Ayuda para Python instalado.» | |
+| 10.2 | Si falla, mira la tarjeta «Qué dijo pkg» | Se ve la salida del error (y puedes **Copiar**) | |
+| 10.3 | Abre `test.py` en un proyecto sin `.venv` | Aparece `.venv` solo (se crea con uv) y los errores salen en 1–3 s | |
+| 10.4 | Escribe `import langchain` (sin tenerlo instalado) | Subrayado rojo; en «Problemas» dice «Cannot find module `langchain`» | |
+| 10.5 | Toca ese problema → **Instalar con uv** (revisa el nombre) | Se instala en una pestaña; al terminar el error desaparece **sin cerrar el archivo** | |
+| 10.6 | Escribe `imp` | Sale `import` en la lista; también `from`, `def`… | |
+| 10.7 | Escribe `os.` y luego `os.pa` | Salen `path`, `pardir`…; tocar una la escribe | |
+| 10.8 | Escribe `Pa` y elige `Path` (de `pathlib`) | Escribe `Path` **y añade `from pathlib import Path` arriba**; «deshacer» quita las dos cosas | |
+| 10.9 | Escribe `import ` o `from os import ` | Salen nombres de módulos / de `os` sin escribir nada más | |
+| 10.10 | Tras instalar un paquete con `uv add paquete` en la terminal, escribe `import paquete` | No marca error (Pyrefly ve el `.venv` nuevo) | |
+| 10.11 | Imports sin usar: toca el problema | Ofrece «Remove unused import»; al aplicarlo se quita la línea | |
+| 10.12 | Menú «⋮» → **Dar formato (Ruff)** con código mal espaciado (`x=1`, `def f( a,b ):`) | Queda `x = 1`, `def f(a, b):` | |
+| 10.13 | Menú «⋮» → **Ordenar imports** y **Arreglar todo (Ruff)** | Ordena / quita lo que sobra | |
+| 10.14 | Cursor sobre `print` → menú «⋮» → **Información del símbolo** | Ventana con el tipo y la documentación | |
+| 10.15 | Cursor sobre una función tuya → **Ir a la definición** | El cursor salta a su `def` (si es de otro archivo del proyecto, lo abre) | |
+| 10.16 | Sin la ayuda instalada, escribe `imp` o `pri` | Aun así salen `import`, `print`… (palabras clave de Python) | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*
