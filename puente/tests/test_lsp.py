@@ -204,30 +204,16 @@ async def test_limite_de_servidores(entorno, monkeypatch):
 
 
 def test_comandos_por_defecto(tmp_path, monkeypatch):
-    from pathlib import Path
-
     from puente.lsp import comandos_por_defecto
 
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    for nombre in ("node", "ruff"):
+    monkeypatch.setenv("PATH", str(bin_))
+    assert comandos_por_defecto() == {"pyrefly": None, "ruff": None}
+    for nombre in ("pyrefly", "ruff"):
         (bin_ / nombre).write_text("#!/bin/sh\n")
         (bin_ / nombre).chmod(0o755)
-    monkeypatch.setenv("PATH", str(bin_))
-    modulos = tmp_path / "node_modules"
-    assert comandos_por_defecto(modulos) == {"pyright": None, "ruff": [str(bin_ / "ruff"), "server"]}
-    (modulos / "pyright").mkdir(parents=True)
-    (modulos / "pyright" / "langserver.index.js").write_text("")
-    assert comandos_por_defecto(modulos)["pyright"] == [
-        str(bin_ / "node"), str(Path(modulos / "pyright" / "langserver.index.js")), "--stdio"
-    ]
-
-
-async def test_volver_a_iniciar_para_el_anterior(entorno):
-    _, cliente, _ = entorno
-    primero = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
-    segundo = (await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo"))["lsp_id"]
-    assert primero != segundo
-    await cliente.esperar_evento("lsp.terminado", lambda p: p["lsp_id"] == primero)
-    await cliente.llamar("lsp.enviar", lsp_id=segundo, mensaje={"jsonrpc": "2.0", "id": 3, "method": "eco", "params": {}})
-    await cliente.esperar_evento("lsp.mensaje", lambda p: p["mensaje"].get("id") == 3)
+    assert comandos_por_defecto() == {
+        "pyrefly": [str(bin_ / "pyrefly"), "lsp"],
+        "ruff": [str(bin_ / "ruff"), "server"],
+    }

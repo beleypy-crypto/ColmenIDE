@@ -1,7 +1,6 @@
-"""Paquetes de lenguajes: estado con ``dpkg-query`` e instalación con ``pkg`` (y npm)."""
+"""Paquetes de lenguajes: estado con ``dpkg-query`` e instalación con ``pkg``."""
 
 import asyncio
-import json
 import os
 import shlex
 import signal
@@ -20,13 +19,10 @@ CATALOGO: dict[str, list[str]] = {
     "java": ["openjdk-21", "maven", "gradle"],
     "cpp": ["clang", "cmake", "make"],
     "rust": ["rust"],
-    # Sugerencias y errores al escribir Python: Ruff (pkg) y Pyright (npm).
-    "ayuda-python": ["ruff", "nodejs-lts", "npm"],
+    # Sugerencias, errores, arreglos y formato de Python: Pyrefly (tipos) y Ruff (lint y formato).
+    # Los dos son nativos y salen de pkg: no hace falta Node ni npm.
+    "ayuda-python": ["pyrefly", "ruff"],
 }
-# Paquetes globales de npm de cada entrada (no son de dpkg).
-CATALOGO_NPM: dict[str, list[str]] = {"ayuda-python": ["pyright"]}
-# Al quitar solo se quita lo propio: Node pertenece a JavaScript.
-QUITAR_PKG: dict[str, list[str]] = {"ayuda-python": ["ruff"]}
 REQUERIDOS = {"python"}  # el puente corre sobre Python
 
 # Sin esto dpkg puede detenerse a preguntar por archivos de configuración.
@@ -100,31 +96,16 @@ class ModuloPaquetes:
                 pass
         await proc.communicate()
 
-    def _npm_instalados(self) -> dict[str, tuple[str, int]]:
-        """paquete npm global -> (versión, KiB) de los que tienen package.json."""
-        base = self._servidor.config.dir_node_modules
-        hallados: dict[str, tuple[str, int]] = {}
-        for nombre in sorted({p for ps in CATALOGO_NPM.values() for p in ps}):
-            carpeta = base / nombre
-            try:
-                datos = json.loads((carpeta / "package.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            version = datos.get("version") if isinstance(datos, dict) else None
-            hallados[nombre] = (str(version or ""), _tamano_kib(carpeta))
-        return hallados
-
     async def _catalogo(self, params: dict, conexion: "Conexion") -> dict:
         instalados = await self._consultar()
-        npm = await asyncio.to_thread(self._npm_instalados)
         lenguajes = []
         for id_, paquetes in CATALOGO.items():
-            globales = CATALOGO_NPM.get(id_, [])
             presentes = [instalados[p] for p in paquetes if p in instalados]
-            presentes_npm = [npm[p] for p in globales if p in npm]
-            if globales:
-                partes = [f"Pyright {npm['pyright'][0]}" if "pyright" in npm else None,
-                          f"Ruff {instalados['ruff'][0]}" if "ruff" in instalados else None]
+            if id_ == "ayuda-python":
+                partes = [
+                    f"Pyrefly {instalados['pyrefly'][0]}" if "pyrefly" in instalados else None,
+                    f"Ruff {instalados['ruff'][0]}" if "ruff" in instalados else None,
+                ]
                 version = " · ".join(p for p in partes if p) or None
             else:
                 primero = instalados.get(paquetes[0])
@@ -132,10 +113,10 @@ class ModuloPaquetes:
             lenguajes.append(
                 {
                     "id": id_,
-                    "paquetes": [*paquetes, *globales],
-                    "instalado": len(presentes) == len(paquetes) and len(presentes_npm) == len(globales),
+                    "paquetes": list(paquetes),
+                    "instalado": len(presentes) == len(paquetes),
                     "version": version,
-                    "tamano_kib": sum(kib for _, kib in presentes) + sum(kib for _, kib in presentes_npm),
+                    "tamano_kib": sum(kib for _, kib in presentes),
                 }
             )
         return {"lenguajes": lenguajes}
@@ -151,17 +132,7 @@ class ModuloPaquetes:
 
     def _lanzar(self, accion: str, id_: str, conexion: "Conexion") -> dict:
         config = self._servidor.config
-        globales = CATALOGO_NPM.get(id_, [])
-        if accion == "install":
-            comando = shlex.join([config.comando_pkg, accion, "-y", *OPCIONES_DPKG, *CATALOGO[id_]])
-            if globales:
-                comando += " && " + shlex.join([config.comando_npm, "install", "-g", *globales])
-        else:
-            comando = shlex.join(
-                [config.comando_pkg, accion, "-y", *OPCIONES_DPKG, *QUITAR_PKG.get(id_, CATALOGO[id_])]
-            )
-            if globales:
-                comando = shlex.join([config.comando_npm, "uninstall", "-g", *globales]) + "; " + comando
+        comando = shlex.join([config.comando_pkg, accion, "-y", *OPCIONES_DPKG, *CATALOGO[id_]])
         sid = self._servidor.sesiones.abrir(
             tipo="proceso",
             comando=comando,
@@ -182,25 +153,6 @@ class ModuloPaquetes:
                 f"{id_.capitalize()} no se puede quitar: el puente lo necesita para funcionar.",
             )
         return self._lanzar("uninstall", id_, conexion)
-
-
-def _tamano_kib(carpeta: Path) -> int:
-    total = 0
-    pendientes = [carpeta]
-    while pendientes:
-        try:
-            with os.scandir(pendientes.pop()) as it:
-                for entrada in it:
-                    try:
-                        if entrada.is_dir(follow_symlinks=False):
-                            pendientes.append(Path(entrada.path))
-                        else:
-                            total += entrada.stat(follow_symlinks=False).st_size
-                    except OSError:
-                        continue
-        except OSError:
-            continue
-    return total // 1024
 
 
 def registrar(servidor: "Servidor") -> None:

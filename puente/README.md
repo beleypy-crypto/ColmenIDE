@@ -95,9 +95,9 @@ laterales.
 | `git.iniciar` | `repo` | – (crea la carpeta si falta; rama `main`) |
 | `git.clonar` | `url`, `destino`, `credenciales?` (`{usuario, token}`) | `sesion_id` (proceso) |
 | `git.push` / `git.pull` | `repo`, `credenciales?` (`{usuario, token}`) | `sesion_id` (proceso) |
-| `paquetes.catalogo` | – | `lenguajes` (`instalado`, `version`, `tamano_kib`, …): `python` (python, uv), `javascript` (nodejs-lts, npm), `java`, `cpp`, `rust` y `ayuda-python` (ruff, nodejs-lts, npm + `npm install -g pyright`) |
-| `paquetes.instalar` / `paquetes.quitar` | `lenguaje` | `sesion_id` (proceso); quitar Python da `REQUERIDO_POR_PUENTE`; quitar `ayuda-python` quita pyright y ruff, no Node |
-| `lsp.iniciar` | `servidor` (`pyright`\|`ruff`), `proyecto` | `lsp_id`, `ruta` (carpeta absoluta del proyecto); `NO_INSTALADO` si falta la ayuda para Python |
+| `paquetes.catalogo` | – | `lenguajes` (`instalado`, `version`, `tamano_kib`, …): `python` (python, uv), `javascript` (nodejs-lts, npm), `java`, `cpp`, `rust` y `ayuda-python` (pyrefly y ruff, los dos de `pkg`: sin Node ni npm) |
+| `paquetes.instalar` / `paquetes.quitar` | `lenguaje` | `sesion_id` (proceso); quitar Python da `REQUERIDO_POR_PUENTE`; quitar `ayuda-python` quita pyrefly y ruff |
+| `lsp.iniciar` | `servidor` (`pyrefly`\|`ruff`), `proyecto` | `lsp_id`, `ruta` (carpeta absoluta del proyecto); `NO_INSTALADO` si falta la ayuda para Python |
 | `lsp.enviar` | `lsp_id`, `mensaje` (objeto JSON-RPC; se escribe en el orden recibido) | – |
 | `lsp.detener` | `lsp_id` | – |
 
@@ -114,7 +114,7 @@ Notas de comportamiento:
   lectura llegan con código `INTERNO` y un mensaje en español.
 - `archivos.cambio` no informa de los temporales `.puente-*.tmp` del propio puente.
 - Un servidor LSP pertenece a la conexión que lo arrancó: al cerrarse esta se
-  mata (máximo 6 vivos). Pyright se lanza con `node …/pyright/langserver.index.js --stdio`.
+  mata (máximo 6 vivos). Pyrefly se lanza con `pyrefly lsp` y Ruff con `ruff server`.
 - `pkg` se ejecuta con `-y` y `--force-confdef --force-confold` (sin preguntas de dpkg).
 - Toda sesión lleva `UV_PYTHON_DOWNLOADS=never` y `UV_PYTHON_PREFERENCE=only-system`
   (salvo que ya existan): en Android uv solo puede usar el Python de Termux.

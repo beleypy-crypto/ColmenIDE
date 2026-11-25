@@ -29,19 +29,17 @@ MAX_SERVIDORES = 6
 MAX_CUERPO = 64 * 1024 * 1024
 TIEMPO_ESCRITURA = 10.0
 NO_INSTALADO = (
-    "No está instalada la ayuda para Python (Pyright y Ruff). "
+    "No está instalada la ayuda para Python (Pyrefly y Ruff). "
     "Instálala en Ajustes → Lenguajes."
 )
 
 
-def comandos_por_defecto(dir_node_modules: Path) -> dict[str, list[str] | None]:
+def comandos_por_defecto() -> dict[str, list[str] | None]:
     """Cómo se lanza cada servidor; ``None`` si no está instalado."""
-    node = shutil.which("node")
-    pyright = dir_node_modules / "pyright" / "langserver.index.js"
+    pyrefly = shutil.which("pyrefly")
     ruff = shutil.which("ruff")
     return {
-        # Con node directamente: no depende de cómo resuelva Android el «#!» del guion.
-        "pyright": [node, str(pyright), "--stdio"] if node and pyright.is_file() else None,
+        "pyrefly": [pyrefly, "lsp"] if pyrefly else None,
         "ruff": [ruff, "server"] if ruff else None,
     }
 
@@ -72,7 +70,7 @@ class ModuloLsp:
         config = self._servidor.config
         if config.comandos_lsp is not None:
             return config.comandos_lsp
-        return comandos_por_defecto(config.dir_node_modules)
+        return comandos_por_defecto()
 
     async def _iniciar(self, params: dict, conexion: "Conexion") -> dict:
         nombre = params["servidor"]

@@ -25,11 +25,6 @@ def _shell_por_defecto() -> str:
     return f"{prefijo}/bin/bash" if prefijo else "/bin/bash"
 
 
-def _node_modules_por_defecto() -> Path:
-    """Carpeta de los paquetes globales de npm en Termux (``npm root -g``)."""
-    return Path(os.environ.get("PREFIX", "/usr")) / "lib" / "node_modules"
-
-
 @dataclass
 class Config:
     token: str
@@ -45,9 +40,7 @@ class Config:
     shell: str = field(default_factory=_shell_por_defecto)
     comando_pkg: str = "pkg"
     comando_dpkg_query: str = "dpkg-query"
-    comando_npm: str = "npm"
-    dir_node_modules: Path = field(default_factory=_node_modules_por_defecto)
-    # nombre -> argv (None = no instalado). Por defecto: pyright y ruff de Termux.
+    # nombre -> argv (None = no instalado). Por defecto: pyrefly y ruff de Termux.
     comandos_lsp: dict[str, list[str] | None] | None = None
 
 
