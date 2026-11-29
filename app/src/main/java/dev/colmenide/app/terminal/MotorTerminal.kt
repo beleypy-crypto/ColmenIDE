@@ -58,6 +58,21 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
         }
     }
 
+    /**
+     * El texto de la línea que pasa por la fila [fila] de la pantalla (0 = la primera; negativas =
+     * historial). Si la línea era más larga que la pantalla y se partió, se junta entera.
+     */
+    fun linea(fila: Int): String {
+        val pantalla = emulador.screen
+        val primera = -pantalla.activeTranscriptRows
+        if (fila < primera || fila >= filas) return ""
+        var inicio = fila
+        while (inicio > primera && pantalla.getLineWrap(inicio - 1)) inicio--
+        var fin = fila
+        while (fin < filas - 1 && pantalla.getLineWrap(fin)) fin++
+        return pantalla.getSelectedText(0, inicio, columnas, fin).trimEnd()
+    }
+
     /** Empieza de cero con la salida guardada por el puente (al adjuntar o resincronizar). */
     fun reiniciar(historial: ByteArray) {
         emulador = nuevo()

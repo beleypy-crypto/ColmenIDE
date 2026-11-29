@@ -72,4 +72,16 @@ class MotorTerminalTest {
         motor.recibir("\u001b[999;999H\u001b[?1049h\u001b[r\u001b[1;1r".toByteArray())
         motor.texto()
     }
+
+    @Test fun test_linea_de_una_fila_y_lineas_partidas() {
+        motor.recibir("uno\r\ndos\r\n".toByteArray())
+        assertEquals("uno", motor.linea(0))
+        assertEquals("dos", motor.linea(1))
+        val larga = "File \"/data/data/com.termux/files/home/proyectos/demo/main.py\", line 12"
+        motor.recibir((larga + "\r\n").toByteArray())
+        // 40 columnas: la línea ocupa dos filas; tocar cualquiera de las dos da la línea entera.
+        assertEquals(larga, motor.linea(2))
+        assertEquals(larga, motor.linea(3))
+        assertEquals("", motor.linea(99))
+    }
 }

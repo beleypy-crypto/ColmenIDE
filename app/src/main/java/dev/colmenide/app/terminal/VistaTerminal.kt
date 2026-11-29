@@ -33,6 +33,11 @@ class VistaTerminal(context: Context) : View(context) {
     /** Ctrl y Alt encendidos en la barra de teclas (se apagan con [alConsumirModificadores]). */
     var modificadores: () -> Modificadores = { Modificadores() }
     var alConsumirModificadores: () -> Unit = {}
+    /**
+     * Al tocar una línea de la terminal recibe su texto; si devuelve `true` (era un error con
+     * archivo y línea y se va a abrir), el toque no abre el teclado.
+     */
+    var alTocarLinea: ((String) -> Boolean)? = null
 
     var motor: MotorTerminal? = null
         set(valor) {
@@ -60,6 +65,12 @@ class VistaTerminal(context: Context) : View(context) {
         override fun onDown(e: MotionEvent) = true
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
+            val m = motor
+            val fila = filaTocada(e.y, renderizador.fontLineSpacing, filaSuperior)
+            if (m != null && fila != null) {
+                val texto = m.linea(fila)
+                if (texto.isNotBlank() && alTocarLinea?.invoke(texto) == true) return true
+            }
             requestFocus()
             context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this@VistaTerminal, 0)
             return true

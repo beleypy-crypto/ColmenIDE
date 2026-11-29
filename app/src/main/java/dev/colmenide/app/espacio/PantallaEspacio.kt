@@ -92,6 +92,9 @@ import dev.colmenide.app.teclas.BarraTeclas
 import dev.colmenide.app.teclas.Modificadores
 import dev.colmenide.app.teclas.Tecla
 import dev.colmenide.app.teclas.atajoEditor
+import dev.colmenide.app.terminal.elegirArchivo
+import dev.colmenide.app.terminal.rutaEnProyecto
+import dev.colmenide.app.terminal.ubicacionEn
 import dev.colmenide.app.terminal.PanelTerminales
 import dev.colmenide.app.terminal.TerminalesViewModel
 import dev.colmenide.app.terminal.VistaTerminal
@@ -222,6 +225,23 @@ fun PantallaEspacio(
         }
     }
     LaunchedEffect(terminales) { terminales.urls.collect { urlNueva = it } }
+
+    /** Abre el archivo y la línea de un error tocado en la terminal; `false` si no había ninguno. */
+    fun abrirDesdeTerminal(texto: String): Boolean {
+        val u = ubicacionEn(texto) ?: return false
+        val candidata = rutaEnProyecto(u.ruta, proyecto) ?: return false
+        alcance.launch {
+            val ruta = elegirArchivo(candidata, vm.indiceProyecto())
+            if (ruta == null) {
+                Toast.makeText(contexto, "No encuentro «${u.ruta}» en el proyecto.", Toast.LENGTH_SHORT).show()
+            } else {
+                if (vm.panel.value == Panel.COMPLETO) vm.panel.value = Panel.MITAD
+                irA = Ubicacion.EnProyecto(ruta, u.linea - 1, (u.columna ?: 1) - 1)
+                vm.abrirArchivo(ruta)
+            }
+        }
+        return true
+    }
 
 
     fun lanzar(plan: PlanEjecucion, comando: String) {
@@ -370,7 +390,10 @@ fun PantallaEspacio(
                         vm = terminales,
                         teclas = teclas,
                         tamanoLetra = tamanoLetra - 1,
-                        alVista = { vistaTerminal = it },
+                        alVista = { v ->
+                            vistaTerminal = v
+                            v?.alTocarLinea = ::abrirDesdeTerminal
+                        },
                         alEnfocar = { terminalEnfocada = it },
                         alOcultar = {
                             terminalEnfocada = false

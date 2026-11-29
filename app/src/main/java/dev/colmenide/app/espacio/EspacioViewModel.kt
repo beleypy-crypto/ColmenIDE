@@ -308,6 +308,14 @@ class EspacioViewModel(
         return plan
     }
 
+    /** Todos los archivos del proyecto abierto (para abrir por nombre y desde la terminal). */
+    suspend fun indiceProyecto(): List<String> {
+        val nombre = _proyecto.value ?: return emptyList()
+        var rutas = emptyList<String>()
+        intentar { rutas = archivos.indice(nombre) }
+        return rutas
+    }
+
     fun avisar(texto: String) {
         _aviso.value = texto
     }
