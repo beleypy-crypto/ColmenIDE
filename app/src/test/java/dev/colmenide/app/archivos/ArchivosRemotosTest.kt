@@ -96,7 +96,8 @@ class ArchivosRemotosTest {
             b.resultados,
         )
         assertEquals(false, b.truncado)
-        assertEquals(listOf("p/main.py", "p/src/util.py"), archivos.indice("p"))
+        assertEquals(Indice(listOf("p/main.py", "p/src/util.py"), false), archivos.indice("p"))
+        assertEquals(Indice(listOf("p/main.py"), true), archivos.indice("p", limite = 1))
         assertEquals(1, archivos.reemplazar("p", "hola", "chao", OpcionesBusqueda(mayusculas = true, palabra = true)))
         assertEquals("😀 chao\nadiós\n", File(puente.raiz, "p/main.py").readText())
         try {

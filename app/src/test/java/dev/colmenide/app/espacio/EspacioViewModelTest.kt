@@ -212,7 +212,7 @@ class EspacioViewModelTest {
         vm.abrirArchivo("p/a.py")
         esperar("a.py abierto") { vm.documentos.value.containsKey("p/a.py") }
         vm.editar("p/a.py", "a = 1  # mío\n") // sin guardar todavía
-        assertEquals(3, vm.reemplazarEnProyecto("1", "7", dev.colmenide.app.archivos.OpcionesBusqueda()))
+        assertEquals(3, vm.reemplazarEnProyecto("1", "7", dev.colmenide.app.archivos.OpcionesBusqueda()).getOrThrow())
         assertEquals("a = 7  # mío\n", File(puente.raiz, "p/a.py").readText())
         assertEquals("b = 7\n", File(puente.raiz, "p/b.py").readText())
         val doc = vm.documentos.value.getValue("p/a.py")
@@ -224,11 +224,23 @@ class EspacioViewModelTest {
     @Test fun test_buscar_e_indice_del_proyecto() = runBlocking<Unit> {
         val vm = vm()
         vm.abrirProyecto("p")
-        val b = vm.buscarEnProyecto("= 1", dev.colmenide.app.archivos.OpcionesBusqueda())!!
+        val b = vm.buscarEnProyecto("= 1", dev.colmenide.app.archivos.OpcionesBusqueda()).getOrThrow()
         assertEquals(listOf("p/a.py", "p/b.py", "p/src/c.py"), b.resultados.map { it.ruta })
-        assertEquals(listOf("p/a.py", "p/b.py", "p/src/c.py"), vm.indiceProyecto())
-        assertNull(vm.buscarEnProyecto("(", dev.colmenide.app.archivos.OpcionesBusqueda(regex = true)))
-        assertTrue(vm.aviso.value!!.contains("expresión regular"))
+        assertEquals(listOf("p/a.py", "p/b.py", "p/src/c.py"), vm.indiceProyecto().archivos)
+        // El error vuelve a quien buscó (el diálogo lo muestra), no al aviso de detrás.
+        val error = vm.buscarEnProyecto("(", dev.colmenide.app.archivos.OpcionesBusqueda(regex = true)).exceptionOrNull()
+        assertTrue(error!!.message!!.contains("expresión regular"))
+        assertNull(vm.aviso.value)
+        assertTrue(vm.reemplazarEnProyecto("(a)", "\\2", dev.colmenide.app.archivos.OpcionesBusqueda(regex = true)).isFailure)
+    }
+
+    @Test fun test_existe_archivo() = runBlocking<Unit> {
+        val vm = vm()
+        vm.abrirProyecto("p")
+        assertTrue(vm.existeArchivo("p/src/c.py"))
+        assertFalse(vm.existeArchivo("p/src"))
+        assertFalse(vm.existeArchivo("p/nada.py"))
+        assertFalse(vm.existeArchivo("p/nada/x.py"))
     }
 
     @Test fun test_cambio_mientras_no_hay_conexion_se_recarga() = runBlocking<Unit> {

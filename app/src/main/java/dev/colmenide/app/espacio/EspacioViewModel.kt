@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.colmenide.app.Aplicacion
 import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.archivos.Busqueda
+import dev.colmenide.app.archivos.Indice
+import dev.colmenide.app.archivos.TipoEntrada
 import dev.colmenide.app.archivos.OpcionesBusqueda
 import dev.colmenide.app.lsp.AyudaPython
 import dev.colmenide.app.lsp.planInstalarPaquete
@@ -310,36 +312,58 @@ class EspacioViewModel(
         return plan
     }
 
-    /** Busca en todos los archivos del proyecto; `null` y un aviso si no se pudo. */
-    suspend fun buscarEnProyecto(texto: String, opciones: OpcionesBusqueda): Busqueda? {
-        val nombre = _proyecto.value ?: return null
-        var busqueda: Busqueda? = null
-        intentar { busqueda = archivos.buscar(nombre, texto, opciones) }
-        return busqueda
+    /** Busca en todos los archivos del proyecto. Si falla, el error (ya explicado) va en el resultado. */
+    suspend fun buscarEnProyecto(texto: String, opciones: OpcionesBusqueda): Result<Busqueda> {
+        val nombre = _proyecto.value ?: return Result.failure(IllegalStateException("No hay ningún proyecto abierto."))
+        return paraDialogo {
+            // Lo que se acaba de escribir y aún no se guardó cuenta: si no, las posiciones serían viejas.
+            guardado.guardarTodo()
+            archivos.buscar(nombre, texto, opciones)
+        }
     }
 
     /**
      * Reemplaza en todos los archivos del proyecto. Antes guarda lo que esté sin guardar (para no
      * perderlo ni crear conflictos) y después vuelve a leer del disco los archivos abiertos.
-     * Devuelve cuántos cambios hizo, o `null` y un aviso si falló.
+     * Devuelve cuántos cambios hizo; si falla, el error (ya explicado) va en el resultado.
      */
-    suspend fun reemplazarEnProyecto(texto: String, reemplazo: String, opciones: OpcionesBusqueda): Int? {
-        val nombre = _proyecto.value ?: return null
-        var total: Int? = null
-        intentar {
+    suspend fun reemplazarEnProyecto(texto: String, reemplazo: String, opciones: OpcionesBusqueda): Result<Int> {
+        val nombre = _proyecto.value ?: return Result.failure(IllegalStateException("No hay ningún proyecto abierto."))
+        return paraDialogo {
             guardado.guardarTodo()
-            total = archivos.reemplazar(nombre, texto, reemplazo, opciones)
+            val total = archivos.reemplazar(nombre, texto, reemplazo, opciones)
             guardado.documentos.value.keys.filter { estaDentro(it, nombre) }.forEach { intentar { guardado.cambioExterno(it) } }
+            total
         }
-        return total
+    }
+
+    /** Como [intentar], pero el error se devuelve explicado para que lo muestre el diálogo que preguntó. */
+    private suspend fun <T> paraDialogo(bloque: suspend () -> T): Result<T> =
+        try {
+            Result.success(bloque())
+        } catch (e: ErrorPuente) {
+            Result.failure(IllegalStateException(InicioViewModel.explicar(e)))
+        } catch (e: IOException) {
+            Result.failure(IllegalStateException("No se pudo escribir en la memoria del teléfono (¿está llena?)."))
+        }
+
+    /** Si [ruta] es un archivo que existe (sin recorrer todo el proyecto). */
+    suspend fun existeArchivo(ruta: String): Boolean {
+        val padre = ruta.substringBeforeLast('/', "")
+        val nombre = ruta.substringAfterLast('/')
+        return try {
+            archivos.listar(padre).any { it.nombre == nombre && it.tipo == TipoEntrada.ARCHIVO }
+        } catch (e: ErrorPuente) {
+            false
+        }
     }
 
     /** Todos los archivos del proyecto abierto (para abrir por nombre y desde la terminal). */
-    suspend fun indiceProyecto(): List<String> {
-        val nombre = _proyecto.value ?: return emptyList()
-        var rutas = emptyList<String>()
-        intentar { rutas = archivos.indice(nombre) }
-        return rutas
+    suspend fun indiceProyecto(): Indice {
+        val nombre = _proyecto.value ?: return Indice(emptyList(), false)
+        var indice = Indice(emptyList(), false)
+        intentar { indice = archivos.indice(nombre) }
+        return indice
     }
 
     fun avisar(texto: String) {

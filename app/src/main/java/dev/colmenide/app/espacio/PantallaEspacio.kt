@@ -108,6 +108,8 @@ import dev.colmenide.app.ui.BotonIcono
 import dev.colmenide.app.ui.Colores
 import dev.colmenide.app.ui.Icono
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Cuánto ocupa el panel de terminales. */
 enum class Panel { OCULTO, MITAD, COMPLETO }
@@ -247,7 +249,7 @@ fun PantallaEspacio(
         val u = ubicacionEn(texto) ?: return false
         val candidata = rutaEnProyecto(u.ruta, proyecto) ?: return false
         alcance.launch {
-            val ruta = elegirArchivo(candidata, vm.indiceProyecto())
+            val ruta = if (vm.existeArchivo(candidata)) candidata else elegirArchivo(candidata, vm.indiceProyecto().archivos)
             if (ruta == null) {
                 Toast.makeText(contexto, "No encuentro «${u.ruta}» en el proyecto.", Toast.LENGTH_SHORT).show()
             } else {
@@ -532,7 +534,8 @@ fun PantallaEspacio(
             archivo = ruta.substringAfterLast('/'),
             cargar = {
                 val texto = e.text.toString()
-                ayuda?.simbolos(ruta, texto)?.takeIf { it.isNotEmpty() } ?: simbolosSencillos(texto, ruta.substringAfterLast('.', ""))
+                ayuda?.simbolos(ruta, texto)?.takeIf { it.isNotEmpty() }
+                    ?: withContext(Dispatchers.Default) { simbolosSencillos(texto, ruta.substringAfterLast('.', "")) }
             },
             alElegir = { s ->
                 verSimbolos = false

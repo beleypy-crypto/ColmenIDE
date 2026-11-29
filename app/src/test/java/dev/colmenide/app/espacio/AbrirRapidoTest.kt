@@ -35,4 +35,10 @@ class AbrirRapidoTest {
         assertEquals(3, filtrarRutas("f", rutas, maximo = 3).size)
         assertEquals(listOf("demo/f1.py"), filtrarRutas("  f1.py ", rutas).take(1))
     }
+
+    @Test fun test_letras_que_crecen_al_pasar_a_minusculas_no_rompen() {
+        // «İ».lowercase() tiene dos caracteres: antes daba IndexOutOfBounds.
+        assertNotNull(puntuarRuta("x", "demo/İİİx.py"))
+        assertNotNull(puntuarRuta("ab", "demo/İaİb.py"))
+    }
 }

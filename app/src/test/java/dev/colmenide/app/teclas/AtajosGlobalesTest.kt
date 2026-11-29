@@ -63,4 +63,20 @@ class AtajosGlobalesTest {
         assertEquals(false, d.pulsar(KeyEvent.KEYCODE_S, 0, null, { true }))
         assertEquals(false, d.pulsar(KeyEvent.KEYCODE_S, 0, AtajoGlobal.GUARDAR, null))
     }
+
+    @Test fun test_comentar_en_teclado_espanol() {
+        // En el teclado español «/» es Mayús+7: cuenta el carácter, no la tecla.
+        assertEquals(AtajoGlobal.COMENTAR, atajoGlobal(KeyEvent.KEYCODE_7, ctrl = true, mayus = true, alt = false, enTerminal = false, caracter = '/'))
+        assertEquals(AtajoGlobal.COMENTAR, atajoGlobal(KeyEvent.KEYCODE_NUMPAD_DIVIDE, ctrl = true, mayus = false, alt = false, enTerminal = false))
+        assertNull(atajoGlobal(KeyEvent.KEYCODE_7, ctrl = true, mayus = true, alt = false, enTerminal = true, caracter = '/'))
+    }
+
+    @Test fun test_una_tecla_cuyo_soltar_se_perdio_no_queda_marcada() {
+        val d = DespachoAtajos()
+        d.pulsar(KeyEvent.KEYCODE_P, 0, AtajoGlobal.ABRIR_RAPIDO) { true } // el «soltar» lo recibe el diálogo
+        // Luego se escribe una «p» normal y se mantiene: sus repeticiones y su soltar llegan al editor.
+        assertEquals(false, d.pulsar(KeyEvent.KEYCODE_P, 0, null, null))
+        assertEquals(false, d.pulsar(KeyEvent.KEYCODE_P, 1, null, null))
+        assertEquals(false, d.soltar(KeyEvent.KEYCODE_P))
+    }
 }

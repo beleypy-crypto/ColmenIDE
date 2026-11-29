@@ -59,7 +59,8 @@ class MainActivity : ComponentActivity() {
             KeyEvent.ACTION_UP -> if (despacho.soltar(event.keyCode)) return true
             KeyEvent.ACTION_DOWN -> {
                 val enTerminal = currentFocus is VistaTerminal
-                val atajo = atajoGlobal(event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, enTerminal)
+                val caracter = event.getUnicodeChar(event.metaState and KeyEvent.META_CTRL_MASK.inv()).takeIf { it > 0 }?.toChar()
+                val atajo = atajoGlobal(event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, enTerminal, caracter)
                 if (despacho.pulsar(event.keyCode, event.repeatCount, atajo, ReceptorAtajos.receptor)) return true
             }
         }

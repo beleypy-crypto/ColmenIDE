@@ -82,7 +82,10 @@ def _patron(params: dict) -> re.Pattern:
     try:
         return re.compile(cuerpo, banderas)
     except re.error as e:
-        raise ErrorPuente("PARAMS_INVALIDOS", f"La expresión regular no es válida: {e}.") from e
+        raise ErrorPuente(
+            "PARAMS_INVALIDOS",
+            "La expresión regular no es válida. Se usa la sintaxis de Python: grupos con nombre (?P<nombre>…).",
+        ) from e
 
 
 def _limite(params: dict, defecto: int, tope: int) -> int:
@@ -132,9 +135,27 @@ def _indice(raiz: Path, ruta: str, limite: int) -> dict:
     return {"archivos": rutas, "truncado": False}
 
 
+def _reemplazar_lineas(contenido: str, patron: re.Pattern, reemplazo: str, regex: bool) -> tuple[str, int]:
+    """Reemplaza línea a línea (como se busca), sin tocar los saltos de línea ni los ``\r``."""
+    cambios = 0
+
+    def sustituto(m: re.Match) -> str:
+        nonlocal cambios
+        if m.end() == m.start():  # la búsqueda tampoco muestra coincidencias vacías
+            return ""
+        cambios += 1
+        return m.expand(reemplazo) if regex else reemplazo
+
+    lineas = []
+    for linea in contenido.split("\n"):
+        cuerpo = linea.removesuffix("\r")
+        nuevo = patron.sub(sustituto, cuerpo)
+        lineas.append(nuevo + linea[len(cuerpo):])
+    return "\n".join(lineas), cambios
+
+
 def _reemplazar(raiz: Path, ruta: str, patron: re.Pattern, reemplazo: str, regex: bool) -> dict:
     carpeta = _carpeta(raiz, ruta)
-    sustituto = reemplazo if regex else (lambda _m: reemplazo)
     # Primero se calcula todo: si el reemplazo no es válido, no se escribe nada.
     cambios: list[tuple[str, str, int, int]] = []
     for relativa, absoluta in _archivos(raiz, carpeta):
@@ -142,9 +163,12 @@ def _reemplazar(raiz: Path, ruta: str, patron: re.Pattern, reemplazo: str, regex
         if leido is None:
             continue
         try:
-            nuevo, n = patron.subn(sustituto, leido[0])
+            nuevo, n = _reemplazar_lineas(leido[0], patron, reemplazo, regex)
         except (re.error, IndexError) as e:
-            raise ErrorPuente("PARAMS_INVALIDOS", f"El reemplazo no es válido: {e}.") from e
+            raise ErrorPuente(
+                "PARAMS_INVALIDOS",
+                "El reemplazo no es válido: revisa los grupos (\\1, \\g<nombre>) que usas.",
+            ) from e
         if n and nuevo != leido[0]:
             cambios.append((relativa, nuevo, n, leido[1]))
     archivos = []

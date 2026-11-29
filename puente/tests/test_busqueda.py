@@ -155,3 +155,31 @@ async def test_reemplazar_palabra_y_mayusculas(cliente, puente):
 async def test_ruta_fuera_de_la_raiz(cliente, puente):
     assert await codigo(cliente.llamar("archivos.buscar", ruta="../", texto="x")) == "RUTA_INVALIDA"
     assert await codigo(cliente.llamar("archivos.indice", ruta="/etc")) == "RUTA_INVALIDA"
+
+
+async def test_reemplazar_va_linea_a_linea_como_la_busqueda(cliente, puente):
+    # «\s+$» quita los espacios del final de cada línea; no debe comerse líneas vacías ni saltos.
+    escribir(puente, "demo/a.py", "def f(a,  \r\n      b):\n    x = 1   \n\n\n    return x\n")
+    b = await cliente.llamar("archivos.buscar", ruta="demo", texto=r"\s+$", regex=True)
+    r = await cliente.llamar("archivos.reemplazar", ruta="demo", texto=r"\s+$", reemplazo="", regex=True)
+    assert r["total"] == len(b["resultados"]) == 2
+    assert (puente.config.raiz / "demo/a.py").read_bytes() == b"def f(a,\r\n      b):\n    x = 1\n\n\n    return x\n"
+    r = await cliente.llamar("archivos.reemplazar", ruta="demo", texto=r",\s*", reemplazo=", ", regex=True)
+    assert (puente.config.raiz / "demo/a.py").read_text().startswith("def f(a, \n")
+
+
+async def test_errores_en_espanol(cliente, puente):
+    escribir(puente, "demo/a.py", "x\n")
+    for texto in (r"\p{L}", "(?<n>x)"):
+        with pytest.raises(ErrorRemoto) as e:
+            await cliente.llamar("archivos.buscar", ruta="demo", texto=texto, regex=True)
+        assert e.value.mensaje.startswith("La expresión regular no es válida")
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("archivos.reemplazar", ruta="demo", texto="(x)", reemplazo=r"\2", regex=True)
+    assert e.value.codigo == "PARAMS_INVALIDOS"
+    assert e.value.mensaje.startswith("El reemplazo no es válido")
+    assert "invalid" not in e.value.mensaje and "bad" not in e.value.mensaje
+    # La sintaxis de Python con nombre funciona.
+    r = await cliente.llamar("archivos.reemplazar", ruta="demo", texto=r"(?P<letra>x)", reemplazo=r"[\g<letra>]", regex=True)
+    assert r["total"] == 1
+    assert (puente.config.raiz / "demo/a.py").read_text() == "[x]\n"

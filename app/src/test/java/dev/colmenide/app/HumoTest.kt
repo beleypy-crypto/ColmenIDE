@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasAnyAncestor
@@ -84,7 +85,9 @@ class HumoTest {
             "archivos.escribir" -> j("""{"modificado":2}""")
             "archivos.vigilar" -> j("""{"vigilancia_id":"v1"}""")
             "archivos.indice" -> j("""{"archivos":["demo/main.py","demo/src/util.py"],"truncado":false}""")
-            "archivos.buscar" -> j("""{"resultados":[{"ruta":"demo/main.py","linea":1,"columna":4,"largo":5,"texto":"    print(\"hola\")"}],"truncado":false}""")
+            "archivos.buscar" -> if (params["texto"]?.jsonPrimitive?.content == "\\p{L}") {
+                throw dev.colmenide.app.puente.ErrorPuente("PARAMS_INVALIDOS", "La expresión regular no es válida. Se usa la sintaxis de Python.")
+            } else j("""{"resultados":[{"ruta":"demo/main.py","linea":1,"columna":4,"largo":5,"texto":"    print(\"hola\")"}],"truncado":false}""")
             "git.estado" -> j("""{"rama":"main","commit":"abc","upstream":null,"adelante":0,"atras":0,"cambios":[{"ruta":"main.py","original":null,"indice":".","arbol":"M","conflicto":false,"sin_seguimiento":false}]}""")
             "git.ramas" -> j("""{"ramas":[{"nombre":"main","actual":true}]}""")
             "sesiones.listar" -> j("""{"sesiones":[{"sesion_id":"s1","tipo":"terminal","comando":null,"cwd":"demo","viva":true,"codigo_salida":null,"creada":1,"urls":[]}]}""")
@@ -267,7 +270,15 @@ class HumoTest {
         compose.onNodeWithContentDescription("Más opciones").performClick()
         compose.onNodeWithText("Buscar en el proyecto", substring = true).performClick()
         compose.onNodeWithText("Buscar").performTextInput("print")
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("1 resultados en 1 archivos.").fetchSemanticsNodes().isNotEmpty() }
+                // Un error que solo ve el puente (sintaxis de Python) sale dentro del diálogo.
+        compose.onNodeWithText("print").performTextClearance()
+        compose.onNodeWithContentDescription("Expresión regular").performClick()
+        compose.onNodeWithText("Buscar").performTextInput("\\p{L}")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("La expresión regular no es válida", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Expresión regular").performClick()
+        compose.onNodeWithText("\\p{L}").performTextClearance()
+        compose.onNodeWithText("Buscar").performTextInput("print")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("1 resultado en 1 archivo.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("print(\"hola\")", substring = true).performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("Buscar en el proyecto").assertCountEquals(0)

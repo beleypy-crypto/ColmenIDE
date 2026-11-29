@@ -43,7 +43,9 @@ private val C = listOf(
     Regla("""^\s*(?:typedef\s+)?(?:struct|union)\s+(\w+)\s*(?:\{|$)""", "estructura", contenedor = true),
     Regla("""^\s*(?:template\s*<[^>]*>\s*)?class\s+(\w+)""", "clase", contenedor = true),
     Regla("""^\s*enum\s+(?:class\s+)?(\w+)""", "enum"),
-    Regla("""^\s*(?:[\w:*&<>]+[\s*&]+)+([\w:~]+)\s*\([^;]*$""", "función"),
+    // Tipo y nombre con clases que no se solapan («*» y «&» solo como separador): con clases
+    // solapadas, el motor de Android (ICU) tardaba segundos en una línea de asteriscos.
+    Regla("""^\s*(?:[\w:<>]+[\s*&]+)+([\w:~]+)\s*\([^;]*$""", "función"),
 )
 
 private val RUST = listOf(
@@ -54,6 +56,8 @@ private val RUST = listOf(
     Regla("""^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+(\w+)""", "función"),
     Regla("""^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)""", "módulo", contenedor = true),
 )
+
+private const val LARGO_MAXIMO = 500
 
 private fun reglas(extension: String): List<Regla> = when (extension.lowercase()) {
     "py", "pyi" -> PYTHON
@@ -76,6 +80,8 @@ fun simbolosSencillos(texto: String, extension: String): List<Simbolo> {
     val abiertos = ArrayDeque<Abierto>()
     val resultado = mutableListOf<Simbolo>()
     texto.split('\n').forEachIndexed { numero, linea ->
+        // Las líneas enormes (código minificado, datos) no declaran nada que buscar y son caras.
+        if (linea.length > LARGO_MAXIMO) return@forEachIndexed
         for (regla in reglas) {
             val m = regla.regex.find(linea) ?: continue
             val grupo = m.groups[regla.grupo] ?: continue

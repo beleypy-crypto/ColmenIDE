@@ -34,11 +34,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.colmenide.app.archivos.Busqueda
+import dev.colmenide.app.archivos.Indice
 import dev.colmenide.app.archivos.OpcionesBusqueda
 import dev.colmenide.app.archivos.Resultado
 import dev.colmenide.app.editor.Interruptor
 import dev.colmenide.app.editor.Simbolo
-import dev.colmenide.app.editor.validarBusqueda
 import dev.colmenide.app.ui.Colores
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,10 +75,15 @@ private fun FilaRuta(ruta: String, proyecto: String, alPulsar: () -> Unit) {
 
 /** «Abrir archivo por nombre» (Ctrl+P): se escriben unas letras y se elige el archivo. */
 @Composable
-fun DialogoAbrirRapido(proyecto: String, cargar: suspend () -> List<String>, alAbrir: (String) -> Unit, alCerrar: () -> Unit) {
+fun DialogoAbrirRapido(proyecto: String, cargar: suspend () -> Indice, alAbrir: (String) -> Unit, alCerrar: () -> Unit) {
     var rutas by remember { mutableStateOf<List<String>?>(null) }
+    var truncado by remember { mutableStateOf(false) }
     var consulta by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { rutas = cargar() }
+    LaunchedEffect(Unit) {
+        val indice = cargar()
+        truncado = indice.truncado
+        rutas = indice.archivos
+    }
     val lista = rutas?.let { filtrarRutas(consulta, it) }.orEmpty()
     AlertDialog(
         onDismissRequest = alCerrar,
@@ -86,6 +91,13 @@ fun DialogoAbrirRapido(proyecto: String, cargar: suspend () -> List<String>, alA
         text = {
             Column {
                 CampoConFoco(consulta, { consulta = it }, "Nombre del archivo", alEnviar = { lista.firstOrNull()?.let(alAbrir) })
+                if (truncado) {
+                    Text(
+                        "El proyecto tiene muchísimos archivos: solo se buscan los ${rutas?.size} primeros.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Colores.ambar,
+                    )
+                }
                 when {
                     rutas == null -> CircularProgressIndicator(Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
                     lista.isEmpty() -> Text("Ningún archivo se llama así.", Modifier.padding(top = 12.dp))
@@ -104,8 +116,8 @@ fun DialogoAbrirRapido(proyecto: String, cargar: suspend () -> List<String>, alA
 fun DialogoBuscarProyecto(
     proyecto: String,
     inicial: String,
-    buscar: suspend (String, OpcionesBusqueda) -> Busqueda?,
-    reemplazar: suspend (String, String, OpcionesBusqueda) -> Int?,
+    buscar: suspend (String, OpcionesBusqueda) -> Result<Busqueda>,
+    reemplazar: suspend (String, String, OpcionesBusqueda) -> Result<Int>,
     alAbrir: (Resultado) -> Unit,
     alCerrar: () -> Unit,
 ) {
@@ -119,33 +131,39 @@ fun DialogoBuscarProyecto(
     var buscando by remember { mutableStateOf(false) }
     var confirmar by remember { mutableStateOf(false) }
     var hecho by remember { mutableStateOf<String?>(null) }
+    var errorPuente by remember { mutableStateOf<String?>(null) }
+    var reemplazando by remember { mutableStateOf(false) }
     var vuelta by remember { mutableStateOf(0) }
     val alcance = rememberCoroutineScope()
     val opciones = OpcionesBusqueda(mayusculas, palabra, regex)
-    val error = validarBusqueda(consulta, regex)
+    // La expresión regular la comprueba el puente (es la sintaxis de Python, no la de Java).
+    val error = errorPuente
 
     // Se busca solo al dejar de escribir un momento, para no recorrer el proyecto con cada letra.
     LaunchedEffect(consulta, opciones, vuelta) {
-        if (consulta.isEmpty() || error != null) {
-            busqueda = null
-            return@LaunchedEffect
-        }
+        busqueda = null
+        errorPuente = null
+        if (consulta.isEmpty()) return@LaunchedEffect
         delay(350)
         buscando = true
-        busqueda = buscar(consulta, opciones)
-        buscando = false
+        try {
+            buscar(consulta, opciones).onSuccess { busqueda = it }.onFailure { errorPuente = it.message ?: "No se pudo buscar." }
+        } finally {
+            buscando = false
+        }
     }
     val resultados = busqueda?.resultados.orEmpty()
     val archivos = resultados.map { it.ruta }.distinct().size
 
     AlertDialog(
-        onDismissRequest = alCerrar,
+        // Mientras se reemplaza no se cierra: así el trabajo termina y se ve cómo acabó.
+        onDismissRequest = { if (!reemplazando) alCerrar() },
         title = { Text("Buscar en el proyecto") },
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        CampoConFoco(consulta, { consulta = it; hecho = null }, "Buscar", alEnviar = { vuelta++ }, error = error != null)
+                        CampoConFoco(consulta, { if (!reemplazando) { consulta = it; hecho = null } }, "Buscar", alEnviar = { vuelta++ }, error = error != null)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -163,20 +181,21 @@ fun DialogoBuscarProyecto(
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(onClick = { confirmar = true }, enabled = resultados.isNotEmpty() && !buscando) {
-                        Text("Reemplazar en todos los archivos")
+                    TextButton(onClick = { confirmar = true }, enabled = resultados.isNotEmpty() && !buscando && !reemplazando) {
+                        Text(if (reemplazando) "Reemplazando…" else "Reemplazar en todos los archivos")
                     }
                 }
                 Text(
                     when {
                         error != null -> error
+                        reemplazando -> "Reemplazando…"
                         hecho != null -> hecho!!
                         consulta.isEmpty() -> "Escribe lo que buscas."
                         buscando -> "Buscando…"
                         busqueda == null -> ""
                         resultados.isEmpty() -> "Sin resultados."
-                        busqueda!!.truncado -> "Se muestran los primeros ${resultados.size} resultados (en $archivos archivos)."
-                        else -> "${resultados.size} resultados en $archivos archivos."
+                        busqueda!!.truncado -> "Se muestran los primeros ${resultados.size} resultados (${cuantos(archivos, "archivo", "archivos")})."
+                        else -> "${cuantos(resultados.size, "resultado", "resultados")} en ${cuantos(archivos, "archivo", "archivos")}."
                     },
                     color = if (error != null) Colores.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
@@ -206,7 +225,7 @@ fun DialogoBuscarProyecto(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+        confirmButton = { TextButton(onClick = alCerrar, enabled = !reemplazando) { Text("Cerrar") } },
     )
 
     if (confirmar) {
@@ -215,7 +234,7 @@ fun DialogoBuscarProyecto(
             title = { Text("¿Reemplazar en todo el proyecto?") },
             text = {
                 Text(
-                    "Se cambiará «$consulta» por «$reemplazo» en $archivos archivos" +
+                    "Se cambiará «$consulta» por «$reemplazo» en ${cuantos(archivos, "archivo", "archivos")}" +
                         (if (busqueda?.truncado == true) " (y quizá en más que no se muestran)" else "") +
                         ". Lo que tengas sin guardar se guarda antes. Se puede deshacer con Git, no con el botón de deshacer.",
                 )
@@ -223,11 +242,18 @@ fun DialogoBuscarProyecto(
             confirmButton = {
                 TextButton(onClick = {
                     confirmar = false
+                    if (reemplazando) return@TextButton
+                    reemplazando = true
                     alcance.launch {
-                        val total = reemplazar(consulta, reemplazo, opciones)
-                        if (total != null) {
-                            hecho = "Hecho: $total cambios."
-                            vuelta++
+                        try {
+                            reemplazar(consulta, reemplazo, opciones)
+                                .onSuccess { total ->
+                                    hecho = "Hecho: ${cuantos(total, "cambio", "cambios")}."
+                                    vuelta++
+                                }
+                                .onFailure { hecho = it.message ?: "No se pudo reemplazar." }
+                        } finally {
+                            reemplazando = false
                         }
                     }
                 }) { Text("Reemplazar") }
@@ -273,3 +299,6 @@ fun DialogoSimbolos(archivo: String, cargar: suspend () -> List<Simbolo>, alEleg
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
     )
 }
+
+/** «1 archivo», «3 archivos». */
+private fun cuantos(n: Int, uno: String, varios: String) = "$n ${if (n == 1) uno else varios}"

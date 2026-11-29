@@ -182,13 +182,13 @@ abiertas en Termux se cierran solo esta vez).
 | 11.2 | Menú «⋮» → **Buscar en el proyecto** y escribe una palabra que esté en varios archivos | Salen los resultados agrupados por archivo, con su número de línea. `.venv`, `node_modules` y similares no salen | |
 | 11.3 | Toca un resultado | Abre el archivo con el cursor justo en la palabra (también si antes en la línea hay acentos o emoji) | |
 | 11.4 | Prueba **Aa** (mayúsculas), **ab** (palabra completa) y **.\*** (expresión regular); escribe `(` con **.\*** activado | Los resultados cambian según la opción; con `(` dice «La expresión regular no es válida» y no se cuelga | |
-| 11.5 | **Reemplazar…** → escribe el reemplazo → **Reemplazar en todos los archivos** con un archivo abierto **sin guardar** | Pide confirmación; luego cambia los archivos y la pestaña abierta muestra el texto nuevo, **sin aviso de conflicto** y sin perder lo que habías escrito | |
+| 11.5 | **Reemplazar…** → escribe el reemplazo → **Reemplazar en todos los archivos** con un archivo abierto **sin guardar** | Pide confirmación; mientras trabaja dice «Reemplazando…» y no deja pulsar otra vez; luego cambia los archivos y la pestaña abierta muestra el texto nuevo, **sin aviso de conflicto** y sin perder lo que habías escrito | |
 | 11.6 | En un `.py`, menú «⋮» → **Funciones y clases** | Lista las clases, sus métodos (con sangría) y las funciones; tocar una lleva el cursor allí. En JavaScript, Java, Kotlin, C/C++ y Rust también funciona | |
 | 11.7 | Selecciona varias líneas → menú «⋮» → **Comentar o descomentar** | Pone `#` (o `//`) a todas; repetirlo los quita; «deshacer» lo revierte de una vez | |
 | 11.8 | Ejecuta un programa de Python con un error; en la terminal, toca la línea `File "…main.py", line N` | Se abre `main.py` con el cursor en la línea N (sin abrir el teclado). Igual con `ruta:línea:columna` de Ruff, gcc o Rust | |
 | 11.9 | Toca en la terminal una línea normal (sin error) | Se abre el teclado como siempre | |
-| 11.10 | Con un **teclado físico**: Ctrl+S, Ctrl+P, Ctrl+F, Ctrl+Mayús+F, Ctrl+Mayús+O, Ctrl+W, Ctrl+Tab, Ctrl+/, F5, F12 y Ctrl+` | Guardar, abrir por nombre, buscar, buscar en el proyecto, funciones, cerrar pestaña, cambiar de pestaña, comentar, ejecutar, ir a la definición y mostrar/ocultar la terminal | |
-| 11.11 | Con el teclado físico y el foco **en la terminal**: Ctrl+W, Ctrl+P, Ctrl+C | Hacen lo de bash (borrar palabra, comando anterior, cortar el programa), no los atajos del editor | |
+| 11.10 | Con un **teclado físico**: Ctrl+S, Ctrl+P, Ctrl+F, Ctrl+Mayús+F, Ctrl+Mayús+O, Ctrl+W, Ctrl+Tab, Ctrl+/, F5, F12 y Ctrl+` | Guardar, abrir por nombre, buscar, buscar en el proyecto, funciones, cerrar pestaña, cambiar de pestaña, comentar, ejecutar, ir a la definición y mostrar/ocultar la terminal. En teclado español, comentar es **Ctrl+Mayús+7** (donde está la «/») | |
+| 11.11 | Con el teclado físico y el foco **en la terminal**: Ctrl+W, Ctrl+P, Ctrl+C | Hacen lo de bash (borrar palabra, comando anterior, cortar el programa), no los atajos del editor. F5 y F12 sí son de ColmenIDE también ahí | |
 
 ## Resultados
 

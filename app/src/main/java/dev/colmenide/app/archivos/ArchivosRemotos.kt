@@ -29,6 +29,9 @@ data class Resultado(val ruta: String, val linea: Int, val columna: Int, val lar
 /** Coincidencias en orden de ruta; [truncado] si había más de las que se devolvieron. */
 data class Busqueda(val resultados: List<Resultado>, val truncado: Boolean)
 
+/** Archivos de una carpeta (rutas completas, en orden); [truncado] si había más. */
+data class Indice(val archivos: List<String>, val truncado: Boolean)
+
 /** Lo que necesita el guardado de documentos (permite probarlo sin puente). */
 interface ArchivosDeTexto {
     suspend fun leer(ruta: String): ArchivoLeido
@@ -108,9 +111,14 @@ class ArchivosRemotos(private val canal: CanalPuente) : ArchivosDeTexto {
         )
     }
 
-    /** Todos los archivos de [ruta] (rutas completas, en orden), para abrirlos por su nombre. */
-    suspend fun indice(ruta: String): List<String> =
-        canal.llamar("archivos.indice", buildJsonObject { put("ruta", ruta) })["archivos"]!!.jsonArray.map { it.jsonPrimitive.content }
+    /** Todos los archivos de [ruta] (hasta [limite]), para abrirlos por su nombre. */
+    suspend fun indice(ruta: String, limite: Int = 20000): Indice {
+        val r = canal.llamar("archivos.indice", buildJsonObject {
+            put("ruta", ruta)
+            put("limite", limite)
+        })
+        return Indice(r["archivos"]!!.jsonArray.map { it.jsonPrimitive.content }, r["truncado"]?.jsonPrimitive?.booleanOrNull ?: false)
+    }
 
     /** Cambia [texto] por [reemplazo] en todos los archivos de [ruta]; devuelve cuántos cambios hizo. */
     suspend fun reemplazar(ruta: String, texto: String, reemplazo: String, opciones: OpcionesBusqueda = OpcionesBusqueda()): Int =

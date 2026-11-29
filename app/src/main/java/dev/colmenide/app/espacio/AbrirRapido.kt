@@ -5,7 +5,8 @@ private fun empiezaPalabra(s: String, i: Int): Boolean =
 
 /** Puntos de [q] (ya en minúsculas) dentro de [s]; `null` si no está como subsecuencia. */
 private fun puntos(q: String, s: String): Int? {
-    val bajo = s.lowercase()
+    // Carácter a carácter: así mide lo mismo que [s] («İ».lowercase() tiene dos caracteres).
+    val bajo = String(CharArray(s.length) { s[it].lowercaseChar() })
     val directo = bajo.indexOf(q)
     if (directo >= 0) return q.length * 6 + if (empiezaPalabra(s, directo)) 3 else 0
     var total = 0

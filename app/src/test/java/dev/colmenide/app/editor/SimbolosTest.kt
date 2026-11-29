@@ -45,4 +45,13 @@ class SimbolosTest {
     @Test fun test_lenguaje_desconocido() {
         assertEquals(emptyList<Simbolo>(), simbolosSencillos("def f(): pass", "txt"))
     }
+
+    @Test fun test_lineas_de_asteriscos_no_son_funciones_ni_tardan() {
+        // Cabeceras de STM32Cube y doxygen: con la regla vieja ICU (Android) tardaba segundos.
+        val texto = listOf(" " + "*".repeat(78), "*".repeat(78), " " + "* ".repeat(40), "int" + " *".repeat(40), "x".repeat(5000))
+            .joinToString("\n") + "\nint suma(int a, int b) {\n"
+        val t0 = System.nanoTime()
+        assertEquals(listOf("función suma 5:4/0"), nombres(texto, "c"))
+        assert((System.nanoTime() - t0) / 1_000_000 < 500)
+    }
 }

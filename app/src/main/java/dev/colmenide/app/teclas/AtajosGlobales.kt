@@ -13,8 +13,10 @@ enum class AtajoGlobal {
  * ([enTerminal]) Ctrl+letra es de bash (Ctrl+W borra una palabra, Ctrl+P es el historial…):
  * allí solo valen los atajos con Mayús, las teclas F y Ctrl+`.
  */
-fun atajoGlobal(codigo: Int, ctrl: Boolean, mayus: Boolean, alt: Boolean, enTerminal: Boolean): AtajoGlobal? {
+fun atajoGlobal(codigo: Int, ctrl: Boolean, mayus: Boolean, alt: Boolean, enTerminal: Boolean, caracter: Char? = null): AtajoGlobal? {
     if (alt) return null
+    // «/» se mira por el carácter: en el teclado español es Mayús+7, no la tecla de «/» inglesa.
+    if (ctrl && (caracter == '/' || codigo == KeyEvent.KEYCODE_NUMPAD_DIVIDE)) return if (enTerminal) null else AtajoGlobal.COMENTAR
     val atajo = when {
         !ctrl && !mayus && codigo == KeyEvent.KEYCODE_F12 -> AtajoGlobal.DEFINICION
         !ctrl && !mayus && codigo == KeyEvent.KEYCODE_F5 -> AtajoGlobal.EJECUTAR
@@ -56,6 +58,8 @@ class DespachoAtajos {
     /** `true` si la pulsación se consumió. */
     fun pulsar(codigo: Int, repeticion: Int, atajo: AtajoGlobal?, receptor: ((AtajoGlobal) -> Boolean)?): Boolean {
         if (repeticion > 0) return codigo in pulsadas
+        // Una pulsación nueva: si el «soltar» anterior se lo quedó un diálogo, la marca ya no vale.
+        pulsadas.remove(codigo)
         if (atajo == null || receptor == null || !receptor(atajo)) return false
         pulsadas += codigo
         return true
