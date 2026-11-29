@@ -171,6 +171,25 @@ y **Ruff**, que se instalan con `pkg` (sin Node ni npm).
 | 10.15 | Cursor sobre una función tuya → **Ir a la definición** | El cursor salta a su `def` (si es de otro archivo del proyecto, lo abre) | |
 | 10.16 | Sin la ayuda instalada, escribe `imp` o `pri` | Aun así salen `import`, `print`… (palabras clave de Python) | |
 
+## 11. Novedades de la 1.3 (moverse por el proyecto)
+
+Instala `ColmenIDE-1.3.0.apk` encima. El puente se actualiza a la 0.1.4 (las terminales
+abiertas en Termux se cierran solo esta vez).
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 11.1 | Menú «⋮» → **Abrir archivo por nombre** y escribe unas letras (p. ej. `mpy`) | La lista se filtra al momento; el archivo cuyo **nombre** casa sale primero. Tocarlo (o Intro) lo abre | |
+| 11.2 | Menú «⋮» → **Buscar en el proyecto** y escribe una palabra que esté en varios archivos | Salen los resultados agrupados por archivo, con su número de línea. `.venv`, `node_modules` y similares no salen | |
+| 11.3 | Toca un resultado | Abre el archivo con el cursor justo en la palabra (también si antes en la línea hay acentos o emoji) | |
+| 11.4 | Prueba **Aa** (mayúsculas), **ab** (palabra completa) y **.\*** (expresión regular); escribe `(` con **.\*** activado | Los resultados cambian según la opción; con `(` dice «La expresión regular no es válida» y no se cuelga | |
+| 11.5 | **Reemplazar…** → escribe el reemplazo → **Reemplazar en todos los archivos** con un archivo abierto **sin guardar** | Pide confirmación; luego cambia los archivos y la pestaña abierta muestra el texto nuevo, **sin aviso de conflicto** y sin perder lo que habías escrito | |
+| 11.6 | En un `.py`, menú «⋮» → **Funciones y clases** | Lista las clases, sus métodos (con sangría) y las funciones; tocar una lleva el cursor allí. En JavaScript, Java, Kotlin, C/C++ y Rust también funciona | |
+| 11.7 | Selecciona varias líneas → menú «⋮» → **Comentar o descomentar** | Pone `#` (o `//`) a todas; repetirlo los quita; «deshacer» lo revierte de una vez | |
+| 11.8 | Ejecuta un programa de Python con un error; en la terminal, toca la línea `File "…main.py", line N` | Se abre `main.py` con el cursor en la línea N (sin abrir el teclado). Igual con `ruta:línea:columna` de Ruff, gcc o Rust | |
+| 11.9 | Toca en la terminal una línea normal (sin error) | Se abre el teclado como siempre | |
+| 11.10 | Con un **teclado físico**: Ctrl+S, Ctrl+P, Ctrl+F, Ctrl+Mayús+F, Ctrl+Mayús+O, Ctrl+W, Ctrl+Tab, Ctrl+/, F5, F12 y Ctrl+` | Guardar, abrir por nombre, buscar, buscar en el proyecto, funciones, cerrar pestaña, cambiar de pestaña, comentar, ejecutar, ir a la definición y mostrar/ocultar la terminal | |
+| 11.11 | Con el teclado físico y el foco **en la terminal**: Ctrl+W, Ctrl+P, Ctrl+C | Hacen lo de bash (borrar palabra, comando anterior, cortar el programa), no los atajos del editor | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

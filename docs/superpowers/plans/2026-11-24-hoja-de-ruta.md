@@ -20,6 +20,7 @@ sus resultados (sobre todo del editor elegido en el plan 1).
 | 7 | [Lenguajes y ajustes](2026-11-24-plan-7-lenguajes-y-ajustes.md) | Gestor de lenguajes (§6.5), ajustes (letra, tema, cuenta de Git, puente), prueba de humo y [lista de comprobación 1.0](../../pruebas/2026-11-24-prueba-de-colmenide-1.0.md) | 4, 5 | Hecho (1.0.0) |
 | 8 | [Ayuda para Python y uv](2026-11-25-plan-8-ayuda-python-y-uv.md) | Arreglo de la sangría, X de la terminal, `.venv` por defecto con uv, sugerencias y errores con Pyright y Ruff (canal LSP del puente) | 7 | Hecho (1.1.0) |
 | 9 | [Editor de Python completo](2026-11-25-plan-9-editor-python-completo.md) | Pyrefly + Ruff (sin Node ni npm), auto-import, paquetes que faltan con uv, arreglos, formato, información y definición, salida de instalación visible | 8 | Hecho (1.2.0) |
+| 10 | [Moverse por el proyecto](2026-11-29-plan-10-navegacion.md) | Buscar y reemplazar en todo el proyecto, abrir archivo por nombre, funciones y clases del archivo, errores de la terminal que se tocan, comentar líneas, atajos de teclado físico | 9 | Hecho (1.3.0) |
 
 Al final de los planes 3 a 7 se entrega un APK instalable para probarlo en el
 teléfono.
