@@ -6,6 +6,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.colmenide.app.Aplicacion
 import dev.colmenide.app.archivos.ArchivosRemotos
+import dev.colmenide.app.archivos.Busqueda
+import dev.colmenide.app.archivos.OpcionesBusqueda
 import dev.colmenide.app.lsp.AyudaPython
 import dev.colmenide.app.lsp.planInstalarPaquete
 import dev.colmenide.app.lsp.EstadoAyuda
@@ -306,6 +308,30 @@ class EspacioViewModel(
             if (plan == null) _aviso.value = "Este proyecto no tiene archivos de Python en su carpeta principal."
         }
         return plan
+    }
+
+    /** Busca en todos los archivos del proyecto; `null` y un aviso si no se pudo. */
+    suspend fun buscarEnProyecto(texto: String, opciones: OpcionesBusqueda): Busqueda? {
+        val nombre = _proyecto.value ?: return null
+        var busqueda: Busqueda? = null
+        intentar { busqueda = archivos.buscar(nombre, texto, opciones) }
+        return busqueda
+    }
+
+    /**
+     * Reemplaza en todos los archivos del proyecto. Antes guarda lo que esté sin guardar (para no
+     * perderlo ni crear conflictos) y después vuelve a leer del disco los archivos abiertos.
+     * Devuelve cuántos cambios hizo, o `null` y un aviso si falló.
+     */
+    suspend fun reemplazarEnProyecto(texto: String, reemplazo: String, opciones: OpcionesBusqueda): Int? {
+        val nombre = _proyecto.value ?: return null
+        var total: Int? = null
+        intentar {
+            guardado.guardarTodo()
+            total = archivos.reemplazar(nombre, texto, reemplazo, opciones)
+            guardado.documentos.value.keys.filter { estaDentro(it, nombre) }.forEach { intentar { guardado.cambioExterno(it) } }
+        }
+        return total
     }
 
     /** Todos los archivos del proyecto abierto (para abrir por nombre y desde la terminal). */

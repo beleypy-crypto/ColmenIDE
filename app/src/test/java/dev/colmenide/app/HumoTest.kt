@@ -8,6 +8,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import dev.colmenide.app.ajustes.PantallaAjustes
 import dev.colmenide.app.espacio.Borradores
 import dev.colmenide.app.espacio.EspacioViewModel
@@ -77,6 +83,8 @@ class HumoTest {
             "archivos.leer" -> j("""{"contenido":"def hola():\n    print(\"¡Hola desde ColmenIDE!\")\n","codificacion":"utf-8","modificado":1}""")
             "archivos.escribir" -> j("""{"modificado":2}""")
             "archivos.vigilar" -> j("""{"vigilancia_id":"v1"}""")
+            "archivos.indice" -> j("""{"archivos":["demo/main.py","demo/src/util.py"],"truncado":false}""")
+            "archivos.buscar" -> j("""{"resultados":[{"ruta":"demo/main.py","linea":1,"columna":4,"largo":5,"texto":"    print(\"hola\")"}],"truncado":false}""")
             "git.estado" -> j("""{"rama":"main","commit":"abc","upstream":null,"adelante":0,"atras":0,"cambios":[{"ruta":"main.py","original":null,"indice":".","arbol":"M","conflicto":false,"sin_seguimiento":false}]}""")
             "git.ramas" -> j("""{"ramas":[{"nombre":"main","actual":true}]}""")
             "sesiones.listar" -> j("""{"sesiones":[{"sesion_id":"s1","tipo":"terminal","comando":null,"cwd":"demo","viva":true,"codigo_salida":null,"creada":1,"urls":[]}]}""")
@@ -106,6 +114,9 @@ class HumoTest {
                     )
                     "textDocument/definition" -> lspEventos.tryEmit(
                         Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"uri":"file:///usr/lib/python3/builtins.py","range":{"start":{"line":41,"character":0},"end":{"line":41,"character":5}}}]}}""")),
+                    )
+                    "textDocument/documentSymbol" -> lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"name":"hola","kind":12,"range":{"start":{"line":0,"character":0},"end":{"line":1,"character":9}},"selectionRange":{"start":{"line":0,"character":4},"end":{"line":0,"character":8}}}]}}""")),
                     )
                     "textDocument/codeAction" -> lspEventos.tryEmit(
                         Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"title":"Arreglo de prueba","kind":"quickfix","edit":{"changes":{"file:///r/demo/main.py":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"# arreglado\n"}]}}}]}}""")),
@@ -195,13 +206,13 @@ class HumoTest {
         }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Más opciones").performClick()
-        compose.onNodeWithText("Información del símbolo").performClick()
+        compose.onNodeWithText("Información del símbolo").performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Escribe en pantalla", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("(function) print: int", substring = true).assertExists()
         compose.onNodeWithText("Cerrar").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Más opciones").performClick()
-        compose.onNodeWithText("Ir a la definición").performClick()
+        compose.onNodeWithText("Ir a la definición").performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("fuera del proyecto", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("builtins.py", substring = true).assertExists()
     }
@@ -226,6 +237,53 @@ class HumoTest {
         compose.onNodeWithText("Instalar con uv").performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("Falta el paquete «langchain»").assertCountEquals(0)
+    }
+
+    @Test fun abrir_por_nombre_buscar_en_el_proyecto_y_funciones() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        compose.waitUntil(5_000) { vm.proyecto.value == "demo" }
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Abrir archivo por nombre", substring = true).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("util.py").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Nombre del archivo").performTextInput("mai")
+        compose.waitForIdle()
+        org.junit.Assert.assertTrue(compose.onAllNodesWithText("util.py").fetchSemanticsNodes().isEmpty())
+        compose.onAllNodesWithText("main.py").filter(hasAnyAncestor(isDialog())).assertCountEquals(1)
+        compose.onNodeWithText("mai").performImeAction() // Intro abre el primero de la lista
+        try {
+            val limite0 = System.currentTimeMillis() + 5_000
+            while (vm.pestanas.value.activa != "demo/main.py") {
+                check(System.currentTimeMillis() < limite0)
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+        } catch (e: Throwable) {
+            throw AssertionError("pestanas=${vm.pestanas.value} aviso=${vm.aviso.value} dialogo=${compose.onAllNodes(isDialog()).fetchSemanticsNodes().size}")
+        }
+
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Buscar en el proyecto", substring = true).performClick()
+        compose.onNodeWithText("Buscar").performTextInput("print")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("1 resultados en 1 archivos.").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("print(\"hola\")", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Buscar en el proyecto").assertCountEquals(0)
+
+        val limite = System.currentTimeMillis() + 5_000
+        while (vm.ayuda.value?.estado?.value != dev.colmenide.app.lsp.EstadoAyuda.Lista) {
+            check(System.currentTimeMillis() < limite)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Funciones y clases", substring = true).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("función · línea 1").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("hola").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("función · línea 1").assertCountEquals(0)
     }
 
     @Test fun la_x_cierra_el_panel_de_terminal() {

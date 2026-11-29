@@ -92,6 +92,9 @@ import dev.colmenide.app.teclas.BarraTeclas
 import dev.colmenide.app.teclas.Modificadores
 import dev.colmenide.app.teclas.Tecla
 import dev.colmenide.app.teclas.atajoEditor
+import dev.colmenide.app.editor.alternarComentario
+import dev.colmenide.app.editor.prefijoComentario
+import dev.colmenide.app.editor.simbolosSencillos
 import dev.colmenide.app.terminal.elegirArchivo
 import dev.colmenide.app.terminal.rutaEnProyecto
 import dev.colmenide.app.terminal.ubicacionEn
@@ -173,6 +176,9 @@ fun PantallaEspacio(
     var problemaElegido by remember { mutableStateOf<Diagnostico?>(null) }
     var informacion by remember { mutableStateOf<String?>(null) }
     var irA by remember { mutableStateOf<Ubicacion.EnProyecto?>(null) }
+    var verAbrirRapido by remember { mutableStateOf(false) }
+    var verBuscarProyecto by remember { mutableStateOf(false) }
+    var verSimbolos by remember { mutableStateOf(false) }
 
     val activa = pestanas.activa
     val doc = activa?.let { documentos[it] }
@@ -226,6 +232,13 @@ fun PantallaEspacio(
     }
     LaunchedEffect(terminales) { terminales.urls.collect { urlNueva = it } }
 
+    /** Lleva a un sitio de otro (o del mismo) archivo; el cursor se coloca cuando su editor está listo. */
+    fun irAUbicacion(u: Ubicacion.EnProyecto) {
+        if (vm.panel.value == Panel.COMPLETO) vm.panel.value = Panel.MITAD
+        irA = u
+        vm.abrirArchivo(u.ruta)
+    }
+
     /** Abre el archivo y la línea de un error tocado en la terminal; `false` si no había ninguno. */
     fun abrirDesdeTerminal(texto: String): Boolean {
         val u = ubicacionEn(texto) ?: return false
@@ -235,12 +248,21 @@ fun PantallaEspacio(
             if (ruta == null) {
                 Toast.makeText(contexto, "No encuentro «${u.ruta}» en el proyecto.", Toast.LENGTH_SHORT).show()
             } else {
-                if (vm.panel.value == Panel.COMPLETO) vm.panel.value = Panel.MITAD
-                irA = Ubicacion.EnProyecto(ruta, u.linea - 1, (u.columna ?: 1) - 1)
-                vm.abrirArchivo(ruta)
+                irAUbicacion(Ubicacion.EnProyecto(ruta, u.linea - 1, (u.columna ?: 1) - 1))
             }
         }
         return true
+    }
+
+    /** Ctrl+/: comenta o descomenta las líneas seleccionadas del editor activo. */
+    fun comentar() {
+        val e = editor ?: return
+        val prefijo = activa?.let(::prefijoComentario)
+        if (prefijo == null) {
+            Toast.makeText(contexto, "No sé cómo se comentan las líneas de este tipo de archivo.", Toast.LENGTH_SHORT).show()
+        } else {
+            e.alternarComentario(prefijo)
+        }
     }
 
 
@@ -349,6 +371,10 @@ fun PantallaEspacio(
                     alEntornoPython = {
                         alcance.launch { vm.planEntornoPython()?.let { lanzar(it, it.comando) } }
                     },
+                    alAbrirRapido = { verAbrirRapido = true },
+                    alBuscarProyecto = { verBuscarProyecto = true },
+                    alSimbolos = { if (editor != null) verSimbolos = true },
+                    alComentar = ::comentar,
                 )
                 if (panel != Panel.COMPLETO) {
                     if (pestanas.abiertas.isNotEmpty()) {
@@ -436,6 +462,53 @@ fun PantallaEspacio(
             problemas = problemas,
             alElegir = { d -> problemaElegido = d },
             alCerrar = { verProblemas = false },
+        )
+    }
+
+    if (verAbrirRapido) {
+        DialogoAbrirRapido(
+            proyecto = proyecto,
+            cargar = { vm.indiceProyecto() },
+            alAbrir = { ruta ->
+                verAbrirRapido = false
+                if (vm.panel.value == Panel.COMPLETO) vm.panel.value = Panel.MITAD
+                vm.abrirArchivo(ruta)
+            },
+            alCerrar = { verAbrirRapido = false },
+        )
+    }
+
+    if (verBuscarProyecto) {
+        val seleccion = editor?.takeIf { it.cursor.isSelected }?.let { e ->
+            e.text.subSequence(e.cursor.left, e.cursor.right).toString().takeIf { '\n' !in it && it.length <= 200 }
+        }
+        DialogoBuscarProyecto(
+            proyecto = proyecto,
+            inicial = seleccion.orEmpty(),
+            buscar = vm::buscarEnProyecto,
+            reemplazar = vm::reemplazarEnProyecto,
+            alAbrir = { r ->
+                verBuscarProyecto = false
+                irAUbicacion(Ubicacion.EnProyecto(r.ruta, r.linea, r.columna))
+            },
+            alCerrar = { verBuscarProyecto = false },
+        )
+    }
+
+    if (verSimbolos && activa != null && editor != null) {
+        val ruta = activa
+        val e = editor
+        DialogoSimbolos(
+            archivo = ruta.substringAfterLast('/'),
+            cargar = {
+                val texto = e.text.toString()
+                ayuda?.simbolos(ruta, texto)?.takeIf { it.isNotEmpty() } ?: simbolosSencillos(texto, ruta.substringAfterLast('.', ""))
+            },
+            alElegir = { s ->
+                verSimbolos = false
+                colocarCursor(e, s.linea, s.columna)
+            },
+            alCerrar = { verSimbolos = false },
         )
     }
 
@@ -557,6 +630,10 @@ private fun BarraSuperior(
     alArreglarTodo: () -> Unit,
     alProblemas: () -> Unit,
     alEntornoPython: () -> Unit,
+    alAbrirRapido: () -> Unit,
+    alBuscarProyecto: () -> Unit,
+    alSimbolos: () -> Unit,
+    alComentar: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -612,6 +689,12 @@ private fun BarraSuperior(
         Box {
             BotonIcono(R.drawable.ic_more_vert, "Más opciones") { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Abrir archivo por nombre (Ctrl+P)") }, leadingIcon = { Icono(R.drawable.ic_draft, null) }, onClick = { menu = false; alAbrirRapido() })
+                DropdownMenuItem(text = { Text("Buscar en el proyecto (Ctrl+Mayús+F)") }, leadingIcon = { Icono(R.drawable.ic_find_replace, null) }, onClick = { menu = false; alBuscarProyecto() })
+                if (doc != null) {
+                    DropdownMenuItem(text = { Text("Funciones y clases (Ctrl+Mayús+O)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alSimbolos() })
+                    DropdownMenuItem(text = { Text("Comentar o descomentar (Ctrl+/)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alComentar() })
+                }
                 if (compacto && doc != null) {
                     DropdownMenuItem(text = { Text("Buscar y reemplazar") }, leadingIcon = { Icono(R.drawable.ic_search, null) }, onClick = { menu = false; alBuscar() })
                     DropdownMenuItem(text = { Text("Deshacer") }, leadingIcon = { Icono(R.drawable.ic_undo, null) }, onClick = { menu = false; alDeshacer() })

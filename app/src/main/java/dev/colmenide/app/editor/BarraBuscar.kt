@@ -144,7 +144,7 @@ fun BarraBuscar(editor: EditorCodigo, alCerrar: () -> Unit) {
 }
 
 @Composable
-private fun Interruptor(etiqueta: String, descripcion: String, activo: Boolean, alPulsar: () -> Unit) {
+internal fun Interruptor(etiqueta: String, descripcion: String, activo: Boolean, alPulsar: () -> Unit) {
     TextButton(
         onClick = alPulsar,
         modifier = Modifier.padding(start = 2.dp)

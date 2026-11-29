@@ -206,6 +206,31 @@ class EspacioViewModelTest {
         assertEquals("c = 1\n", File(puente.raiz, "p/src/c.py").readText())
     }
 
+    @Test fun test_reemplazar_guarda_antes_y_recarga_abiertos() = runBlocking<Unit> {
+        val vm = vm(retardoGuardado = 60.seconds)
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("a.py abierto") { vm.documentos.value.containsKey("p/a.py") }
+        vm.editar("p/a.py", "a = 1  # mío\n") // sin guardar todavía
+        assertEquals(3, vm.reemplazarEnProyecto("1", "7", dev.colmenide.app.archivos.OpcionesBusqueda()))
+        assertEquals("a = 7  # mío\n", File(puente.raiz, "p/a.py").readText())
+        assertEquals("b = 7\n", File(puente.raiz, "p/b.py").readText())
+        val doc = vm.documentos.value.getValue("p/a.py")
+        assertEquals("a = 7  # mío\n", doc.texto)
+        assertFalse(doc.sucio)
+        assertFalse(doc.conflicto)
+    }
+
+    @Test fun test_buscar_e_indice_del_proyecto() = runBlocking<Unit> {
+        val vm = vm()
+        vm.abrirProyecto("p")
+        val b = vm.buscarEnProyecto("= 1", dev.colmenide.app.archivos.OpcionesBusqueda())!!
+        assertEquals(listOf("p/a.py", "p/b.py", "p/src/c.py"), b.resultados.map { it.ruta })
+        assertEquals(listOf("p/a.py", "p/b.py", "p/src/c.py"), vm.indiceProyecto())
+        assertNull(vm.buscarEnProyecto("(", dev.colmenide.app.archivos.OpcionesBusqueda(regex = true)))
+        assertTrue(vm.aviso.value!!.contains("expresión regular"))
+    }
+
     @Test fun test_cambio_mientras_no_hay_conexion_se_recarga() = runBlocking<Unit> {
         val vm = vm()
         vm.abrirProyecto("p")
