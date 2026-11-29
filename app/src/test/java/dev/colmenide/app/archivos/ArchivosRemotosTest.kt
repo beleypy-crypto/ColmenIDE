@@ -86,6 +86,27 @@ class ArchivosRemotosTest {
         archivos.dejarDeVigilar(id)
     }
 
+    @Test fun test_buscar_indice_y_reemplazar() = runBlocking<Unit> {
+        File(puente.raiz, "p/src").mkdirs()
+        File(puente.raiz, "p/main.py").writeText("😀 hola\nadiós\n")
+        File(puente.raiz, "p/src/util.py").writeText("Hola holas\n")
+        val b = archivos.buscar("p", "hola", OpcionesBusqueda(palabra = true))
+        assertEquals(
+            listOf(Resultado("p/main.py", 0, 3, 4, "😀 hola"), Resultado("p/src/util.py", 0, 0, 4, "Hola holas")),
+            b.resultados,
+        )
+        assertEquals(false, b.truncado)
+        assertEquals(listOf("p/main.py", "p/src/util.py"), archivos.indice("p"))
+        assertEquals(1, archivos.reemplazar("p", "hola", "chao", OpcionesBusqueda(mayusculas = true, palabra = true)))
+        assertEquals("😀 chao\nadiós\n", File(puente.raiz, "p/main.py").readText())
+        try {
+            archivos.buscar("p", "(", OpcionesBusqueda(regex = true))
+            fail("debía fallar")
+        } catch (e: ErrorPuente) {
+            assertEquals("PARAMS_INVALIDOS", e.codigo)
+        }
+    }
+
     @Test fun test_unir_rutas() {
         assertEquals("p/src/a.py", archivos.unir("p", "src", "a.py"))
         assertEquals("a.py", archivos.unir("", "a.py"))

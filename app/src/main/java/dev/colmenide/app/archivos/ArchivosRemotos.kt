@@ -4,6 +4,7 @@ import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ErrorPuente
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -18,6 +19,15 @@ data class Entrada(val nombre: String, val tipo: TipoEntrada, val tamano: Long, 
 
 /** Contenido de un archivo; `texto == null` si no es UTF-8 válido (binario). */
 data class ArchivoLeido(val texto: String?, val modificado: Long)
+
+/** Cómo se busca en el proyecto (las mismas opciones que en la barra de buscar del editor). */
+data class OpcionesBusqueda(val mayusculas: Boolean = false, val palabra: Boolean = false, val regex: Boolean = false)
+
+/** Una coincidencia: [linea] desde 0; [columna] y [largo] en unidades de Sora (UTF-16). */
+data class Resultado(val ruta: String, val linea: Int, val columna: Int, val largo: Int, val texto: String)
+
+/** Coincidencias en orden de ruta; [truncado] si había más de las que se devolvieron. */
+data class Busqueda(val resultados: List<Resultado>, val truncado: Boolean)
 
 /** Lo que necesita el guardado de documentos (permite probarlo sin puente). */
 interface ArchivosDeTexto {
@@ -79,6 +89,42 @@ class ArchivosRemotos(private val canal: CanalPuente) : ArchivosDeTexto {
     /** Borra un archivo o una carpeta con todo su contenido. */
     suspend fun borrar(ruta: String) {
         canal.llamar("archivos.borrar", buildJsonObject { put("ruta", ruta) })
+    }
+
+    /** Busca [texto] en todos los archivos de texto de [ruta] (sin `.venv`, `node_modules`, …). */
+    suspend fun buscar(ruta: String, texto: String, opciones: OpcionesBusqueda = OpcionesBusqueda(), limite: Int = 500): Busqueda {
+        val r = canal.llamar("archivos.buscar", buildJsonObject {
+            put("ruta", ruta)
+            put("texto", texto)
+            opciones.poner(this)
+            put("limite", limite)
+        })
+        return Busqueda(
+            r["resultados"]!!.jsonArray.map {
+                val e = it.jsonObject
+                Resultado(e.texto("ruta"), e.numero("linea").toInt(), e.numero("columna").toInt(), e.numero("largo").toInt(), e.texto("texto"))
+            },
+            r["truncado"]?.jsonPrimitive?.booleanOrNull ?: false,
+        )
+    }
+
+    /** Todos los archivos de [ruta] (rutas completas, en orden), para abrirlos por su nombre. */
+    suspend fun indice(ruta: String): List<String> =
+        canal.llamar("archivos.indice", buildJsonObject { put("ruta", ruta) })["archivos"]!!.jsonArray.map { it.jsonPrimitive.content }
+
+    /** Cambia [texto] por [reemplazo] en todos los archivos de [ruta]; devuelve cuántos cambios hizo. */
+    suspend fun reemplazar(ruta: String, texto: String, reemplazo: String, opciones: OpcionesBusqueda = OpcionesBusqueda()): Int =
+        canal.llamar("archivos.reemplazar", buildJsonObject {
+            put("ruta", ruta)
+            put("texto", texto)
+            put("reemplazo", reemplazo)
+            opciones.poner(this)
+        }).numero("total").toInt()
+
+    private fun OpcionesBusqueda.poner(b: kotlinx.serialization.json.JsonObjectBuilder) {
+        b.put("mayusculas", mayusculas)
+        b.put("palabra", palabra)
+        b.put("regex", regex)
     }
 
     /** Empieza a vigilar [ruta] (con sus subcarpetas); los cambios llegan como evento `archivos.cambio`. */
