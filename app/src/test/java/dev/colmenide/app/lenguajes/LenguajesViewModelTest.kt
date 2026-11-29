@@ -52,7 +52,7 @@ class LenguajesViewModelTest {
         val vm = LenguajesViewModel(canal)
         esperar("catálogo") { vm.ui.value.cargado }
         vm.instalar("rust")
-        esperar("en curso") { vm.ui.value.enCurso?.lenguaje == "rust" }
+        esperar("en curso") { vm.ui.value.enCurso?.id == "rust" }
         esperar("terminado") { vm.ui.value.enCurso == null && vm.ui.value.lenguajes.single { it.id == "rust" }.instalado }
         assertTrue(vm.ui.value.aviso!!, vm.ui.value.aviso!!.contains("Rust instalado"))
         vm.quitar("rust")
@@ -63,7 +63,7 @@ class LenguajesViewModelTest {
         // Otra pantalla (o la app antes de cerrarse) empezó a instalar Java.
         Lenguajes(canal).instalar("java")
         val vm = LenguajesViewModel(canal)
-        esperar("retomada") { vm.ui.value.enCurso?.lenguaje == "java" }
+        esperar("retomada") { vm.ui.value.enCurso?.id == "java" }
         esperar("terminada") { vm.ui.value.enCurso == null && vm.ui.value.lenguajes.single { it.id == "java" }.instalado }
     }
 
@@ -75,5 +75,16 @@ class LenguajesViewModelTest {
         esperar("en curso") { vm.ui.value.enCurso != null }
         fallos.fallar("sesiones.listar", 3)
         esperar("terminó pese al corte") { vm.ui.value.enCurso == null && vm.ui.value.lenguajes.single { it.id == "rust" }.instalado }
+    }
+
+    @Test fun test_instalar_un_complemento_lo_sigue() = runBlocking<Unit> {
+        val vm = LenguajesViewModel(canal)
+        esperar("catálogo") { vm.ui.value.cargado }
+        vm.instalar("ruff", complemento = true)
+        esperar("en curso") { vm.ui.value.enCurso?.let { it.id == "ruff" && it.complemento } == true }
+        esperar("instalado") {
+            vm.ui.value.enCurso == null && vm.ui.value.lenguajes.first().complementos.single { it.id == "ruff" }.instalado
+        }
+        assertTrue(vm.ui.value.aviso!!, vm.ui.value.aviso!!.contains("Ruff instalado"))
     }
 }

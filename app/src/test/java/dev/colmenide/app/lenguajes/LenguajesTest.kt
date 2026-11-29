@@ -32,11 +32,14 @@ class LenguajesTest {
 
     @Test fun test_catalogo_en_orden_y_con_aproximados() = runBlocking<Unit> {
         val lista = lenguajes.catalogo()
-        assertEquals(listOf("Python", "Ayuda para Python", "JavaScript", "Java", "C++", "Rust"), lista.map { it.nombre })
-        assertEquals(listOf(100, 80, 80, 450, 350, 600), lista.map { it.aproximadoMb })
-        assertEquals(listOf("pyrefly", "ruff"), lista.single { it.id == "ayuda-python" }.paquetes)
-        assertTrue(lista.single { it.id == "ayuda-python" }.quitable)
+        assertEquals(listOf("Python", "JavaScript", "Java", "C++", "Rust"), lista.map { it.nombre })
+        assertEquals(listOf(100, 80, 450, 350, 600), lista.map { it.aproximadoMb })
         val python = lista.first()
+        // Cada lenguaje lleva sus complementos para el editor.
+        assertEquals(listOf("Pyright", "Ruff", "Pyrefly"), python.complementos.map { it.nombre })
+        assertTrue(python.complementos.none { it.instalado })
+        assertTrue(python.complementos.all { it.descripcion.isNotBlank() && it.aproximadoMb > 0 })
+        assertEquals(emptyList<Complemento>(), lista.single { it.id == "rust" }.complementos)
         assertTrue(python.instalado)
         assertEquals("1.0-python", python.version)
         assertFalse(lista.single { it.id == "rust" }.instalado)
@@ -51,5 +54,18 @@ class LenguajesTest {
         } catch (e: ErrorPuente) {
             assertEquals("REQUERIDO_POR_PUENTE", e.codigo)
         }
+    }
+
+    @Test fun test_instalar_un_complemento() = runBlocking<Unit> {
+        val sesion = lenguajes.instalarComplemento("ruff")
+        assertTrue(sesion.isNotEmpty())
+        var ruff: Complemento? = null
+        repeat(100) {
+            ruff = lenguajes.catalogo().first().complementos.single { it.id == "ruff" }
+            if (ruff!!.instalado) return@repeat
+            Thread.sleep(100)
+        }
+        assertTrue(ruff!!.instalado)
+        assertEquals("1.0-ruff", ruff!!.version)
     }
 }

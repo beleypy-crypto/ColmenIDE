@@ -95,8 +95,8 @@ class HumoTest {
             "sesiones.adjuntar" -> j("""{"historial_b64":"$historial","viva":true,"codigo_salida":null,"urls":[]}""")
             "paquetes.catalogo" -> j(
                 """{"lenguajes":[
-                {"id":"python","paquetes":["python"],"instalado":true,"version":"3.14.10","tamano_kib":102400},
-                {"id":"ayuda-python","paquetes":["pyrefly","ruff"],"instalado":false,"version":null,"tamano_kib":0},
+                {"id":"python","paquetes":["python"],"instalado":true,"version":"3.14.10","tamano_kib":102400,"complementos":[
+                  {"id":"pyright","instalado":false,"version":null},{"id":"ruff","instalado":true,"version":"0.17.6"},{"id":"pyrefly","instalado":false,"version":null}]},
                 {"id":"javascript","paquetes":["nodejs-lts"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"java","paquetes":["openjdk-21","maven","gradle"],"instalado":false,"version":null,"tamano_kib":0},
                 {"id":"cpp","paquetes":["clang","cmake","make"],"instalado":false,"version":null,"tamano_kib":0},
@@ -340,9 +340,17 @@ class HumoTest {
         val vm = LenguajesViewModel(CanalFalso)
         dibujar(oscuro = true) { PantallaLenguajes(vm, terminales, alAtras = {}) }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Rust").fetchSemanticsNodes().isNotEmpty() }
+        // La lista solo tiene lenguajes; Python › abre el lenguaje con sus complementos.
+        compose.onAllNodesWithText("Pyright").assertCountEquals(0)
+        compose.onNodeWithText("Python").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Lo usa ColmenIDE").assertExists()
-        compose.onNodeWithText("Ayuda para Python").assertExists()
-        compose.onNodeWithText("Sugerencias de código y paquetes (Pyrefly)", substring = true).assertExists()
+        compose.onNodeWithText("Complementos").assertExists()
+        compose.onNodeWithText("Pyright").assertExists()
+        compose.onNodeWithText("Instalado · 0.17.6", substring = true).assertExists() // Ruff
+        compose.onNodeWithContentDescription("Volver a los lenguajes").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rust").assertExists()
     }
 
     @Test fun ajustes() {

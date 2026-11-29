@@ -53,10 +53,10 @@ class LenguajesFalloTest {
     @Test fun test_conserva_la_salida_si_falla() = runBlocking<Unit> {
         val vm = LenguajesViewModel(canal)
         withTimeout(15.seconds) { while (!vm.ui.value.cargado) delay(50) }
-        vm.instalar("ayuda-python")
+        vm.instalar("pyrefly", complemento = true)
         withTimeout(20.seconds) { while (vm.ui.value.enCurso != null || vm.ui.value.aviso == null) delay(50) }
         val ui = vm.ui.value
-        assertTrue(ui.aviso!!, ui.aviso!!.contains("No se pudo instalar Ayuda para Python (código 100)"))
+        assertTrue(ui.aviso!!, ui.aviso!!.contains("No se pudo instalar Pyrefly (código 100)"))
         val salida = ui.salidaFallida!!
         assertTrue(salida, salida.contains("E: Unable to locate package pyrefly"))
         assertTrue(salida, salida.contains("Some index files failed"))

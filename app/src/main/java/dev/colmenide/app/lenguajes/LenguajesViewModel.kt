@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class Operacion(val lenguaje: String, val instalando: Boolean, val sesion: String)
+/** Una instalación o borrado en marcha; [id] es de un lenguaje o, si [complemento], de un complemento. */
+data class Operacion(val id: String, val instalando: Boolean, val sesion: String, val complemento: Boolean = false)
 
 data class UiLenguajes(
     val lenguajes: List<Lenguaje> = emptyList(),
@@ -48,21 +49,26 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
         viewModelScope.launch { intentar { cargar() } }
     }
 
-    fun instalar(id: String) = operar(id, instalando = true)
+    fun instalar(id: String, complemento: Boolean = false) = operar(id, instalando = true, complemento)
 
-    fun quitar(id: String) = operar(id, instalando = false)
+    fun quitar(id: String, complemento: Boolean = false) = operar(id, instalando = false, complemento)
 
     fun descartarAviso() = _ui.update { it.copy(aviso = null, salidaFallida = null) }
 
-    private fun operar(id: String, instalando: Boolean) {
+    private fun operar(id: String, instalando: Boolean, complemento: Boolean) {
         viewModelScope.launch {
             if (_ui.value.enCurso != null) {
                 _ui.update { it.copy(aviso = "Espera a que termine la operación en curso.") }
                 return@launch
             }
             intentar {
-                val sesion = if (instalando) lenguajes.instalar(id) else lenguajes.quitar(id)
-                val op = Operacion(id, instalando, sesion)
+                val sesion = when {
+                    complemento && instalando -> lenguajes.instalarComplemento(id)
+                    complemento -> lenguajes.quitarComplemento(id)
+                    instalando -> lenguajes.instalar(id)
+                    else -> lenguajes.quitar(id)
+                }
+                val op = Operacion(id, instalando, sesion, complemento)
                 _ui.update { it.copy(enCurso = op, aviso = null, salidaFallida = null) }
                 seguir(op)
             }
@@ -74,12 +80,7 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
         if (_ui.value.enCurso != null) return
         val vivas = sesiones.listar().filter { it.viva && it.tipo == TipoSesion.PROCESO }
         for (s in vivas) {
-            val palabras = s.comando.orEmpty().split(' ').map { it.trim('\'', '"') }
-            if (palabras.firstOrNull()?.endsWith("pkg") != true) continue
-            val instalando = "install" in palabras
-            if (!instalando && "uninstall" !in palabras) continue
-            val lenguaje = _ui.value.lenguajes.firstOrNull { l -> l.paquetes.isNotEmpty() && l.paquetes.all { it in palabras } } ?: continue
-            val op = Operacion(lenguaje.id, instalando, s.id)
+            val op = operacionDe(s.comando.orEmpty(), s.id, _ui.value.lenguajes) ?: continue
             _ui.update { it.copy(enCurso = op) }
             viewModelScope.launch { intentar { seguir(op) } }
             return
@@ -115,10 +116,14 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
         // Mientras la sesión sigue en el puente se guarda su salida: es lo que explica el fallo.
         val salida = if (codigo != null && codigo != 0 && codigo != DESAPARECIDA) runCatching { ultimaSalida(op.sesion) }.getOrNull() else null
         runCatching { cargar() }
-        val lenguaje = _ui.value.lenguajes.firstOrNull { it.id == op.lenguaje }
-        val nombre = lenguaje?.nombre ?: op.lenguaje
-        // Si se cerró su pestaña no hay código: se mira cómo quedó el lenguaje.
-        if (codigo == DESAPARECIDA && lenguaje != null && lenguaje.instalado == op.instalando) codigo = 0
+        val nombre = nombreDe(op.id)
+        val instalado = if (op.complemento) {
+            _ui.value.lenguajes.flatMap { it.complementos }.firstOrNull { it.id == op.id }?.instalado
+        } else {
+            _ui.value.lenguajes.firstOrNull { it.id == op.id }?.instalado
+        }
+        // Si se cerró su pestaña no hay código: se mira cómo quedó.
+        if (codigo == DESAPARECIDA && instalado == op.instalando) codigo = 0
         val aviso = when {
             codigo == null -> "La operación con $nombre tarda demasiado. Mira la terminal de Termux."
             codigo == 0 && op.instalando -> "$nombre instalado."
@@ -157,4 +162,24 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
 
         fun fabrica(canal: CanalPuente) = viewModelFactory { initializer { LenguajesViewModel(canal) } }
     }
+}
+
+/**
+ * Qué operación es una sesión de proceso que ya estaba en marcha (lanzada antes), por su
+ * comando: `uv tool install|uninstall pyright` o `pkg install|uninstall` de los paquetes de un
+ * lenguaje o complemento. `null` si no es ninguna.
+ */
+internal fun operacionDe(comando: String, sesion: String, lenguajes: List<Lenguaje>): Operacion? {
+    val palabras = comando.split(' ', '&').filter { it.isNotEmpty() }.map { it.trim('\'', '"') }
+    if ("tool" in palabras && "pyright" in palabras) {
+        return Operacion("pyright", instalando = "install" in palabras, sesion = sesion, complemento = true)
+    }
+    if (palabras.firstOrNull()?.endsWith("pkg") != true) return null
+    val instalando = "install" in palabras
+    if (!instalando && "uninstall" !in palabras) return null
+    val paquetes = palabras.filter { !it.startsWith("-") && "::" !in it }.drop(2).toSet()
+    val complemento = mapOf("ruff" to "ruff", "pyrefly" to "pyrefly").entries.firstOrNull { it.key in paquetes && paquetes.size == 1 }
+    if (complemento != null) return Operacion(complemento.value, instalando, sesion, complemento = true)
+    val lenguaje = lenguajes.firstOrNull { l -> l.paquetes.isNotEmpty() && l.paquetes.all { it in paquetes } } ?: return null
+    return Operacion(lenguaje.id, instalando, sesion)
 }

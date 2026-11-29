@@ -10,7 +10,17 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** Un lenguaje del gestor (§6.5): sus paquetes de Termux y si está instalado. */
+/** Un complemento del editor para un lenguaje (Pyright, Ruff…). */
+data class Complemento(
+    val id: String,
+    val nombre: String,
+    val descripcion: String,
+    val instalado: Boolean,
+    val version: String?,
+    val aproximadoMb: Int,
+)
+
+/** Un lenguaje del gestor (§6.5): sus paquetes de Termux, si está instalado y sus complementos. */
 data class Lenguaje(
     val id: String,
     val nombre: String,
@@ -19,6 +29,7 @@ data class Lenguaje(
     val version: String?,
     val tamanoKib: Long,
     val aproximadoMb: Int,
+    val complementos: List<Complemento> = emptyList(),
 ) {
     /** Python no se puede quitar: el puente corre sobre él. */
     val quitable: Boolean get() = id != "python"
@@ -26,20 +37,29 @@ data class Lenguaje(
 
 private val NOMBRES = mapOf(
     "python" to "Python",
-    "ayuda-python" to "Ayuda para Python",
     "javascript" to "JavaScript",
     "java" to "Java",
     "cpp" to "C++",
     "rust" to "Rust",
 )
-private val APROXIMADO_MB =
-    mapOf("python" to 100, "ayuda-python" to 80, "javascript" to 80, "java" to 450, "cpp" to 350, "rust" to 600)
-private val ORDEN = listOf("python", "ayuda-python", "javascript", "java", "cpp", "rust")
+private val APROXIMADO_MB = mapOf("python" to 100, "javascript" to 80, "java" to 450, "cpp" to 350, "rust" to 600)
+private val ORDEN = listOf("python", "javascript", "java", "cpp", "rust")
 
-/** Qué aporta cada entrada que no es un lenguaje (se muestra en su tarjeta). */
-val DESCRIPCIONES = mapOf(
-    "ayuda-python" to "Sugerencias de código y paquetes (Pyrefly), errores, arreglos y formato (Ruff). No necesita Node.",
+private data class InfoComplemento(val nombre: String, val descripcion: String, val aproximadoMb: Int)
+
+private val COMPLEMENTOS = mapOf(
+    "pyright" to InfoComplemento(
+        "Pyright",
+        "El estándar de Python (el mismo motor que VS Code): sugerencias con imports automáticos, tipos, " +
+            "ayuda de parámetros, renombrar, buscar usos y revisar todo el proyecto. Se instala con uv y usa Node.",
+        90,
+    ),
+    "ruff" to InfoComplemento("Ruff", "Errores de estilo, arreglos automáticos, formato y orden de imports.", 25),
+    "pyrefly" to InfoComplemento("Pyrefly", "Alternativa ligera a Pyright para los tipos (no necesita Node).", 30),
 )
+
+/** Nombre para mostrar de un lenguaje o complemento. */
+fun nombreDe(id: String): String = NOMBRES[id] ?: COMPLEMENTOS[id]?.nombre ?: id
 
 /** Lenguajes a través del puente (`paquetes.*`). */
 class Lenguajes(private val canal: CanalPuente) {
@@ -56,6 +76,19 @@ class Lenguajes(private val canal: CanalPuente) {
                 version = l["version"]?.jsonPrimitive?.contentOrNull,
                 tamanoKib = l["tamano_kib"]?.jsonPrimitive?.longOrNull ?: 0,
                 aproximadoMb = APROXIMADO_MB[id] ?: 100,
+                complementos = l["complementos"]?.jsonArray.orEmpty().map { c ->
+                    val o = c.jsonObject
+                    val cid = o["id"]!!.jsonPrimitive.content
+                    val info = COMPLEMENTOS[cid]
+                    Complemento(
+                        id = cid,
+                        nombre = info?.nombre ?: cid,
+                        descripcion = info?.descripcion.orEmpty(),
+                        instalado = o["instalado"]?.jsonPrimitive?.booleanOrNull == true,
+                        version = o["version"]?.jsonPrimitive?.contentOrNull,
+                        aproximadoMb = info?.aproximadoMb ?: 30,
+                    )
+                },
             )
         }.sortedBy { ORDEN.indexOf(it.id).let { i -> if (i < 0) ORDEN.size else i } }
 
@@ -65,6 +98,11 @@ class Lenguajes(private val canal: CanalPuente) {
     /** Quita con `pkg`; `REQUERIDO_POR_PUENTE` para Python. */
     suspend fun quitar(id: String): String = operar("paquetes.quitar", id)
 
-    private suspend fun operar(metodo: String, id: String): String =
-        canal.llamar(metodo, buildJsonObject { put("lenguaje", id) })["sesion_id"]!!.jsonPrimitive.content
+    /** Instala un complemento (Pyright con uv; Ruff y Pyrefly con `pkg`). */
+    suspend fun instalarComplemento(id: String): String = operar("paquetes.instalar", id, "complemento")
+
+    suspend fun quitarComplemento(id: String): String = operar("paquetes.quitar", id, "complemento")
+
+    private suspend fun operar(metodo: String, id: String, clave: String = "lenguaje"): String =
+        canal.llamar(metodo, buildJsonObject { put(clave, id) })["sesion_id"]!!.jsonPrimitive.content
 }
