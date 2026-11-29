@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from puente import VERSION, VERSION_PROTOCOLO, archivos, git, lsp, paquetes, vigilante
+from puente import VERSION, VERSION_PROTOCOLO, archivos, busqueda, git, lsp, paquetes, vigilante
 from puente.sesiones import GestorSesiones
 from puente.protocolo import Enrutador
 from puente.ws import ConexionWS, aceptar
@@ -116,6 +116,7 @@ class Servidor:
         self._ejecutor: concurrent.futures.ThreadPoolExecutor | None = None
         self.enrutador.registrar("puente.info", self._info)
         archivos.registrar(self)
+        busqueda.registrar(self)
         vigilante.registrar(self)
         git.registrar(self)
         paquetes.registrar(self)
