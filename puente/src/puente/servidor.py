@@ -40,6 +40,7 @@ class Config:
     shell: str = field(default_factory=_shell_por_defecto)
     comando_pkg: str = "pkg"
     comando_dpkg_query: str = "dpkg-query"
+    comando_uv: str = "uv"
     # nombre -> argv (None = no instalado). Por defecto: pyrefly y ruff de Termux.
     comandos_lsp: dict[str, list[str] | None] | None = None
 

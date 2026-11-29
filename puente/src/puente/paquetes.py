@@ -1,12 +1,15 @@
 """Paquetes de lenguajes: estado con ``dpkg-query`` e instalación con ``pkg``."""
 
 import asyncio
+import json
 import os
 import shlex
+import shutil
 import signal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from puente.lsp import ruta_pyright
 from puente.protocolo import ErrorPuente
 
 if TYPE_CHECKING:
@@ -19,9 +22,14 @@ CATALOGO: dict[str, list[str]] = {
     "java": ["openjdk-21", "maven", "gradle"],
     "cpp": ["clang", "cmake", "make"],
     "rust": ["rust"],
-    # Sugerencias, errores, arreglos y formato de Python: Pyrefly (tipos) y Ruff (lint y formato).
-    # Los dos son nativos y salen de pkg: no hace falta Node ni npm.
-    "ayuda-python": ["pyrefly", "ruff"],
+}
+
+# Complementos de cada lenguaje para el editor. «pkg»: paquetes de Termux; Pyright va con
+# uv (la rueda de PyPI trae Pyright entero) y solo necesita Node, sin npm.
+COMPLEMENTOS: dict[str, dict] = {
+    "pyright": {"lenguaje": "python", "uv": "pyright", "requiere": ["nodejs-lts"]},
+    "ruff": {"lenguaje": "python", "pkg": ["ruff"]},
+    "pyrefly": {"lenguaje": "python", "pkg": ["pyrefly"]},
 }
 REQUERIDOS = {"python"}  # el puente corre sobre Python
 
@@ -52,6 +60,22 @@ def _parsear(salida: str) -> dict[str, tuple[str, int]]:
     return instalados
 
 
+def _estado_complemento(cid: str, c: dict, instalados: dict[str, tuple[str, int]]) -> dict:
+    """Si el complemento está instalado y su versión (Pyright: ``dist/package.json``)."""
+    if "uv" in c:
+        js = ruta_pyright()
+        version = None
+        if js is not None:
+            try:
+                version = json.loads((js.parent / "package.json").read_text()).get("version")
+            except (OSError, ValueError):
+                version = None
+        return {"id": cid, "instalado": js is not None and shutil.which("node") is not None, "version": version}
+    paquetes = c["pkg"]
+    primero = instalados.get(paquetes[0])
+    return {"id": cid, "instalado": all(p in instalados for p in paquetes), "version": primero[0] if primero else None}
+
+
 class ModuloPaquetes:
     def __init__(self, servidor: "Servidor"):
         self._servidor = servidor
@@ -63,7 +87,9 @@ class ModuloPaquetes:
         r("paquetes.quitar", self._quitar)
 
     async def _consultar(self) -> dict[str, tuple[str, int]]:
-        todos = sorted({p for ps in CATALOGO.values() for p in ps})
+        todos = sorted(
+            {p for ps in CATALOGO.values() for p in ps} | {p for c in COMPLEMENTOS.values() for p in c.get("pkg", [])}
+        )
         comando = self._servidor.config.comando_dpkg_query
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -101,22 +127,19 @@ class ModuloPaquetes:
         lenguajes = []
         for id_, paquetes in CATALOGO.items():
             presentes = [instalados[p] for p in paquetes if p in instalados]
-            if id_ == "ayuda-python":
-                partes = [
-                    f"Pyrefly {instalados['pyrefly'][0]}" if "pyrefly" in instalados else None,
-                    f"Ruff {instalados['ruff'][0]}" if "ruff" in instalados else None,
-                ]
-                version = " · ".join(p for p in partes if p) or None
-            else:
-                primero = instalados.get(paquetes[0])
-                version = primero[0] if primero else None
+            primero = instalados.get(paquetes[0])
             lenguajes.append(
                 {
                     "id": id_,
                     "paquetes": list(paquetes),
                     "instalado": len(presentes) == len(paquetes),
-                    "version": version,
+                    "version": primero[0] if primero else None,
                     "tamano_kib": sum(kib for _, kib in presentes),
+                    "complementos": [
+                        _estado_complemento(cid, c, instalados)
+                        for cid, c in COMPLEMENTOS.items()
+                        if c["lenguaje"] == id_
+                    ],
                 }
             )
         return {"lenguajes": lenguajes}
@@ -130,9 +153,29 @@ class ModuloPaquetes:
             raise ErrorPuente("LENGUAJE_DESCONOCIDO", f"Lenguaje desconocido: {id_}.")
         return id_
 
-    def _lanzar(self, accion: str, id_: str, conexion: "Conexion") -> dict:
+    @staticmethod
+    def _complemento(params: dict) -> str:
+        id_ = params["complemento"]
+        if not isinstance(id_, str):
+            raise TypeError("complemento")
+        if id_ not in COMPLEMENTOS:
+            raise ErrorPuente("COMPLEMENTO_DESCONOCIDO", f"Complemento desconocido: {id_}.")
+        return id_
+
+    def _pkg(self, accion: str, paquetes: list[str]) -> str:
+        return shlex.join([self._servidor.config.comando_pkg, accion, "-y", *OPCIONES_DPKG, *paquetes])
+
+    def _comando_complemento(self, accion: str, id_: str) -> str:
+        c = COMPLEMENTOS[id_]
+        if "uv" not in c:
+            return self._pkg(accion, c["pkg"])
+        uv = self._servidor.config.comando_uv
+        if accion == "install":
+            return self._pkg("install", c["requiere"]) + " && " + shlex.join([uv, "tool", "install", "--force", c["uv"]])
+        return shlex.join([uv, "tool", "uninstall", c["uv"]])
+
+    def _lanzar(self, comando: str, conexion: "Conexion") -> dict:
         config = self._servidor.config
-        comando = shlex.join([config.comando_pkg, accion, "-y", *OPCIONES_DPKG, *CATALOGO[id_]])
         sid = self._servidor.sesiones.abrir(
             tipo="proceso",
             comando=comando,
@@ -143,16 +186,20 @@ class ModuloPaquetes:
         return {"sesion_id": sid}
 
     async def _instalar(self, params: dict, conexion: "Conexion") -> dict:
-        return self._lanzar("install", self._lenguaje(params), conexion)
+        if "complemento" in params:
+            return self._lanzar(self._comando_complemento("install", self._complemento(params)), conexion)
+        return self._lanzar(self._pkg("install", CATALOGO[self._lenguaje(params)]), conexion)
 
     async def _quitar(self, params: dict, conexion: "Conexion") -> dict:
+        if "complemento" in params:
+            return self._lanzar(self._comando_complemento("uninstall", self._complemento(params)), conexion)
         id_ = self._lenguaje(params)
         if id_ in REQUERIDOS:
             raise ErrorPuente(
                 "REQUERIDO_POR_PUENTE",
                 f"{id_.capitalize()} no se puede quitar: el puente lo necesita para funcionar.",
             )
-        return self._lanzar("uninstall", id_, conexion)
+        return self._lanzar(self._pkg("uninstall", CATALOGO[id_]), conexion)
 
 
 def registrar(servidor: "Servidor") -> None:

@@ -209,14 +209,34 @@ def test_comandos_por_defecto(tmp_path, monkeypatch):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     monkeypatch.setenv("PATH", str(bin_))
-    assert comandos_por_defecto() == {"pyrefly": None, "ruff": None}
+    monkeypatch.setenv("UV_TOOL_DIR", str(tmp_path / "uvtools"))
+    assert comandos_por_defecto() == {"pyright": None, "pyrefly": None, "ruff": None}
     for nombre in ("pyrefly", "ruff"):
         (bin_ / nombre).write_text("#!/bin/sh\n")
         (bin_ / nombre).chmod(0o755)
+    assert comandos_por_defecto()["pyright"] is None  # sin uv tool install pyright
+    js = tmp_path / "uvtools" / "pyright" / "lib" / "python3.12" / "site-packages" / "pyright" / "dist" / "langserver.index.js"
+    js.parent.mkdir(parents=True)
+    js.write_text("")
+    assert comandos_por_defecto()["pyright"] is None  # falta node
+    (bin_ / "node").write_text("#!/bin/sh\n")
+    (bin_ / "node").chmod(0o755)
     assert comandos_por_defecto() == {
+        "pyright": [str(bin_ / "node"), str(js), "--stdio"],
         "pyrefly": [str(bin_ / "pyrefly"), "lsp"],
         "ruff": [str(bin_ / "ruff"), "server"],
     }
+
+
+def test_ruta_pyright_por_xdg(tmp_path, monkeypatch):
+    from puente.lsp import ruta_pyright
+
+    monkeypatch.delenv("UV_TOOL_DIR", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "datos"))
+    js = tmp_path / "datos" / "uv" / "tools" / "pyright" / "lib" / "python3.13" / "site-packages" / "pyright" / "dist" / "langserver.index.js"
+    js.parent.mkdir(parents=True)
+    js.write_text("")
+    assert ruta_pyright() == js
 
 
 async def test_volver_a_iniciar_para_el_anterior(entorno):

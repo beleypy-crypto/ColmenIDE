@@ -28,20 +28,43 @@ log = logging.getLogger("puente")
 MAX_SERVIDORES = 6
 MAX_CUERPO = 64 * 1024 * 1024
 TIEMPO_ESCRITURA = 10.0
-NO_INSTALADO = (
-    "No está instalada la ayuda para Python (Pyrefly y Ruff). "
-    "Instálala en Ajustes → Lenguajes."
-)
+NO_INSTALADO = "No está instalado. Instálalo en Ajustes → Lenguajes → Python (Complementos)."
+NOMBRES = {"pyright": "Pyright", "pyrefly": "Pyrefly", "ruff": "Ruff"}
+
+
+def _directorio_herramientas_uv() -> Path:
+    """Donde ``uv tool install`` deja cada herramienta (como lo calcula uv)."""
+    if os.environ.get("UV_TOOL_DIR"):
+        return Path(os.environ["UV_TOOL_DIR"])
+    datos = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return Path(datos) / "uv" / "tools"
+
+
+def ruta_pyright() -> Path | None:
+    """``langserver.index.js`` de ``uv tool install pyright`` (la rueda de PyPI trae Pyright entero)."""
+    base = _directorio_herramientas_uv() / "pyright" / "lib"
+    for js in sorted(base.glob("python*/site-packages/pyright/dist/langserver.index.js"), reverse=True):
+        if js.is_file():
+            return js
+    return None
 
 
 def comandos_por_defecto() -> dict[str, list[str] | None]:
     """Cómo se lanza cada servidor; ``None`` si no está instalado."""
+    node = shutil.which("node")
+    js = ruta_pyright()
     pyrefly = shutil.which("pyrefly")
     ruff = shutil.which("ruff")
     return {
+        # Sin npm: Node de Termux ejecuta el Pyright que trae la rueda de PyPI.
+        "pyright": [node, str(js), "--stdio"] if node and js else None,
         "pyrefly": [pyrefly, "lsp"] if pyrefly else None,
         "ruff": [ruff, "server"] if ruff else None,
     }
+
+
+def _no_instalado(nombre: str) -> ErrorPuente:
+    return ErrorPuente("NO_INSTALADO", f"{NOMBRES.get(nombre, nombre)}: {NO_INSTALADO}")
 
 
 @dataclass(eq=False)
@@ -82,7 +105,7 @@ class ModuloLsp:
             raise ErrorPuente("SERVIDOR_DESCONOCIDO", f"Servidor de lenguaje desconocido: {nombre}.")
         argv = comandos[nombre]
         if argv is None:
-            raise ErrorPuente("NO_INSTALADO", NO_INSTALADO)
+            raise _no_instalado(nombre)
         cwd = resolver(self._servidor.config.raiz, proyecto)
         if not cwd.is_dir():
             raise ErrorPuente("NO_EXISTE", "El proyecto no existe.")
@@ -102,7 +125,7 @@ class ModuloLsp:
                 start_new_session=True,
             )
         except FileNotFoundError:
-            raise ErrorPuente("NO_INSTALADO", NO_INSTALADO)
+            raise _no_instalado(nombre)
         except OSError as e:
             raise ErrorPuente("INTERNO", f"No se pudo iniciar {nombre}: {e.strerror or e}.")
         s = ServidorLsp(secrets.token_hex(8), nombre, proc, conexion, cwd)
