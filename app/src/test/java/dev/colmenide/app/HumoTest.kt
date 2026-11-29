@@ -286,6 +286,22 @@ class HumoTest {
         compose.onAllNodesWithText("función · línea 1").assertCountEquals(0)
     }
 
+    @Test fun atajos_del_teclado_fisico() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        val receptor = checkNotNull(dev.colmenide.app.teclas.ReceptorAtajos.receptor) { "la pantalla no registró los atajos" }
+        compose.runOnIdle { org.junit.Assert.assertTrue(receptor(dev.colmenide.app.teclas.AtajoGlobal.ABRIR_RAPIDO)) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Abrir archivo").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cerrar").performClick()
+        compose.runOnIdle { receptor(dev.colmenide.app.teclas.AtajoGlobal.TERMINAL) }
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(dev.colmenide.app.espacio.Panel.MITAD, vm.panel.value)
+        // Sin pestañas no hay a cuál pasar: el atajo no se atiende y la tecla sigue su camino.
+        compose.runOnIdle { org.junit.Assert.assertFalse(receptor(dev.colmenide.app.teclas.AtajoGlobal.SIGUIENTE_PESTANA)) }
+    }
+
     @Test fun la_x_cierra_el_panel_de_terminal() {
         val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
         dibujar(oscuro = true) {

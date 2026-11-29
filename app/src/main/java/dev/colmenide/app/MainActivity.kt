@@ -2,6 +2,7 @@ package dev.colmenide.app
 
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.SystemBarStyle
@@ -34,6 +35,10 @@ import dev.colmenide.app.puente.PantallaPuente
 import dev.colmenide.app.terminal.TerminalesViewModel
 import dev.colmenide.app.vista.PantallaVistaPrevia
 import dev.colmenide.app.puente.PuenteViewModel
+import dev.colmenide.app.teclas.DespachoAtajos
+import dev.colmenide.app.teclas.ReceptorAtajos
+import dev.colmenide.app.teclas.atajoGlobal
+import dev.colmenide.app.terminal.VistaTerminal
 import dev.colmenide.app.ui.Tema
 
 class MainActivity : ComponentActivity() {
@@ -44,6 +49,21 @@ class MainActivity : ComponentActivity() {
         } else if (!app.credenciales.guardar(c)) {
             android.widget.Toast.makeText(this, "No se pudo guardar la cuenta de forma segura en este teléfono.", android.widget.Toast.LENGTH_LONG).show()
         }
+    }
+
+    private val despacho = DespachoAtajos()
+
+    /** Atajos de teclado físico (Ctrl+S, Ctrl+P, F12…): antes que el editor o la terminal. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        when (event.action) {
+            KeyEvent.ACTION_UP -> if (despacho.soltar(event.keyCode)) return true
+            KeyEvent.ACTION_DOWN -> {
+                val enTerminal = currentFocus is VistaTerminal
+                val atajo = atajoGlobal(event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, enTerminal)
+                if (despacho.pulsar(event.keyCode, event.repeatCount, atajo, ReceptorAtajos.receptor)) return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

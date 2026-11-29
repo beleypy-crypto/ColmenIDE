@@ -21,6 +21,13 @@ data class Pestanas(val abiertas: List<String> = emptyList(), val activa: String
         return Pestanas(abiertas.map(::mover), activa?.let(::mover))
     }
 
+    /** La pestaña a [paso] de la activa (Ctrl+Tab = 1, Ctrl+Mayús+Tab = -1), dando la vuelta. */
+    fun vecina(paso: Int): String? {
+        if (abiertas.isEmpty()) return null
+        val i = abiertas.indexOf(activa).coerceAtLeast(0)
+        return abiertas[Math.floorMod(i + paso, abiertas.size)]
+    }
+
     /** Cierra las pestañas de [ruta] y de todo lo que hay dentro. */
     fun quitarBajo(ruta: String): Pestanas =
         abiertas.filter { estaDentro(it, ruta) }.fold(this) { p, r -> p.cerrar(r) }

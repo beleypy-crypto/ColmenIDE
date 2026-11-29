@@ -66,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -92,6 +93,8 @@ import dev.colmenide.app.teclas.BarraTeclas
 import dev.colmenide.app.teclas.Modificadores
 import dev.colmenide.app.teclas.Tecla
 import dev.colmenide.app.teclas.atajoEditor
+import dev.colmenide.app.teclas.AtajoGlobal
+import dev.colmenide.app.teclas.ReceptorAtajos
 import dev.colmenide.app.editor.alternarComentario
 import dev.colmenide.app.editor.prefijoComentario
 import dev.colmenide.app.editor.simbolosSencillos
@@ -254,6 +257,21 @@ fun PantallaEspacio(
         return true
     }
 
+    /** «Ir a la definición» (F12) del símbolo bajo el cursor. */
+    fun irADefinicion() {
+        conSimbolo { a, ruta, l, c, t ->
+            when (val u = a.definicion(ruta, l, c, t)) {
+                null -> Toast.makeText(contexto, "No se encontró dónde está definido.", Toast.LENGTH_SHORT).show()
+                is Ubicacion.Fuera -> informacion = "Está definido fuera del proyecto (una librería):\n${u.archivo}\nlínea ${u.linea}"
+                is Ubicacion.EnProyecto -> if (u.ruta == ruta) {
+                    editor?.let { colocarCursor(it, u.linea, u.columna) }
+                } else {
+                    irAUbicacion(u)
+                }
+            }
+        }
+    }
+
     /** Ctrl+/: comenta o descomenta las líneas seleccionadas del editor activo. */
     fun comentar() {
         val e = editor ?: return
@@ -278,6 +296,31 @@ fun PantallaEspacio(
             if (plan.preparacion != null) planPendiente = plan else lanzar(plan, plan.comando)
         }
         Unit
+    }
+
+    /** Atajos del teclado físico (ver [atajoGlobal]); `true` si se atendió. */
+    fun atender(atajo: AtajoGlobal): Boolean {
+        when (atajo) {
+            AtajoGlobal.GUARDAR -> vm.guardar()
+            AtajoGlobal.ABRIR_RAPIDO -> verAbrirRapido = true
+            AtajoGlobal.BUSCAR -> if (editor != null) buscando = true else return false
+            AtajoGlobal.BUSCAR_PROYECTO -> verBuscarProyecto = true
+            AtajoGlobal.SIMBOLOS -> if (editor != null) verSimbolos = true else return false
+            AtajoGlobal.CERRAR_PESTANA -> activa?.let(vm::cerrarPestana) ?: return false
+            AtajoGlobal.SIGUIENTE_PESTANA -> pestanas.vecina(1)?.let(vm::activar) ?: return false
+            AtajoGlobal.ANTERIOR_PESTANA -> pestanas.vecina(-1)?.let(vm::activar) ?: return false
+            AtajoGlobal.DEFINICION -> if (activa?.endsWith(".py") == true) irADefinicion() else return false
+            AtajoGlobal.COMENTAR -> if (editor != null) comentar() else return false
+            AtajoGlobal.EJECUTAR -> ejecutar()
+            AtajoGlobal.TERMINAL -> ponerPanel(if (vm.panel.value == Panel.OCULTO) Panel.MITAD else Panel.OCULTO)
+        }
+        return true
+    }
+    val receptor by rememberUpdatedState<(AtajoGlobal) -> Boolean>(::atender)
+    DisposableEffect(Unit) {
+        val propio: (AtajoGlobal) -> Boolean = { receptor(it) }
+        ReceptorAtajos.receptor = propio
+        onDispose { if (ReceptorAtajos.receptor === propio) ReceptorAtajos.receptor = null }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -351,20 +394,7 @@ fun PantallaEspacio(
                             }
                         }
                     },
-                    alDefinicion = {
-                        conSimbolo { a, ruta, l, c, t ->
-                            when (val u = a.definicion(ruta, l, c, t)) {
-                                null -> Toast.makeText(contexto, "No se encontró dónde está definido.", Toast.LENGTH_SHORT).show()
-                                is Ubicacion.Fuera -> informacion = "Está definido fuera del proyecto (una librería):\n${u.archivo}\nlínea ${u.linea}"
-                                is Ubicacion.EnProyecto -> if (u.ruta == ruta) {
-                                    editor?.let { colocarCursor(it, u.linea, u.columna) }
-                                } else {
-                                    irA = u
-                                    vm.abrirArchivo(u.ruta)
-                                }
-                            }
-                        }
-                    },
+                    alDefinicion = ::irADefinicion,
                     alOrdenarImports = { conRuff("Ordenar imports") { a, r, t -> a.ordenarImports(r, t) } },
                     alArreglarTodo = { conRuff("Arreglar todo") { a, r, t -> a.arreglarTodo(r, t) } },
                     alProblemas = { verProblemas = true },

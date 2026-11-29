@@ -34,4 +34,12 @@ class PestanasTest {
         assertEquals(listOf("p/main.py"), p.abiertas)
         assertEquals("p/main.py", p.activa)
     }
+
+    @Test fun test_vecina_da_la_vuelta() {
+        val p = Pestanas(listOf("a", "b", "c"), "c")
+        assertEquals("a", p.vecina(1))
+        assertEquals("b", p.vecina(-1))
+        assertEquals("c", Pestanas(listOf("c"), "c").vecina(1))
+        assertEquals(null, Pestanas().vecina(1))
+    }
 }
