@@ -1,5 +1,6 @@
 package dev.colmenide.app.lsp
 
+import dev.colmenide.app.editor.Simbolo
 import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ClientePuente
@@ -352,6 +353,34 @@ class AyudaPython(
         }
     }
 
+    /** Funciones y clases del archivo según Pyrefly (`textDocument/documentSymbol`); `null` si no está. */
+    suspend fun simbolos(ruta: String, texto: String? = null, tiempo: Duration = 4.seconds): List<Simbolo>? {
+        if (!esPython(ruta)) return null
+        val tipos = vivo(SERVIDOR_DE_TIPOS) ?: return null
+        sincronizar(ruta, texto)
+        val r = preguntar(tipos, "textDocument/documentSymbol", buildJsonObject {
+            putJsonObject("textDocument") { put("uri", uri(tipos, ruta)) }
+        }, tiempo) ?: return null
+        val salida = mutableListOf<Simbolo>()
+        fun recorrer(lista: JsonElement?, nivel: Int, padreContenedor: Boolean) {
+            (lista as? JsonArray)?.forEach { e ->
+                val o = e as? JsonObject ?: return@forEach
+                val nombre = o["name"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                val tipo = o["kind"]?.jsonPrimitive?.intOrNull ?: 0
+                // DocumentSymbol (selectionRange) o SymbolInformation (location.range).
+                val rango = (o["selectionRange"] ?: o["range"] ?: (o["location"] as? JsonObject)?.get("range")) as? JsonObject
+                val inicio = rango?.get("start") as? JsonObject
+                val linea = inicio?.get("line")?.jsonPrimitive?.intOrNull ?: return@forEach
+                val columna = inicio["character"]?.jsonPrimitive?.intOrNull ?: 0
+                val nombreTipo = nombreDeTipo(tipo).let { if (it == "función" && padreContenedor) "método" else it }
+                salida += Simbolo(nombre, nombreTipo, linea, columna, nivel)
+                recorrer(o["children"], nivel + 1, tipo == 5 || tipo == 11 || tipo == 23)
+            }
+        }
+        recorrer(r, 0, false)
+        return salida.sortedWith(compareBy({ it.linea }, { it.columna }))
+    }
+
     private fun posicion(c: ClienteLsp, ruta: String, linea: Int, columna: Int): JsonObject = buildJsonObject {
         putJsonObject("textDocument") { put("uri", uri(c, ruta)) }
         putJsonObject("position") {
@@ -679,6 +708,8 @@ class AyudaPython(
                     }
                 }
                 putJsonObject("publishDiagnostics") { put("relatedInformation", false) }
+                // Sin esto Pyrefly no contesta a documentSymbol (devuelve null).
+                putJsonObject("documentSymbol") { put("hierarchicalDocumentSymbolSupport", true) }
             }
         }
     }
@@ -819,3 +850,20 @@ fun edicionesDe(e: JsonElement?): List<EdicionTexto> =
             )
         }.getOrNull()
     }
+
+/** Nombre en español de un `SymbolKind` de LSP. */
+private fun nombreDeTipo(tipo: Int): String = when (tipo) {
+    2 -> "módulo"
+    5 -> "clase"
+    6 -> "método"
+    7 -> "propiedad"
+    8 -> "campo"
+    9 -> "constructor"
+    10 -> "enum"
+    11 -> "interfaz"
+    12 -> "función"
+    13 -> "variable"
+    14 -> "constante"
+    23 -> "estructura"
+    else -> "símbolo"
+}

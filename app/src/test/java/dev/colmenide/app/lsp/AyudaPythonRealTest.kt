@@ -52,6 +52,10 @@ class AyudaPythonRealTest {
             ayuda.cambiar("p/a.py", "x = 1\nPat")
             val auto = ayuda.completar("p/a.py", 1, 3, texto = "x = 1\nPat")!!.single { it.etiqueta == "Path" }
             assertTrue(auto.ediciones.any { it.texto.contains("from pathlib import Path") })
+            val simbolos = ayuda.simbolos("p/a.py", "class A:\n    def f(self):\n        pass\n\ndef g():\n    pass\n")!!
+            println("SIMBOLOS: $simbolos")
+            assertEquals(listOf("A", "f", "g"), simbolos.map { it.nombre })
+            assertEquals(listOf("clase", "método", "función"), simbolos.map { it.tipo })
             ayuda.detener()
         } finally {
             alcance.cancel()

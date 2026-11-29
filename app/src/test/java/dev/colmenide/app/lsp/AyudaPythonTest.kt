@@ -1,5 +1,6 @@
 package dev.colmenide.app.lsp
 
+import dev.colmenide.app.editor.Simbolo
 import dev.colmenide.app.CanalCambiable
 import dev.colmenide.app.PuenteDePrueba
 import kotlinx.coroutines.CoroutineScope
@@ -317,6 +318,19 @@ class AyudaPythonTest {
         assertEquals(Ubicacion.Fuera("/usr/lib/python3/os.py", 11), ayuda.definicion("p/a.py", 1, 4))
     }
 
+    @Test fun test_simbolos_del_archivo() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "class A:\n    def f(self): ...\n\ndef g(): ...\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        assertEquals(
+            listOf(Simbolo("A", "clase", 0, 6, 0), Simbolo("f", "método", 1, 8, 1), Simbolo("g", "función", 3, 4, 0)),
+            ayuda.simbolos("p/a.py"),
+        )
+        // Lista plana (SymbolInformation): también vale.
+        assertEquals(listOf(Simbolo("PLANO", "variable", 2, 0, 0)), ayuda.simbolos("p/a.py", "PLANO = 1\n"))
+    }
+
     @Test fun test_informacion_y_definicion_sin_servidor() = runBlocking<Unit> {
         arrancar(conLsp = false)
         val ayuda = AyudaPython(canal, "p", alcance)
@@ -324,6 +338,7 @@ class AyudaPythonTest {
         esperar("no instalada") { ayuda.estado.value is EstadoAyuda.NoInstalada }
         assertNull(ayuda.informacion("p/a.py", 0, 0))
         assertNull(ayuda.definicion("p/a.py", 0, 0))
+        assertNull(ayuda.simbolos("p/a.py"))
     }
 
     private fun cambiarElEntorno() {

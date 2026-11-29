@@ -79,6 +79,7 @@ object PuenteDePrueba {
         |casa = os.environ["HOME"]
         |entrada, salida = sys.stdin.buffer, sys.stdout.buffer
         |textos = {}
+        |jerarquia = None
         |def enviar(obj):
         |    cuerpo = json.dumps(obj).encode()
         |    salida.write(b"Content-Length: %d\r\n\r\n" % len(cuerpo) + cuerpo)
@@ -115,6 +116,7 @@ object PuenteDePrueba {
         |            time.sleep(2)
         |        with open(os.path.join(casa, "init-" + nombre + ".json"), "w") as f:
         |            json.dump(p.get("initializationOptions"), f)
+        |        jerarquia = (((p.get("capabilities") or {}).get("textDocument") or {}).get("documentSymbol") or {}).get("hierarchicalDocumentSymbolSupport")
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"capabilities": {"textDocumentSync": 1, "completionProvider": {}}}})
         |    elif m == "initialized" and nombre == "pyrefly":
         |        enviar({"jsonrpc": "2.0", "id": "cfg", "method": "workspace/configuration",
@@ -169,6 +171,19 @@ object PuenteDePrueba {
         |        else:
         |            loc = {"uri": uri, "range": {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 8}}}
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [loc]})
+        |    elif m == "textDocument/documentSymbol":
+        |        uri = p["textDocument"]["uri"]
+        |        def r(l, c, n):
+        |            return {"start": {"line": l, "character": c}, "end": {"line": l, "character": c + n}}
+        |        if not jerarquia and "PLANO" not in textos.get(uri, ""):
+        |            res = None  # como Pyrefly: sin la capacidad declarada no contesta nada
+        |        elif "PLANO" in textos.get(uri, ""):
+        |            res = [{"name": "PLANO", "kind": 13, "location": {"uri": uri, "range": r(2, 0, 5)}}]
+        |        else:
+        |            res = [{"name": "A", "kind": 5, "range": r(0, 0, 8), "selectionRange": r(0, 6, 1),
+        |                    "children": [{"name": "f", "kind": 6, "range": r(1, 4, 10), "selectionRange": r(1, 8, 1)}]},
+        |                   {"name": "g", "kind": 12, "range": r(3, 0, 10), "selectionRange": r(3, 4, 1)}]
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": res})
         |    elif m == "textDocument/didClose":
         |        textos.pop(p["textDocument"]["uri"], None)
         |    elif m == "textDocument/completion":
