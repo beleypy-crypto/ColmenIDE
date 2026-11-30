@@ -265,6 +265,24 @@ async def test_diagnostico_pyright_sin_instalar(cliente, tmp_path, monkeypatch):
     assert d["pyrefly"]["ok"] is False and "pkg install pyrefly" in d["pyrefly"]["detalle"]
 
 
+async def test_diagnostico_corre_las_comprobaciones_a_la_vez(cliente, tmp_path, monkeypatch):
+    import time
+
+    from puente import paquetes
+
+    monkeypatch.setattr(paquetes, "TIEMPO_COMPROBACION", 0.5)
+    _pyright_falso(tmp_path, monkeypatch)
+    # Node (y con él Pyright), Ruff y Pyrefly colgados: en fila serían 4 × 0,5 s.
+    _herramientas_falsas(tmp_path, monkeypatch, node=False, ruff=False, pyrefly=False)
+    for nombre in ("node", "ruff", "pyrefly"):
+        _guion(tmp_path / "bin-diag" / nombre, "#!/bin/sh\nsleep 30\n")
+    t0 = time.monotonic()
+    d = await _diagnostico(cliente)
+    assert time.monotonic() - t0 < 1.4  # el app espera 30 s en total: nunca debe acercarse
+    assert list(d) == ["node", "uv", "pyright", "ruff", "pyrefly"]  # el orden se conserva
+    assert [d[i]["ok"] for i in ("node", "pyright", "ruff", "pyrefly")] == [False] * 4
+
+
 async def test_diagnostico_no_se_cuelga_con_un_programa_lento(cliente, tmp_path, monkeypatch):
     from puente import paquetes
 

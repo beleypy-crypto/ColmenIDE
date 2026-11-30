@@ -20,10 +20,11 @@ data class Firma(val etiqueta: String, val parametros: List<IntRange>, val activ
 
 /**
  * Si el cursor está dentro de los paréntesis de una llamada sin cerrar. [textoHastaCursor] es el
- * texto del archivo hasta el cursor (se mira solo el final). Ignora cadenas y comentarios.
+ * texto del archivo hasta el cursor. Ignora cadenas (también las de tres comillas) y comentarios.
  */
 fun llamadaAbierta(textoHastaCursor: String): Boolean {
-    val t = textoHastaCursor.takeLast(4000)
+    // Todo el texto hasta el cursor: mirar solo el final tomaba el cierre de un docstring por una apertura.
+    val t = textoHastaCursor
     var abiertos = 0
     var comilla: Char? = null
     var triple = false

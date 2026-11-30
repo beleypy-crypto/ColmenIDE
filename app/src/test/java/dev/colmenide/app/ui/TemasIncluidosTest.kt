@@ -37,6 +37,18 @@ class TemasIncluidosTest {
         assertTrue(a === b)
     }
 
+    @Test fun test_un_tema_que_no_se_pudo_leer_no_se_queda_en_la_cache() {
+        val t = TEMAS.first { it.id == "nord" }
+        var lecturas = 0
+        val fallar = { _: String -> lecturas++; null }
+        esquemaDeTemaConCache(t, fallar) // sin archivo: colores de repuesto
+        val bien = { ruta: String -> lecturas++; File(base, ruta.removePrefix("textmate/themes/")).readText() }
+        val e = esquemaDeTemaConCache(t, bien) // se vuelve a intentar y ya no es el de repuesto
+        assertEquals(2, lecturas)
+        assertEquals(e, esquemaDeTemaConCache(t, bien)) // y ahora sí se guarda
+        assertEquals(2, lecturas)
+    }
+
     @Test fun test_los_archivos_del_editor_existen() {
         TEMAS.map { it.editorId }.toSet().forEach { id -> assertTrue("falta themes/$id.json", File(base, "$id.json").isFile) }
     }

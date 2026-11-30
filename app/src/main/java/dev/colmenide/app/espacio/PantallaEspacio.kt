@@ -229,11 +229,8 @@ fun PantallaEspacio(
         }
         snapshotFlow { posicion.value }.collectLatest { (l, c) ->
             kotlinx.coroutines.delay(250)
-            // Solo el final del texto hasta el cursor (llamadaAbierta no mira más allá de 4000 caracteres).
-            val hasta = runCatching {
-                val fin = e.text.getCharIndex(l, c)
-                e.text.subSequence((fin - 4000).coerceAtLeast(0), fin).toString()
-            }.getOrNull()
+            // Todo el texto hasta el cursor: los docstrings de más arriba cambian lo que es cadena y lo que es código.
+            val hasta = runCatching { e.text.subSequence(0, e.text.getCharIndex(l, c)).toString() }.getOrNull()
             firma = if (hasta != null && dev.colmenide.app.editor.llamadaAbierta(hasta)) ayuda?.firma(ruta, l, c, e.text.toString()) else null
         }
     }

@@ -23,6 +23,16 @@ class FirmasTest {
         assertTrue(llamadaAbierta("def f():\n    \"\"\"doc (cerrado)\"\"\"\n    g("))
     }
 
+    @Test fun test_un_docstring_largo_al_principio_no_confunde_al_resto_del_archivo() {
+        // Con más de 4000 caracteres entre el docstring y el cursor, mirar solo el final tomaba
+        // el cierre \"\"\" por una apertura y daba todo al revés.
+        val relleno = "x = 1\n".repeat(900)
+        val codigo = "\"\"\"Módulo (con un paréntesis\n    sin cerrar\n\"\"\"\n" + relleno
+        assertFalse(llamadaAbierta(codigo + "y = 2\n"))
+        assertTrue(llamadaAbierta(codigo + "print(a, "))
+        assertFalse(llamadaAbierta(codigo + "\"\"\"otro docstring (abierto\n"))
+    }
+
     @Test fun test_firma_con_posiciones() {
         val r = Json.parseToJsonElement(
             """{"signatures":[{"label":"f(a: int, b: str) -> None","parameters":[{"label":[2,8]},{"label":[10,16]}],"documentation":"Hace algo"}],"activeSignature":0,"activeParameter":1}""",

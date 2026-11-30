@@ -187,28 +187,31 @@ class ModuloPaquetes:
         node = shutil.which("node")
         js = ruta_pyright()
         uv = self._servidor.config.comando_uv
-        resultados: list[dict] = []
-
-        async def anadir(id_: str, nombre: str, argv: list[str] | None, falta: str) -> None:
-            if argv is None:
-                resultados.append({"id": id_, "nombre": nombre, "ok": False, "detalle": falta})
-            else:
-                ok, detalle = await self._version(argv)
-                resultados.append({"id": id_, "nombre": nombre, "ok": ok, "detalle": detalle})
-
-        await anadir("node", "Node", [node, "--version"] if node else None, "No está instalado: pkg install nodejs-lts")
         uv_ruta = shutil.which(uv)
-        await anadir("uv", "uv", [uv_ruta, "--version"] if uv_ruta else None, "No está instalado: pkg install uv")
+
+        async def comprobar(id_: str, nombre: str, argv: list[str] | None, falta: str) -> dict:
+            if argv is None:
+                return {"id": id_, "nombre": nombre, "ok": False, "detalle": falta}
+            ok, detalle = await self._version(argv)
+            return {"id": id_, "nombre": nombre, "ok": ok, "detalle": detalle}
+
         if js is None:
-            await anadir("pyright", "Pyright", None, "No está instalado: uv tool install pyright (o Ajustes → Lenguajes → Python)")
+            pyright = comprobar("pyright", "Pyright", None, "No está instalado: uv tool install pyright (o Ajustes → Lenguajes → Python)")
         elif node is None:
-            await anadir("pyright", "Pyright", None, "Está instalado, pero necesita Node para funcionar: pkg install nodejs-lts")
+            pyright = comprobar("pyright", "Pyright", None, "Está instalado, pero necesita Node para funcionar: pkg install nodejs-lts")
         else:
-            await anadir("pyright", "Pyright", [node, str(js.parent / "index.js"), "--version"], "")
-        for id_, nombre in (("ruff", "Ruff"), ("pyrefly", "Pyrefly")):
-            ruta = shutil.which(id_)
-            await anadir(id_, nombre, [ruta, "--version"] if ruta else None, f"No está instalado: pkg install {id_}")
-        return {"comprobaciones": resultados}
+            pyright = comprobar("pyright", "Pyright", [node, str(js.parent / "index.js"), "--version"], "")
+        ruff = shutil.which("ruff")
+        pyrefly = shutil.which("pyrefly")
+        # A la vez: cada una tiene su tope, así que en el peor caso son ~10 s (la app espera 30), no 50.
+        resultados = await asyncio.gather(
+            comprobar("node", "Node", [node, "--version"] if node else None, "No está instalado: pkg install nodejs-lts"),
+            comprobar("uv", "uv", [uv_ruta, "--version"] if uv_ruta else None, "No está instalado: pkg install uv"),
+            pyright,
+            comprobar("ruff", "Ruff", [ruff, "--version"] if ruff else None, "No está instalado: pkg install ruff"),
+            comprobar("pyrefly", "Pyrefly", [pyrefly, "--version"] if pyrefly else None, "No está instalado: pkg install pyrefly"),
+        )
+        return {"comprobaciones": list(resultados)}
 
     @staticmethod
     def _complemento(params: dict) -> str:

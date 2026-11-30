@@ -36,8 +36,12 @@ fun DialogoDiagnostico(comprobar: suspend () -> List<Comprobacion>, versionApp: 
     LaunchedEffect(Unit) {
         try {
             resultado = comprobar()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: ErrorPuente) {
-            error = e.message ?: "No se pudo comprobar."
+            error = if (e.codigo == "METODO_DESCONOCIDO") "El puente es de una versión anterior: reinstálalo desde Ajustes → Puente." else e.message ?: "No se pudo comprobar."
+        } catch (e: Exception) {
+            error = "No se pudo comprobar (respuesta inesperada del puente)."
         }
     }
     AlertDialog(
