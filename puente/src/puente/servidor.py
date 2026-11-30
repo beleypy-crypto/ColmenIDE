@@ -37,6 +37,7 @@ class Config:
     comando_wake_unlock: list[str] = field(
         default_factory=lambda: ["termux-wake-unlock"]
     )
+    gracia_lsp: float = 90.0
     vigilancia_intervalo: float = 1.0
     vigilancia_umbral: float = 5.0
     shell: str = field(default_factory=_shell_por_defecto)

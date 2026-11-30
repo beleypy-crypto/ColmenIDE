@@ -3,7 +3,10 @@
 Cada servidor habla JSON-RPC por sus tuberías (``Content-Length`` + JSON). El puente
 no interpreta los mensajes: los escribe en orden (``lsp.enviar``) y emite cada uno
 que llega (evento ``lsp.mensaje``). Un servidor pertenece a la conexión que lo
-arrancó: si la conexión se cierra, se mata (al volver, la app arranca otro).
+arrancó. Si la app dio un ``cliente_id``, al caerse la conexión el servidor se conserva
+``gracia_lsp`` segundos: la app, al reconectar, lo reclama con ``lsp.reanudar`` (reiniciar
+Pyright cuesta CPU y memoria justo cuando el teléfono va peor). Sin ``cliente_id`` (o al
+caducar la gracia) se mata, como siempre.
 """
 
 import asyncio
@@ -100,10 +103,14 @@ class ServidorLsp:
     id: str
     nombre: str
     proc: asyncio.subprocess.Process
-    conexion: "Conexion"
+    conexion: "Conexion | None"
     proyecto: Path
     lectora: asyncio.Task | None = None
     descartados: int = 0
+    cliente_id: str | None = None
+    nombre_proyecto: str = ""
+    caducidad: asyncio.TimerHandle | None = None
+    matado_por_nosotros: bool = False
 
 
 class ModuloLsp:
@@ -116,6 +123,7 @@ class ModuloLsp:
         r("lsp.iniciar", self._iniciar)
         r("lsp.enviar", self._enviar)
         r("lsp.detener", self._detener)
+        r("lsp.reanudar", self._reanudar)
 
     def _comandos(self) -> dict[str, list[str] | None]:
         config = self._servidor.config
@@ -134,11 +142,16 @@ class ModuloLsp:
         argv = comandos[nombre]
         if argv is None:
             raise _no_instalado(nombre)
+        cliente_id = self._cliente_id(params, obligatorio=False)
         cwd = resolver(self._servidor.config.raiz, proyecto)
         if not cwd.is_dir():
             raise ErrorPuente("NO_EXISTE", "El proyecto no existe.")
-        # La app vuelve a pedir el mismo servidor si se reabre: el anterior sobra.
-        for viejo in [v for v in self._vivos.values() if v.nombre == nombre and v.proyecto == cwd and v.conexion is conexion]:
+        # La app vuelve a pedir el mismo servidor si se reabre (o tras una caída): el anterior sobra.
+        for viejo in [
+            v for v in self._vivos.values()
+            if v.nombre == nombre and v.proyecto == cwd
+            and (v.conexion is conexion or (cliente_id is not None and v.cliente_id == cliente_id))
+        ]:
             self._matar(viejo)
             self._vivos.pop(viejo.id, None)
         if len(self._vivos) >= MAX_SERVIDORES:
@@ -158,12 +171,56 @@ class ModuloLsp:
             raise _no_instalado(nombre)
         except OSError as e:
             raise ErrorPuente("INTERNO", f"No se pudo iniciar {nombre}: {e.strerror or e}.")
-        s = ServidorLsp(secrets.token_hex(8), nombre, proc, conexion, cwd)
+        s = ServidorLsp(secrets.token_hex(8), nombre, proc, conexion, cwd, cliente_id=cliente_id, nombre_proyecto=proyecto)
         self._vivos[s.id] = s
-        conexion.al_cerrar.append(lambda: self._matar(s))
+        conexion.al_cerrar.append(lambda: self._soltar(s, conexion))
         s.lectora = asyncio.get_running_loop().create_task(self._leer(s))
         log.info("Servidor de lenguaje %s iniciado en %s", nombre, cwd.name)
         return {"lsp_id": s.id, "ruta": os.path.realpath(cwd)}
+
+    @staticmethod
+    def _cliente_id(params: dict, obligatorio: bool) -> str | None:
+        valor = params.get("cliente_id") if not obligatorio else params["cliente_id"]
+        if valor is None:
+            return None
+        if not isinstance(valor, str):
+            raise TypeError("cliente_id")
+        if not valor or len(valor) > 128:
+            raise ValueError("cliente_id")
+        return valor
+
+    def _soltar(self, s: ServidorLsp, conexion: "Conexion") -> None:
+        """La conexión [conexion] se cerró: el servidor se conserva un rato si alguien puede reclamarlo."""
+        if s.conexion is not conexion:
+            return  # ya lo reclamó otra conexión
+        gracia = self._servidor.config.gracia_lsp
+        if s.cliente_id is None or gracia <= 0 or s.proc.returncode is not None:
+            self._matar(s)
+            return
+        s.conexion = None
+        s.caducidad = asyncio.get_running_loop().call_later(gracia, self._caducar, s)
+        log.info("Servidor de lenguaje %s en espera %.0f s: la app puede reanudarlo", s.nombre, gracia)
+
+    def _caducar(self, s: ServidorLsp) -> None:
+        if s.conexion is None and s.proc.returncode is None:
+            log.info("Servidor de lenguaje %s: la app no volvió; se apaga", s.nombre)
+            self._matar(s)
+
+    async def _reanudar(self, params: dict, conexion: "Conexion") -> dict:
+        """Une a esta conexión los servidores que arrancó antes el mismo ``cliente_id``."""
+        cliente_id = self._cliente_id(params, obligatorio=True)
+        salida = []
+        for s in list(self._vivos.values()):
+            if s.cliente_id != cliente_id or s.proc.returncode is not None:
+                continue
+            if s.caducidad is not None:
+                s.caducidad.cancel()
+                s.caducidad = None
+            s.conexion = conexion
+            conexion.al_cerrar.append(lambda s=s: self._soltar(s, conexion))
+            salida.append({"lsp_id": s.id, "servidor": s.nombre, "proyecto": s.nombre_proyecto, "ruta": os.path.realpath(s.proyecto)})
+            log.info("Servidor de lenguaje %s reanudado", s.nombre)
+        return {"servidores": salida}
 
     def _obtener(self, params: dict, conexion: "Conexion") -> ServidorLsp:
         lsp_id = params["lsp_id"]
@@ -198,6 +255,10 @@ class ModuloLsp:
         return {}
 
     def _matar(self, s: ServidorLsp) -> None:
+        s.matado_por_nosotros = True
+        if s.caducidad is not None:
+            s.caducidad.cancel()
+            s.caducidad = None
         if s.proc.returncode is None:
             try:
                 os.killpg(s.proc.pid, signal.SIGKILL)
@@ -238,7 +299,8 @@ class ModuloLsp:
                     continue
                 if not isinstance(mensaje, dict):
                     continue
-                if not s.conexion.emitir_ya("lsp.mensaje", {"lsp_id": s.id, "mensaje": mensaje}):
+                destino = s.conexion
+                if destino is None or not destino.emitir_ya("lsp.mensaje", {"lsp_id": s.id, "mensaje": mensaje}):
                     s.descartados += 1
                     if s.descartados == 1:
                         log.warning("Se descartan mensajes de %s: la app no los recoge", s.nombre)
@@ -248,8 +310,10 @@ class ModuloLsp:
             self._matar(s)
             codigo = await s.proc.wait()
             self._vivos.pop(s.id, None)
-            s.conexion.emitir_ya("lsp.terminado", {"lsp_id": s.id, "codigo": codigo})
-            log.info("Servidor de lenguaje %s terminado (código %s)", s.nombre, codigo)
+            if s.conexion is not None:
+                s.conexion.emitir_ya("lsp.terminado", {"lsp_id": s.id, "codigo": codigo})
+            ajena = " (¡no fuimos nosotros: lo mató Android o se quedó sin memoria!)" if codigo == -9 and not s.matado_por_nosotros else ""
+            log.info("Servidor de lenguaje %s terminado (código %s)%s", s.nombre, codigo, ajena)
 
 
 def registrar(servidor: "Servidor") -> ModuloLsp:

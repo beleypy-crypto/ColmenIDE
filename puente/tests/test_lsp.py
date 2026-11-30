@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import signal
 import sys
 
 import pytest
@@ -275,3 +276,113 @@ async def test_los_servidores_de_lenguaje_corren_con_prioridad_baja_y_memoria_li
     nice, _, node = salida.read_text().partition("|")
     assert int(nice) >= 10
     assert "--max-old-space-size=" in node
+
+
+# --- Servidores reanudables: una caída de la conexión no mata al servidor de lenguaje ---------------
+
+
+async def _pid(pidfile):
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text():
+            return int(pidfile.read_text())
+        await asyncio.sleep(0.05)
+    raise AssertionError("el servidor falso no arrancó")
+
+
+def _vivo(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+async def test_con_cliente_id_el_servidor_sobrevive_a_la_caida(entorno):
+    # Reiniciar Pyright cuesta CPU y memoria justo cuando el teléfono va peor: mejor conservarlo un rato.
+    _, cliente, pidfile = entorno
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    pid = await _pid(pidfile)
+    await cliente.cerrar()
+    await asyncio.sleep(0.4)
+    assert _vivo(pid)
+
+
+async def test_reanudar_devuelve_los_servidores_y_siguen_funcionando(entorno, crear_cliente):
+    servidor, cliente, pidfile = entorno
+    r = await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    await _pid(pidfile)
+    await cliente.cerrar()
+    nuevo = await crear_cliente(servidor)
+    reanudados = await nuevo.llamar("lsp.reanudar", cliente_id="c1")
+    assert [(s["lsp_id"], s["servidor"], s["proyecto"]) for s in reanudados["servidores"]] == [(r["lsp_id"], "falso", "demo")]
+    assert reanudados["servidores"][0]["ruta"] == r["ruta"]
+    mensaje = {"jsonrpc": "2.0", "id": 5, "method": "eco", "params": {"a": 1}}
+    await nuevo.llamar("lsp.enviar", lsp_id=r["lsp_id"], mensaje=mensaje)
+    p = await nuevo.esperar_evento("lsp.mensaje", _respuesta(5))
+    assert p["mensaje"]["result"]["params"] == {"a": 1}
+
+
+async def test_reanudar_toma_el_servidor_aunque_la_conexion_vieja_siga_abierta(entorno, crear_cliente):
+    # Tras una congelación el puente puede ver la conexión nueva antes de enterarse de que la vieja murió.
+    servidor, cliente, pidfile = entorno
+    r = await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    pid = await _pid(pidfile)
+    nuevo = await crear_cliente(servidor)
+    assert len((await nuevo.llamar("lsp.reanudar", cliente_id="c1"))["servidores"]) == 1
+    await cliente.cerrar()  # la conexión vieja se cierra por fin: no debe llevarse al servidor
+    await asyncio.sleep(0.4)
+    assert _vivo(pid)
+    await nuevo.llamar("lsp.enviar", lsp_id=r["lsp_id"], mensaje={"jsonrpc": "2.0", "id": 6, "method": "eco", "params": {}})
+    await nuevo.esperar_evento("lsp.mensaje", _respuesta(6))
+
+
+async def test_la_gracia_caduca_y_el_servidor_se_apaga(entorno):
+    servidor, cliente, pidfile = entorno
+    servidor.config.gracia_lsp = 0.3
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    pid = await _pid(pidfile)
+    await cliente.cerrar()
+    assert await _muerto(pid, tiempo=3.0)
+
+
+async def test_otro_cliente_id_no_puede_reanudar(entorno, crear_cliente):
+    servidor, cliente, pidfile = entorno
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    await _pid(pidfile)
+    await cliente.cerrar()
+    otro = await crear_cliente(servidor)
+    assert (await otro.llamar("lsp.reanudar", cliente_id="distinto"))["servidores"] == []
+    assert (await otro.llamar("lsp.reanudar", cliente_id="c1"))["servidores"] != []
+
+
+async def test_iniciar_de_nuevo_sustituye_al_servidor_que_quedo_en_gracia(entorno, crear_cliente):
+    servidor, cliente, pidfile = entorno
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    viejo = await _pid(pidfile)
+    await cliente.cerrar()
+    nuevo = await crear_cliente(servidor)
+    pidfile.unlink()
+    await nuevo.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    assert await _muerto(viejo)
+    assert await _pid(pidfile) != viejo
+
+
+async def test_si_el_servidor_muere_en_gracia_no_se_rompe_nada(entorno, crear_cliente):
+    servidor, cliente, pidfile = entorno
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    pid = await _pid(pidfile)
+    await cliente.cerrar()
+    os.kill(pid, signal.SIGKILL)
+    assert await _muerto(pid)
+    nuevo = await crear_cliente(servidor)
+    assert (await nuevo.llamar("lsp.reanudar", cliente_id="c1"))["servidores"] == []
+
+
+async def test_cliente_id_invalido(entorno):
+    _, cliente, _ = entorno
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id=123)
+    assert e.value.codigo == "PARAMS_INVALIDOS"
+    with pytest.raises(ErrorRemoto) as e:
+        await cliente.llamar("lsp.reanudar", cliente_id="")
+    assert e.value.codigo == "PARAMS_INVALIDOS"
