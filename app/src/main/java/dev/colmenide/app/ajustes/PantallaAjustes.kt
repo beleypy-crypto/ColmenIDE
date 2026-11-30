@@ -1,5 +1,14 @@
 package dev.colmenide.app.ajustes
 
+import androidx.compose.ui.graphics.Color as ColorCompose
+import dev.colmenide.app.ui.esquemaDeTema
+import dev.colmenide.app.ui.EsquemaColores
+import dev.colmenide.app.ui.TemaApp
+import dev.colmenide.app.ui.TEMAS
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import dev.colmenide.app.lsp.MotorTipos
@@ -66,6 +75,8 @@ fun PantallaAjustes(
     val tamano by ajustes.tamanoLetra.collectAsStateWithLifecycle()
     val tema by ajustes.tema.collectAsStateWithLifecycle()
     val python by ajustes.python.collectAsStateWithLifecycle()
+    val temaOscuro by ajustes.temaOscuro.collectAsStateWithLifecycle()
+    val temaClaro by ajustes.temaClaro.collectAsStateWithLifecycle()
     val estadoPuente by puente.estado.collectAsStateWithLifecycle()
     var cuenta by remember { mutableStateOf(credenciales()) }
     var verCuenta by remember { mutableStateOf(false) }
@@ -102,6 +113,15 @@ fun PantallaAjustes(
                             Text(nombre)
                         }
                     }
+                }
+                Seccion("Colores de la app") {
+                    Text(
+                        "Cada tema cambia la interfaz, el editor y la terminal. Se usa el oscuro o el claro según el modo de arriba.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SelectorTema("Tema oscuro", TEMAS.filter { it.oscuro }, temaOscuro, ajustes::cambiarTemaOscuro)
+                    SelectorTema("Tema claro", TEMAS.filter { !it.oscuro }, temaClaro, ajustes::cambiarTemaClaro)
                 }
                 Seccion("Python") {
                     Text("Motor de tipos y sugerencias", fontWeight = FontWeight.Bold)
@@ -193,6 +213,50 @@ fun PantallaAjustes(
             alCancelar = { repetir = false },
             alConfirmar = { repetir = false; alRepetirConfiguracion() },
         )
+    }
+}
+
+/** Lista de temas con una muestra de sus colores (fondo, barra, acento y texto). */
+@Composable
+private fun SelectorTema(titulo: String, temas: List<TemaApp>, elegido: String, alElegir: (String) -> Unit) {
+    val contexto = LocalContext.current
+    var abierto by remember { mutableStateOf(false) }
+    val actual = temas.firstOrNull { it.id == elegido } ?: temas.first()
+    Text(titulo, fontWeight = FontWeight.Bold)
+    FilaTema(actual, contexto, seleccionado = true, alPulsar = { abierto = !abierto }, flecha = true)
+    if (abierto) {
+        temas.forEach { t ->
+            FilaTema(t, contexto, seleccionado = t.id == elegido, alPulsar = { alElegir(t.id); abierto = false }, flecha = false)
+        }
+    }
+}
+
+@Composable
+private fun FilaTema(tema: TemaApp, contexto: android.content.Context, seleccionado: Boolean, alPulsar: () -> Unit, flecha: Boolean) {
+    val colores by produceState<EsquemaColores?>(null, tema.id) {
+        value = withContext(Dispatchers.Default) {
+            esquemaDeTema(tema) { ruta -> runCatching { contexto.assets.open(ruta).bufferedReader().use { it.readText() } }.getOrNull() }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = seleccionado, role = Role.RadioButton, onClick = alPulsar),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = seleccionado, onClick = null)
+        Spacer(Modifier.width(8.dp))
+        Text(tema.nombre, Modifier.weight(1f))
+        colores?.let { c ->
+            Row(
+                Modifier.background(ColorCompose(c.fondo), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(c.superficie, c.acento, c.error, c.exito, c.texto).forEach { color ->
+                    Box(Modifier.size(12.dp).background(ColorCompose(color), RoundedCornerShape(6.dp)))
+                }
+            }
+        }
+        if (flecha) Icono(R.drawable.ic_keyboard_arrow_down, null)
     }
 }
 

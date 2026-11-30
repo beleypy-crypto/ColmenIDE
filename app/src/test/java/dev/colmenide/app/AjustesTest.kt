@@ -45,4 +45,22 @@ class AjustesTest {
         almacen.escribir("python_nivel", "extremo")
         assertEquals(dev.colmenide.app.lsp.OpcionesPython(todoElProyecto = false), Ajustes(almacen).python.value)
     }
+
+    @Test fun test_temas_de_la_app() {
+        val almacen = AlmacenMemoria()
+        val a = Ajustes(almacen)
+        assertEquals(dev.colmenide.app.ui.TEMA_OSCURO_POR_DEFECTO, a.temaOscuro.value)
+        assertEquals(dev.colmenide.app.ui.TEMA_CLARO_POR_DEFECTO, a.temaClaro.value)
+        a.cambiarTemaOscuro("monokai")
+        a.cambiarTemaClaro("github-light")
+        val b = Ajustes(almacen)
+        assertEquals("monokai", b.temaOscuro.value)
+        assertEquals("github-light", b.temaClaro.value)
+        // Un tema que no existe (o uno claro en la lista de oscuros) vuelve al de siempre.
+        almacen.escribir("tema_oscuro", "no-existe")
+        almacen.escribir("tema_claro", "monokai")
+        val c = Ajustes(almacen)
+        assertEquals(dev.colmenide.app.ui.TEMA_OSCURO_POR_DEFECTO, c.temaOscuro.value)
+        assertEquals(dev.colmenide.app.ui.TEMA_CLARO_POR_DEFECTO, c.temaClaro.value)
+    }
 }

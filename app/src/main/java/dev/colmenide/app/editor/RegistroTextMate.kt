@@ -17,34 +17,44 @@ import org.eclipse.tm4e.core.registry.IThemeSource
 object RegistroTextMate {
     const val TEMA_OSCURO = "textmate/themes/dark-plus.json"
     const val TEMA_CLARO = "textmate/themes/light-plus.json"
-    private const val OSCURO = "dark-plus"
-    private const val CLARO = "light-plus"
 
     private var listo = false
+    private var assets: android.content.res.AssetManager? = null
+    private val cargados = mutableSetOf<String>()
 
     /** Tema que deben tener los editores (se aplica al registrar o al cambiarlo en Ajustes). */
-    @Volatile private var oscuro = true
+    @Volatile private var actual = "dark-plus"
+    @Volatile private var actualOscuro = true
 
     @Synchronized
     fun asegurar(contexto: Context) {
         if (listo) return
-        val assets = contexto.applicationContext.assets
-        FileProviderRegistry.getInstance().addFileProvider(AssetsFileResolver(assets))
+        assets = contexto.applicationContext.assets
+        FileProviderRegistry.getInstance().addFileProvider(AssetsFileResolver(assets!!))
         GrammarRegistry.getInstance().loadGrammars("textmate/languages.json")
-        val temas = ThemeRegistry.getInstance()
-        listOf(Triple(TEMA_OSCURO, OSCURO, true), Triple(TEMA_CLARO, CLARO, false)).forEach { (ruta, nombre, oscuro) ->
-            val fuente = IThemeSource.fromInputStream(assets.open(ruta), ruta, null)
-            temas.loadTheme(ThemeModel(fuente, nombre).apply { isDark = oscuro })
-        }
-        temas.setTheme(if (oscuro) OSCURO else CLARO)
         listo = true
+        aplicar()
     }
 
-    /** Cambia el tema de todos los editores (claro u oscuro). */
+    /** Carga (la primera vez) y activa el tema [id] de `textmate/themes/`. */
+    private fun aplicar() {
+        val a = assets ?: return
+        val temas = ThemeRegistry.getInstance()
+        if (actual !in cargados) {
+            val ruta = "textmate/themes/$actual.json"
+            val fuente = IThemeSource.fromInputStream(a.open(ruta), ruta, null)
+            temas.loadTheme(ThemeModel(fuente, actual).apply { isDark = actualOscuro })
+            cargados += actual
+        }
+        temas.setTheme(actual)
+    }
+
+    /** Cambia el tema de color del código de todos los editores. */
     @Synchronized
-    fun usarTema(oscuro: Boolean) {
-        this.oscuro = oscuro
-        if (listo) ThemeRegistry.getInstance().setTheme(if (oscuro) OSCURO else CLARO)
+    fun usarTema(id: String, oscuro: Boolean) {
+        actual = id
+        actualOscuro = oscuro
+        if (listo) aplicar()
     }
 
     fun esquema(): EditorColorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())

@@ -105,14 +105,45 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
 
     private fun nuevo() = TerminalEmulator(salida, columnas, filas, anchoCelda, altoCelda, FILAS_HISTORIAL, ClienteMudo)
 
+    init {
+        synchronized(vivos) { vivos.add(this) }
+    }
+
+    /** Vuelve a leer los colores del esquema actual (al cambiar de tema con la terminal abierta). */
+    private fun actualizarColores() {
+        emulador.mColors.reset()
+        alCambiar()
+    }
+
     companion object {
+        private val vivos: MutableSet<MotorTerminal> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
+
+        /** Fondo de las terminales (el del tema). */
+        @Volatile var colorFondo: Int = 0xFF1A1209.toInt()
+            private set
+        @Volatile var colorTexto: Int = 0xFFFFF3D1.toInt()
+            private set
+
         init {
-            // Colores de la marca para todas las terminales.
-            TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_BACKGROUND] = 0xFF1A1209.toInt()
-            TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_FOREGROUND] = 0xFFFFF3D1.toInt()
-            TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_CURSOR] = 0xFFF5A800.toInt()
+            aplicarEsquema(0xFF1A1209.toInt(), 0xFFFFF3D1.toInt(), 0xFFF5A800.toInt(), emptyList())
         }
 
+        /**
+         * Pone los colores de las terminales: [fondo], [texto], [cursor] y los 16 [ansi] (vacío = los de
+         * Termux). Las terminales ya abiertas los toman al momento. Se llama desde el hilo principal.
+         */
+        fun aplicarEsquema(fondo: Int, texto: Int, cursor: Int, ansi: List<Int>) {
+            val m = TerminalColors.COLOR_SCHEME.mDefaultColors
+            ansi.take(16).forEachIndexed { i, c -> m[i] = c }
+            m[TextStyle.COLOR_INDEX_BACKGROUND] = fondo
+            m[TextStyle.COLOR_INDEX_FOREGROUND] = texto
+            m[TextStyle.COLOR_INDEX_CURSOR] = cursor
+            colorFondo = fondo
+            colorTexto = texto
+            synchronized(vivos) { vivos.toList() }.forEach { it.actualizarColores() }
+        }
+
+        /** El fondo con el que arrancan (el de la marca). */
         const val COLOR_FONDO: Int = 0xFF1A1209.toInt()
     }
 }

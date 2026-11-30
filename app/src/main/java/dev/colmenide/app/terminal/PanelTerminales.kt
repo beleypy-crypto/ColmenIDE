@@ -55,7 +55,7 @@ fun PanelTerminales(
     val contexto = LocalContext.current
     val actual = pestanas.firstOrNull { it.id == activa }
 
-    Column(modifier.fillMaxSize().background(Color(MotorTerminal.COLOR_FONDO))) {
+    Column(modifier.fillMaxSize().background(Color(MotorTerminal.colorFondo))) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
@@ -101,7 +101,7 @@ fun PanelTerminales(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (actual == null) {
                 Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No hay terminales abiertas en este proyecto.", color = Colores.crema)
+                    Text("No hay terminales abiertas en este proyecto.", color = Color(MotorTerminal.colorTexto))
                     OutlinedButton(onClick = vm::nuevaTerminal, modifier = Modifier.padding(top = 12.dp)) { Text("Nueva terminal") }
                 }
                 alVista(null)

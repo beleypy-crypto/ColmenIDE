@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
@@ -19,7 +20,7 @@ private object Marca {
     val crema = Color(0xFFFFF3D1)
 }
 
-/** Colores de acento y de estado que dependen del tema (en claro, más oscuros para leerse sobre crema). */
+/** Colores de acento y de estado que dependen del tema (todos con contraste suficiente sobre su fondo). */
 data class Paleta(val miel: Color, val ambar: Color, val naranja: Color, val exito: Color, val error: Color)
 
 private val paletaOscura = Paleta(
@@ -28,15 +29,6 @@ private val paletaOscura = Paleta(
     naranja = Marca.naranja,
     exito = Color(0xFF7BC67E),
     error = Color(0xFFFF8A80),
-)
-
-// Contraste de al menos 4,5:1 sobre el fondo crema y las superficies claras.
-private val paletaClara = Paleta(
-    miel = Color(0xFF7A4100),
-    ambar = Color(0xFF8F5300),
-    naranja = Color(0xFF8A4800),
-    exito = Color(0xFF1B6B2A),
-    error = Color(0xFFB3261E),
 )
 
 val LocalPaleta = staticCompositionLocalOf { paletaOscura }
@@ -55,37 +47,44 @@ object Colores {
     val error: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.error
 }
 
-private val esquema = darkColorScheme(
-    primary = Marca.ambar,
-    onPrimary = Marca.fondo,
-    secondary = Marca.miel,
-    onSecondary = Marca.fondo,
-    background = Marca.fondo,
-    onBackground = Marca.crema,
-    surface = Marca.superficie,
-    onSurface = Marca.crema,
-    surfaceVariant = Marca.superficie,
-    onSurfaceVariant = Marca.crema.copy(alpha = 0.8f),
-    error = paletaOscura.error,
-)
+/** Los colores del tema [colores] como esquema de Material y paleta de la app. */
+@Composable
+fun Tema(colores: EsquemaColores, content: @Composable () -> Unit) {
+    fun c(v: Int) = Color(v)
+    val paleta = Paleta(
+        miel = c(colores.acentoTexto),
+        ambar = c(colores.secundario),
+        naranja = c(colores.terciario),
+        exito = c(colores.exito),
+        error = c(colores.error),
+    )
+    val esquema = if (colores.oscuro) {
+        darkColorScheme(
+            primary = c(colores.acento), onPrimary = c(colores.sobreAcento),
+            secondary = c(colores.secundario), onSecondary = c(textoSobre(colores.secundario)),
+            background = c(colores.fondo), onBackground = c(colores.texto),
+            surface = c(colores.superficie), onSurface = c(colores.textoSuperficie),
+            surfaceVariant = c(colores.variante), onSurfaceVariant = c(ajustarContraste(mezclar(colores.textoVariante, colores.variante, 0.2), colores.variante, 4.5)),
+            error = c(colores.error),
+        )
+    } else {
+        lightColorScheme(
+            primary = c(colores.acento), onPrimary = c(colores.sobreAcento),
+            secondary = c(colores.secundario), onSecondary = c(textoSobre(colores.secundario)),
+            background = c(colores.fondo), onBackground = c(colores.texto),
+            surface = c(colores.superficie), onSurface = c(colores.textoSuperficie),
+            surfaceVariant = c(colores.variante), onSurfaceVariant = c(ajustarContraste(mezclar(colores.textoVariante, colores.variante, 0.2), colores.variante, 4.5)),
+            error = c(colores.error),
+        )
+    }
+    CompositionLocalProvider(LocalPaleta provides paleta) {
+        MaterialTheme(colorScheme = esquema, content = content)
+    }
+}
 
-private val esquemaClaro = lightColorScheme(
-    primary = Marca.naranja,
-    onPrimary = Marca.fondo,
-    secondary = Marca.ambar,
-    onSecondary = Marca.fondo,
-    background = Marca.crema,
-    onBackground = Marca.fondo,
-    surface = Color(0xFFFFE7B0),
-    onSurface = Marca.fondo,
-    surfaceVariant = Color(0xFFFFDC8F),
-    onSurfaceVariant = Marca.fondo.copy(alpha = 0.8f),
-    error = paletaClara.error,
-)
-
+/** El tema de la marca (Colmena), claro u oscuro. */
 @Composable
 fun Tema(oscuro: Boolean = true, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalPaleta provides if (oscuro) paletaOscura else paletaClara) {
-        MaterialTheme(colorScheme = if (oscuro) esquema else esquemaClaro, content = content)
-    }
+    val colores = remember(oscuro) { esquemaDeTema(temaPorId(if (oscuro) TEMA_OSCURO_POR_DEFECTO else TEMA_CLARO_POR_DEFECTO)!!) { null } }
+    Tema(colores, content)
 }

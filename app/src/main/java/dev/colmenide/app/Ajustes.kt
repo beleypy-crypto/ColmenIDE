@@ -1,6 +1,9 @@
 package dev.colmenide.app
 
 import dev.colmenide.app.lsp.MotorTipos
+import dev.colmenide.app.ui.TEMA_CLARO_POR_DEFECTO
+import dev.colmenide.app.ui.TEMA_OSCURO_POR_DEFECTO
+import dev.colmenide.app.ui.temaPorId
 import dev.colmenide.app.lsp.OpcionesPython
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +47,28 @@ class Ajustes(private val almacen: Almacen) {
         almacen.escribir(CLAVE_TAMANO, valor.toString())
     }
 
+    private val _temaOscuro = MutableStateFlow(leerTema(CLAVE_TEMA_OSCURO, oscuro = true))
+    /** Id del tema (de [TEMAS]) que se usa cuando la app está en modo oscuro. */
+    val temaOscuro: StateFlow<String> = _temaOscuro.asStateFlow()
+    private val _temaClaro = MutableStateFlow(leerTema(CLAVE_TEMA_CLARO, oscuro = false))
+    val temaClaro: StateFlow<String> = _temaClaro.asStateFlow()
+
+    private fun leerTema(clave: String, oscuro: Boolean): String =
+        almacen.leer(clave)?.let(::temaPorId)?.takeIf { it.oscuro == oscuro }?.id
+            ?: if (oscuro) TEMA_OSCURO_POR_DEFECTO else TEMA_CLARO_POR_DEFECTO
+
+    fun cambiarTemaOscuro(id: String) {
+        val t = temaPorId(id)?.takeIf { it.oscuro } ?: return
+        _temaOscuro.value = t.id
+        almacen.escribir(CLAVE_TEMA_OSCURO, t.id)
+    }
+
+    fun cambiarTemaClaro(id: String) {
+        val t = temaPorId(id)?.takeIf { !it.oscuro } ?: return
+        _temaClaro.value = t.id
+        almacen.escribir(CLAVE_TEMA_CLARO, t.id)
+    }
+
     fun cambiarTema(t: ModoTema) {
         _tema.value = t
         almacen.escribir(CLAVE_TEMA, t.name)
@@ -58,6 +83,8 @@ class Ajustes(private val almacen: Almacen) {
         const val POR_DEFECTO = 15f
         private const val CLAVE_TAMANO = "tamano_letra"
         private const val CLAVE_TEMA = "tema"
+        private const val CLAVE_TEMA_OSCURO = "tema_oscuro"
+        private const val CLAVE_TEMA_CLARO = "tema_claro"
         private const val CLAVE_MOTOR = "python_motor"
         private const val CLAVE_NIVEL = "python_nivel"
         private const val CLAVE_TODO = "python_todo"

@@ -12,6 +12,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -38,7 +39,10 @@ import dev.colmenide.app.puente.PuenteViewModel
 import dev.colmenide.app.teclas.DespachoAtajos
 import dev.colmenide.app.teclas.ReceptorAtajos
 import dev.colmenide.app.teclas.atajoGlobal
+import dev.colmenide.app.terminal.MotorTerminal
 import dev.colmenide.app.terminal.VistaTerminal
+import dev.colmenide.app.ui.esquemaDeTema
+import dev.colmenide.app.ui.temaPorId
 import dev.colmenide.app.ui.Tema
 
 class MainActivity : ComponentActivity() {
@@ -79,13 +83,21 @@ class MainActivity : ComponentActivity() {
                 ModoTema.CLARO -> false
                 ModoTema.SISTEMA -> isSystemInDarkTheme()
             }
-            LaunchedEffect(oscuro) {
-                RegistroTextMate.usarTema(oscuro)
+            val temaOscuro by app.ajustes.temaOscuro.collectAsStateWithLifecycle()
+            val temaClaro by app.ajustes.temaClaro.collectAsStateWithLifecycle()
+            val tema = remember(oscuro, temaOscuro, temaClaro) { temaPorId(if (oscuro) temaOscuro else temaClaro)!! }
+            val colores = remember(tema.id) {
+                esquemaDeTema(tema) { ruta -> runCatching { assets.open(ruta).bufferedReader().use { it.readText() } }.getOrNull() }
+            }
+            LaunchedEffect(tema.id) {
+                // Todo cambia a la vez: interfaz (abajo), colores del código y de las terminales.
+                RegistroTextMate.usarTema(tema.editorId, tema.oscuro)
+                MotorTerminal.aplicarEsquema(colores.terminalFondo, colores.terminalTexto, colores.terminalCursor, colores.ansi)
                 // Iconos de la barra de estado legibles con el tema elegido.
-                val barras = if (oscuro) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                val barras = if (tema.oscuro) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(barras, barras)
             }
-            Tema(oscuro) {
+            Tema(colores) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val configuracion: ConfiguracionViewModel = viewModel(factory = ConfiguracionViewModel.fabrica(app))
                     val ui by configuracion.ui.collectAsStateWithLifecycle()

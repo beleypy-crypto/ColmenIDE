@@ -423,6 +423,23 @@ class HumoTest {
         compose.onNodeWithText("Tema").assertExists()
     }
 
+    @Test fun elegir_un_tema_cambia_el_ajuste() {
+        val ajustes = Ajustes(AlmacenMemoria())
+        dibujar(oscuro = true) {
+            PantallaAjustes(
+                ajustes, puente, credenciales = { null }, alGuardarCredenciales = {},
+                alLenguajes = {}, alPuente = {}, alRepetirConfiguracion = {}, alAtras = {},
+            )
+        }
+        compose.onNodeWithText("Colores de la app").assertExists()
+        compose.onNodeWithText("Tema oscuro").performScrollTo()
+        compose.onNodeWithText("Colmena").performScrollTo().performClick() // abre la lista de temas oscuros
+        compose.onNodeWithText("Monokai").performScrollTo().performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals("monokai", ajustes.temaOscuro.value)
+        org.junit.Assert.assertEquals(dev.colmenide.app.ui.TEMA_CLARO_POR_DEFECTO, ajustes.temaClaro.value)
+    }
+
     @Test fun configuracion_puente_y_vista_previa() {
         val configuracion = dev.colmenide.app.configuracion.ConfiguracionViewModel(app)
         dibujar(oscuro = true) { dev.colmenide.app.configuracion.PantallaConfiguracion(configuracion) }

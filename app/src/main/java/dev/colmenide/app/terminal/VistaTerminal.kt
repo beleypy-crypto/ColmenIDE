@@ -94,7 +94,7 @@ class VistaTerminal(context: Context) : View(context) {
     init {
         isFocusable = true
         isFocusableInTouchMode = true
-        setBackgroundColor(MotorTerminal.COLOR_FONDO)
+        setBackgroundColor(MotorTerminal.colorFondo)
     }
 
     fun tamanoLetra(sp: Float) {

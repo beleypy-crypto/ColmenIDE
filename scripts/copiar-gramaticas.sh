@@ -9,7 +9,11 @@ DESTINO="$1"
 FUENTE="$RAIZ/app/textmate"
 GRAMATICAS=(python regexp javascript jsx typescript tsx java c cpp cpp-macro rust html css scss
   json jsonc markdown shellscript toml yaml xml make cmake dotenv sql ini diff)
-TEMAS=(dark-plus light-plus)
+# Temas de toda la app (interfaz, editor y terminal). Todos MIT o Apache-2.0 (aurora-x es GPL: no).
+TEMAS=(dark-plus light-plus monokai dracula one-dark-pro github-dark github-dark-high-contrast tokyo-night nord
+  solarized-dark catppuccin-mocha gruvbox-dark-medium night-owl material-theme-ocean ayu-dark rose-pine
+  synthwave-84 vesper min-dark github-light github-light-high-contrast solarized-light one-light
+  catppuccin-latte gruvbox-light-medium ayu-light rose-pine-dawn min-light)
 
 temporal="$(mktemp -d)"
 trap 'rm -rf "$temporal"' EXIT
