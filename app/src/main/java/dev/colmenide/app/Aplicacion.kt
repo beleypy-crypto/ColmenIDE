@@ -46,6 +46,7 @@ class Aplicacion : Application() {
     val credenciales: AlmacenCredenciales by lazy { AlmacenCredenciales(AlmacenAndroid(this), CifradorKeystore()) }
     val clavesIA: dev.colmenide.app.agente.AlmacenClavesIA by lazy { dev.colmenide.app.agente.AlmacenClavesIA(AlmacenAndroid(this), CifradorKeystore("colmenide_ia")) }
     val ajustesIA: dev.colmenide.app.agente.AjustesIA by lazy { dev.colmenide.app.agente.AjustesIA(AlmacenAndroid(this)) }
+    val sesionesIA: dev.colmenide.app.agente.SesionesChat by lazy { dev.colmenide.app.agente.SesionesChat(File(filesDir, "agente")) }
 
     /** Acceso al puente para proyectos, archivos, terminal y Git. */
     val canal: CanalPuente by lazy { PuenteCompartido(gestor) }
