@@ -1,0 +1,449 @@
+package dev.colmenide.app.agente
+
+import dev.colmenide.app.AlmacenMemoria
+import dev.colmenide.app.git.Cifrador
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AgenteViewModelTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private lateinit var principal: ExecutorCoroutineDispatcher
+
+    private object CifradorFalso : Cifrador {
+        override fun cifrar(datos: ByteArray) = datos.reversedArray()
+        override fun descifrar(datos: ByteArray) = datos.reversedArray()
+    }
+
+    /** Un proveedor falso: responde lo que se le dé y apunta lo que recibe. */
+    private class ClienteFalso : ClienteIA {
+        var listaModelos = listOf(
+            ModeloIA("m-chat", "Chat", 8_000, razonamiento = false, herramientas = null),
+            ModeloIA("m-razona", "Razona", 100_000, razonamiento = true, herramientas = true),
+        )
+        var errorModelos: ErrorIA? = null
+        var respuesta: List<String> = listOf("Hola", ", ", "mundo")
+        var errorAlFinal: ErrorIA? = null
+        var esperar: CompletableDeferred<Unit>? = null      // si se pone, la respuesta se queda a medias hasta que se complete
+        val llamadas = mutableListOf<Triple<ModeloIA, List<MensajeIA>, Esfuerzo?>>()
+        @Volatile var cancelado = false
+
+        override suspend fun modelos(): List<ModeloIA> {
+            errorModelos?.let { throw it }
+            return listaModelos
+        }
+
+        override fun conversar(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?): Flow<EventoIA> = flow {
+            llamadas += Triple(modelo, mensajes, esfuerzo)
+            try {
+                respuesta.forEachIndexed { i, t ->
+                    emit(EventoIA.Texto(t))
+                    if (i == 0) esperar?.await()
+                }
+                errorAlFinal?.let { throw it }
+                emit(EventoIA.Fin("stop", 10, 5))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                cancelado = true
+                throw e
+            }
+        }
+    }
+
+    private val cliente = ClienteFalso()
+    private val almacen = AlmacenMemoria()
+    private lateinit var ajustes: AjustesIA
+    private lateinit var claves: AlmacenClavesIA
+    private lateinit var sesiones: SesionesChat
+    private val archivos = mutableMapOf<String, String>()
+    private val leidos = mutableListOf<String>()
+    private var seleccion: Seleccionado? = null
+    private var abiertos = listOf<String>()
+    private var gitignore: ReglasGitignore? = null
+
+    @Before fun preparar() {
+        principal = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        Dispatchers.setMain(principal)
+        ajustes = AjustesIA(almacen)
+        claves = AlmacenClavesIA(almacen, CifradorFalso)
+        sesiones = SesionesChat(tmp.newFolder())
+        claves.guardar("openrouter", "sk-secreta")
+        archivos["main.py"] = "print('hola')\n"
+        archivos["src/app.py"] = "def app(): pass\n"
+        archivos[".env"] = "CLAVE=123"
+    }
+
+    @After fun terminar() {
+        Dispatchers.resetMain()
+        principal.close()
+    }
+
+    private fun crear(proyecto: String = "demo") = AgenteViewModel(
+        EntornoAgente(
+            proyecto = proyecto,
+            ajustes = ajustes,
+            claves = claves,
+            sesiones = sesiones,
+            fabrica = { _, _ -> cliente },
+            indice = { archivos.keys.toList() },
+            leerArchivo = { r -> leidos += r; archivos[r] },
+            gitignore = { gitignore },
+            seleccion = { seleccion },
+            abiertos = { abiertos },
+        ),
+    )
+
+    private suspend fun esperar(motivo: String, condicion: () -> Boolean) {
+        try {
+            withTimeout(10.seconds) { while (!condicion()) delay(20) }
+        } catch (e: Exception) {
+            throw AssertionError("No pasó a tiempo: $motivo")
+        }
+    }
+
+    private suspend fun listo(vm: AgenteViewModel) {
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.elegirModelo("m-chat")
+    }
+
+    @Test fun test_pregunta_y_respuesta_se_guardan_con_titulo() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.enviar("¿Qué es esto?")
+        esperar("respuesta") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val m = vm.ui.value.sesion.mensajes
+        assertEquals("user", m[0].rol)
+        assertEquals("Hola, mundo", m[1].texto)
+        assertEquals("¿Qué es esto?", vm.ui.value.sesion.titulo)
+        assertEquals(listOf(vm.ui.value.sesion.id), sesiones.listar("demo").map { it.id })
+        assertNull(vm.ui.value.respuesta)
+        // La primera línea de la conversación es el sistema; el modelo recibe la pregunta tal cual.
+        assertEquals("system", cliente.llamadas.single().second.first().rol)
+        assertEquals("¿Qué es esto?", cliente.llamadas.single().second.last().texto)
+    }
+
+    @Test fun test_la_respuesta_se_ve_mientras_llega() = runBlocking<Unit> {
+        cliente.esperar = CompletableDeferred()
+        val vm = crear()
+        listo(vm)
+        vm.enviar("hola")
+        esperar("texto parcial") { vm.ui.value.respuesta == "Hola" }
+        assertTrue(vm.ui.value.enCurso)
+        cliente.esperar!!.complete(Unit)
+        esperar("fin") { !vm.ui.value.enCurso }
+    }
+
+    @Test fun test_se_envian_los_archivos_mencionados_y_se_anota_cuantos_se_leyeron() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.enviar("explica @main.py y @src/app.py")
+        esperar("fin") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val enviado = cliente.llamadas.single().second.last().texto
+        assertTrue(enviado.contains("<archivo ruta=\"main.py\">"))
+        assertTrue(enviado.contains("def app(): pass"))
+        val m = vm.ui.value.sesion.mensajes
+        assertEquals(listOf("main.py", "src/app.py"), m[0].menciones)
+        assertEquals(2, m[1].archivosLeidos)
+    }
+
+    @Test fun test_mas_de_tres_archivos_pide_confirmar_y_no_envia_hasta_confirmar() = runBlocking<Unit> {
+        listOf("a", "b", "c", "d").forEach { archivos["$it.py"] = "x = 1" }
+        val vm = crear()
+        listo(vm)
+        vm.enviar("mira @a.py @b.py @c.py @d.py")
+        esperar("pendiente") { vm.ui.value.confirmar != null }
+        assertEquals(4, vm.ui.value.confirmar!!.archivos.size)
+        assertTrue(cliente.llamadas.isEmpty())
+        vm.cancelarEnvio()
+        assertNull(vm.ui.value.confirmar)
+        assertTrue(cliente.llamadas.isEmpty())
+        assertTrue(vm.ui.value.sesion.mensajes.isEmpty())
+        vm.enviar("mira @a.py @b.py @c.py @d.py")
+        esperar("pendiente otra vez") { vm.ui.value.confirmar != null }
+        vm.confirmarEnvio()
+        esperar("enviado") { !vm.ui.value.enCurso && cliente.llamadas.size == 1 && vm.ui.value.sesion.mensajes.size == 2 }
+        assertNull(vm.ui.value.confirmar)
+    }
+
+    @Test fun test_un_secreto_mencionado_nunca_se_lee_ni_se_envia() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.enviar("mira @.env y @main.py")
+        esperar("pendiente por el secreto") { vm.ui.value.confirmar != null }
+        assertTrue(vm.ui.value.confirmar!!.omitidos.any { it.ruta == ".env" && it.motivo == MotivoExclusion.SECRETO })
+        vm.confirmarEnvio()
+        esperar("enviado") { cliente.llamadas.size == 1 && !vm.ui.value.enCurso }
+        assertFalse(leidos.contains(".env"))
+        assertFalse(cliente.llamadas.single().second.last().texto.contains("CLAVE=123"))
+    }
+
+    @Test fun test_seleccionado_envia_lo_que_hay_en_el_editor() = runBlocking<Unit> {
+        seleccion = Seleccionado("src/app.py", "def f(): pass", esSeleccion = true, desdeLinea = 3)
+        val vm = crear()
+        listo(vm)
+        vm.enviar("¿Qué hace @Seleccionado?")
+        esperar("fin") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val enviado = cliente.llamadas.single().second.last().texto
+        assertTrue(enviado.contains("desde_la_linea=\"3\""))
+        assertTrue(enviado.contains("def f(): pass"))
+        assertTrue(leidos.isEmpty())
+    }
+
+    @Test fun test_sin_clave_no_se_envia_nada_y_avisa() = runBlocking<Unit> {
+        claves.borrar("openrouter")
+        val vm = crear()
+        vm.enviar("hola")
+        esperar("aviso") { vm.ui.value.aviso != null }
+        assertTrue(vm.ui.value.aviso!!.contains("clave", ignoreCase = true))
+        assertTrue(cliente.llamadas.isEmpty())
+        assertFalse(vm.ui.value.hayClave)
+    }
+
+    @Test fun test_un_proveedor_personalizado_funciona_sin_clave() = runBlocking<Unit> {
+        claves.borrar("openrouter")
+        ajustes.cambiarProveedor("personalizado")
+        ajustes.cambiarUrlPersonalizada("http://localhost:11434/v1")
+        val vm = crear()
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.elegirModelo("m-chat")
+        vm.enviar("hola")
+        esperar("fin") { cliente.llamadas.size == 1 && !vm.ui.value.enCurso }
+    }
+
+    @Test fun test_sin_modelo_elegido_pide_elegir_uno() = runBlocking<Unit> {
+        val vm = crear()
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.enviar("hola")
+        esperar("aviso") { vm.ui.value.aviso != null }
+        assertTrue(vm.ui.value.aviso!!.contains("modelo", ignoreCase = true))
+        assertTrue(cliente.llamadas.isEmpty())
+    }
+
+    @Test fun test_error_del_proveedor_conserva_lo_recibido_y_muestra_el_error() = runBlocking<Unit> {
+        cliente.errorAlFinal = ErrorIA(TipoError.LIMITE, "Demasiadas peticiones")
+        val vm = crear()
+        listo(vm)
+        vm.enviar("hola")
+        esperar("error") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 3 }
+        val m = vm.ui.value.sesion.mensajes
+        assertEquals("Hola, mundo", m[1].texto)
+        assertFalse(m[1].error)
+        assertTrue(m[2].error)
+        assertEquals("Demasiadas peticiones", m[2].texto)
+        // El error no se manda al modelo en la siguiente pregunta.
+        cliente.errorAlFinal = null
+        vm.enviar("otra vez")
+        esperar("segunda") { !vm.ui.value.enCurso && cliente.llamadas.size == 2 }
+        assertTrue(cliente.llamadas[1].second.none { it.texto == "Demasiadas peticiones" })
+    }
+
+    @Test fun test_reintentar_repite_la_ultima_pregunta_sin_duplicarla() = runBlocking<Unit> {
+        cliente.errorAlFinal = ErrorIA(TipoError.RED, "Sin conexión")
+        cliente.respuesta = emptyList()
+        val vm = crear()
+        listo(vm)
+        vm.enviar("hola")
+        esperar("error") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.lastOrNull()?.error == true }
+        cliente.errorAlFinal = null
+        cliente.respuesta = listOf("ahora sí")
+        vm.reintentar()
+        esperar("ok") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.lastOrNull()?.texto == "ahora sí" }
+        assertEquals(listOf("user", "assistant"), vm.ui.value.sesion.mensajes.map { it.rol })
+    }
+
+    @Test fun test_detener_corta_la_conexion_y_guarda_lo_que_habia() = runBlocking<Unit> {
+        cliente.esperar = CompletableDeferred()
+        val vm = crear()
+        listo(vm)
+        vm.enviar("hola")
+        esperar("parcial") { vm.ui.value.respuesta == "Hola" }
+        vm.detener()
+        esperar("detenido") { !vm.ui.value.enCurso }
+        esperar("conexión cerrada") { cliente.cancelado }
+        val m = vm.ui.value.sesion.mensajes
+        assertEquals(2, m.size)
+        assertEquals("Hola", m[1].texto)
+        assertEquals(2, sesiones.leer("demo", vm.ui.value.sesion.id)!!.mensajes.size)
+    }
+
+    @Test fun test_no_se_puede_enviar_otra_mientras_responde() = runBlocking<Unit> {
+        cliente.esperar = CompletableDeferred()
+        val vm = crear()
+        listo(vm)
+        vm.enviar("uno")
+        esperar("en curso") { vm.ui.value.enCurso }
+        vm.enviar("dos")
+        cliente.esperar!!.complete(Unit)
+        esperar("fin") { !vm.ui.value.enCurso }
+        assertEquals(1, cliente.llamadas.size)
+        assertEquals(2, vm.ui.value.sesion.mensajes.size)
+    }
+
+    @Test fun test_los_modelos_se_leen_se_ordenan_y_la_eleccion_se_recuerda() = runBlocking<Unit> {
+        val vm = crear()
+        esperar("modelos") { vm.ui.value.modelos.size == 2 }
+        vm.elegirModelo("m-razona")
+        assertEquals("m-razona", vm.ui.value.modelo?.id)
+        assertEquals("m-razona", ajustes.modeloDe("openrouter"))
+        val otra = crear()
+        esperar("modelos") { otra.ui.value.modelos.isNotEmpty() }
+        assertEquals("m-razona", otra.ui.value.modelo?.id)
+    }
+
+    @Test fun test_error_al_leer_modelos_se_muestra_y_se_puede_reintentar() = runBlocking<Unit> {
+        cliente.errorModelos = ErrorIA(TipoError.CLAVE, "El proveedor no aceptó la clave")
+        val vm = crear()
+        esperar("error") { vm.ui.value.errorModelos != null }
+        assertTrue(vm.ui.value.errorModelos!!.contains("clave"))
+        cliente.errorModelos = null
+        vm.cargarModelos()
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() && vm.ui.value.errorModelos == null }
+    }
+
+    @Test fun test_el_esfuerzo_solo_se_manda_a_modelos_que_lo_admiten() = runBlocking<Unit> {
+        ajustes.cambiarEsfuerzo(Esfuerzo.ALTO)
+        val vm = crear()
+        listo(vm)
+        vm.enviar("a")
+        esperar("1") { cliente.llamadas.size == 1 && !vm.ui.value.enCurso }
+        assertNull(cliente.llamadas[0].third)
+        vm.elegirModelo("m-razona")
+        vm.enviar("b")
+        esperar("2") { cliente.llamadas.size == 2 && !vm.ui.value.enCurso }
+        assertEquals(Esfuerzo.ALTO, cliente.llamadas[1].third)
+        assertTrue(vm.ui.value.admiteEsfuerzo)
+        vm.elegirModelo("m-chat")
+        assertFalse(vm.ui.value.admiteEsfuerzo)
+    }
+
+    @Test fun test_guardar_clave_cambia_de_proveedor_y_recarga_los_modelos() = runBlocking<Unit> {
+        val vm = crear()
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.cambiarProveedor("openai")
+        esperar("sin clave") { !vm.ui.value.hayClave && vm.ui.value.modelos.isEmpty() }
+        assertTrue(vm.guardarClave("sk-openai-123"))
+        esperar("con clave") { vm.ui.value.hayClave && vm.ui.value.modelos.isNotEmpty() }
+        assertEquals("sk-openai-123", claves.leer("openai"))
+        assertEquals("sk-secreta", claves.leer("openrouter"))
+    }
+
+    @Test fun test_borrar_la_clave_vacia_los_modelos() = runBlocking<Unit> {
+        val vm = crear()
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.borrarClave()
+        esperar("sin clave") { !vm.ui.value.hayClave && vm.ui.value.modelos.isEmpty() }
+        assertFalse(claves.hay("openrouter"))
+    }
+
+    @Test fun test_sesiones_nueva_abrir_y_borrar() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.enviar("primera")
+        esperar("1") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val primera = vm.ui.value.sesion.id
+        vm.nuevaSesion()
+        assertTrue(vm.ui.value.sesion.mensajes.isEmpty())
+        assertTrue(vm.ui.value.sesion.id != primera)
+        vm.enviar("segunda")
+        esperar("2") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val segunda = vm.ui.value.sesion.id
+        assertEquals(2, vm.ui.value.sesiones.size)
+        vm.abrirSesion(primera)
+        assertEquals("primera", vm.ui.value.sesion.mensajes.first().texto)
+        vm.borrarSesion(primera)
+        assertEquals(listOf(segunda), vm.ui.value.sesiones.map { it.id })
+        assertEquals(segunda, vm.ui.value.sesion.id)
+    }
+
+    @Test fun test_una_sesion_nueva_vacia_no_se_guarda_y_al_volver_se_retoma_la_ultima() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.nuevaSesion(); vm.nuevaSesion()
+        assertTrue(sesiones.listar("demo").isEmpty())
+        vm.enviar("hola")
+        esperar("1") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val otra = crear()
+        assertEquals(vm.ui.value.sesion.id, otra.ui.value.sesion.id)
+        assertEquals(2, otra.ui.value.sesion.mensajes.size)
+    }
+
+    @Test fun test_cada_proyecto_tiene_sus_conversaciones() = runBlocking<Unit> {
+        val a = crear("uno")
+        listo(a)
+        a.enviar("en uno")
+        esperar("1") { !a.ui.value.enCurso && a.ui.value.sesion.mensajes.size == 2 }
+        val b = crear("dos")
+        assertTrue(b.ui.value.sesion.mensajes.isEmpty())
+        assertTrue(b.ui.value.sesiones.isEmpty())
+    }
+
+    @Test fun test_el_historial_viaja_en_la_segunda_pregunta() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.enviar("primera")
+        esperar("1") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        vm.enviar("segunda")
+        esperar("2") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 4 }
+        val m = cliente.llamadas[1].second
+        assertEquals(listOf("system", "user", "assistant", "user"), m.map { it.rol })
+        assertEquals("primera", m[1].texto)
+    }
+
+    @Test fun test_texto_en_blanco_no_se_envia() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.enviar("   \n ")
+        delay(100)
+        assertTrue(cliente.llamadas.isEmpty())
+        assertTrue(vm.ui.value.sesion.mensajes.isEmpty())
+    }
+
+    @Test fun test_la_clave_nunca_aparece_en_el_estado() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.enviar("hola")
+        esperar("fin") { !vm.ui.value.enCurso }
+        assertFalse(vm.ui.value.toString().contains("sk-secreta"))
+    }
+
+    @Test fun test_uso_del_contexto_crece_con_la_conversacion() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        val antes = vm.ui.value.tokensUsados
+        vm.enviar("x".repeat(4_000))
+        esperar("fin") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        assertTrue(vm.ui.value.tokensUsados >= antes + 1_000)
+        assertEquals(8_000, vm.ui.value.modelo?.contexto)
+    }
+
+    @Test fun test_el_indice_se_pide_para_las_sugerencias() = runBlocking<Unit> {
+        val vm = crear()
+        vm.refrescarIndice()
+        esperar("índice") { vm.indice.value.isNotEmpty() }
+        assertNotNull(vm.indice.value.firstOrNull { it == "main.py" })
+        abiertos = listOf("main.py")
+        assertEquals("main.py", (vm.sugerir("").first() as Sugerencia.Ruta).ruta)
+    }
+}

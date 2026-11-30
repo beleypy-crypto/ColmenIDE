@@ -1,0 +1,352 @@
+package dev.colmenide.app.agente
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Todo lo que ColmenAgent necesita de fuera, para poder probarlo con piezas falsas. Las rutas son relativas al proyecto. */
+class EntornoAgente(
+    val proyecto: String,
+    val ajustes: AjustesIA,
+    val claves: AlmacenClavesIA,
+    val sesiones: SesionesChat,
+    val fabrica: (Proveedor, String?) -> ClienteIA,
+    val indice: suspend () -> List<String>,
+    val leerArchivo: suspend (String) -> String?,
+    val gitignore: suspend () -> ReglasGitignore?,
+    val seleccion: () -> Seleccionado?,
+    val abiertos: () -> List<String>,
+)
+
+data class UiAgente(
+    val proveedor: Proveedor? = null,
+    val proveedorId: String = AjustesIA.PROVEEDOR_POR_DEFECTO,
+    val hayClave: Boolean = false,
+    val modelos: List<ModeloIA> = emptyList(),
+    val cargandoModelos: Boolean = false,
+    val errorModelos: String? = null,
+    val modeloId: String? = null,
+    val esfuerzo: Esfuerzo? = null,
+    val topeTokens: Int = AjustesIA.TOPE_POR_DEFECTO,
+    val sesiones: List<SesionChat> = emptyList(),
+    val sesion: SesionChat,
+    /** Lo que lleva escrito la respuesta que está llegando. */
+    val respuesta: String? = null,
+    val enCurso: Boolean = false,
+    val aviso: String? = null,
+    /** Lo que se enviaría; se muestra para confirmar cuando son muchos archivos, muchos tokens o hubo exclusiones. */
+    val confirmar: PlanContexto? = null,
+    val tokensUsados: Int = 0,
+) {
+    /** El modelo elegido (si el proveedor no lo lista, uno básico con ese id). */
+    val modelo: ModeloIA? get() = modeloId?.let { id -> modelos.firstOrNull { it.id == id } ?: ModeloIA(id, id, null, razonamiento = false, herramientas = null) }
+    val admiteEsfuerzo: Boolean get() = modelo?.razonamiento == true
+}
+
+/** El chat de ColmenAgent de un proyecto: modelos, conversaciones, archivos que se adjuntan y la respuesta en streaming. */
+class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
+    private class Pendiente(val texto: String, val menciones: List<Mencion>, val plan: PlanContexto)
+
+    private val _ui = MutableStateFlow(inicial())
+    val ui: StateFlow<UiAgente> = _ui.asStateFlow()
+
+    private val _indice = MutableStateFlow<List<String>>(emptyList())
+    /** Archivos del proyecto (para sugerir tras la `@`). */
+    val indice: StateFlow<List<String>> = _indice.asStateFlow()
+
+    private var trabajo: Job? = null
+    private var modelosJob: Job? = null
+    private var pendiente: Pendiente? = null
+
+    init {
+        refrescarIndice()
+        cargarModelos()
+    }
+
+    private fun inicial(): UiAgente {
+        val a = entorno.ajustes
+        val guardadas = entorno.sesiones.listar(entorno.proyecto)
+        val proveedor = a.proveedorActivo()
+        val id = a.proveedorId.value
+        val sesion = guardadas.firstOrNull() ?: entorno.sesiones.nueva(entorno.proyecto)
+        return UiAgente(
+            proveedor = proveedor,
+            proveedorId = id,
+            hayClave = entorno.claves.hay(id),
+            modeloId = a.modeloDe(id),
+            esfuerzo = a.esfuerzo.value,
+            topeTokens = a.topeTokens.value,
+            sesiones = guardadas,
+            sesion = sesion,
+            tokensUsados = tokensDe(sesion),
+        )
+    }
+
+    private fun tokensDe(s: SesionChat, parcial: String? = null) = estimarTokens(s.mensajes.sumOf { it.texto.length } + (parcial?.length ?: 0))
+
+    private fun puedeUsarse(u: UiAgente) = u.proveedor != null && (u.hayClave || u.proveedor.tipo == TipoProveedor.PERSONALIZADO)
+
+    // ---------- Proveedor, clave y modelos ----------
+
+    fun cargarModelos() {
+        modelosJob?.cancel()
+        val u = _ui.value
+        val proveedor = u.proveedor
+        if (!puedeUsarse(u) || proveedor == null) {
+            _ui.update { it.copy(modelos = emptyList(), cargandoModelos = false, errorModelos = null) }
+            return
+        }
+        _ui.update { it.copy(cargandoModelos = true, errorModelos = null) }
+        modelosJob = viewModelScope.launch {
+            try {
+                val lista = entorno.fabrica(proveedor, entorno.claves.leer(u.proveedorId)).modelos()
+                _ui.update { it.copy(modelos = lista, cargandoModelos = false, errorModelos = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ErrorIA) {
+                _ui.update { it.copy(modelos = emptyList(), cargandoModelos = false, errorModelos = e.message) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(modelos = emptyList(), cargandoModelos = false, errorModelos = "No se pudo leer la lista de modelos.") }
+            }
+        }
+    }
+
+    fun elegirModelo(id: String) {
+        entorno.ajustes.cambiarModelo(_ui.value.proveedorId, id)
+        _ui.update { it.copy(modeloId = id) }
+    }
+
+    fun cambiarEsfuerzo(e: Esfuerzo?) {
+        entorno.ajustes.cambiarEsfuerzo(e)
+        _ui.update { it.copy(esfuerzo = e) }
+    }
+
+    fun cambiarTope(tokens: Int) {
+        entorno.ajustes.cambiarTope(tokens)
+        _ui.update { it.copy(topeTokens = entorno.ajustes.topeTokens.value) }
+    }
+
+    fun cambiarProveedor(id: String) {
+        entorno.ajustes.cambiarProveedor(id)
+        recargarProveedor()
+    }
+
+    fun cambiarUrl(url: String) {
+        entorno.ajustes.cambiarUrlPersonalizada(url)
+        recargarProveedor()
+    }
+
+    /** `false` si no se pudo guardar (clave en blanco o Keystore roto). */
+    fun guardarClave(clave: String): Boolean {
+        val ok = entorno.claves.guardar(_ui.value.proveedorId, clave)
+        if (ok) recargarProveedor()
+        else _ui.update { it.copy(aviso = "No se pudo guardar la clave. Revisa que no esté vacía.") }
+        return ok
+    }
+
+    fun borrarClave() {
+        entorno.claves.borrar(_ui.value.proveedorId)
+        recargarProveedor()
+    }
+
+    private fun recargarProveedor() {
+        val a = entorno.ajustes
+        val id = a.proveedorId.value
+        _ui.update {
+            it.copy(
+                proveedor = a.proveedorActivo(),
+                proveedorId = id,
+                hayClave = entorno.claves.hay(id),
+                modeloId = a.modeloDe(id),
+                modelos = emptyList(),
+                errorModelos = null,
+            )
+        }
+        cargarModelos()
+    }
+
+    fun descartarAviso() = _ui.update { it.copy(aviso = null) }
+
+    private fun avisar(texto: String) = _ui.update { it.copy(aviso = texto) }
+
+    // ---------- Archivos del proyecto ----------
+
+    fun refrescarIndice() {
+        viewModelScope.launch {
+            val nuevo = runCatching { entorno.indice() }.getOrNull() ?: return@launch
+            _indice.value = nuevo
+        }
+    }
+
+    /** Sugerencias para lo que se escribe tras la `@`. */
+    fun sugerir(consulta: String): List<Sugerencia> =
+        sugerencias(consulta, _indice.value, entorno.abiertos(), haySeleccionable = entorno.seleccion() != null)
+
+    // ---------- Conversaciones ----------
+
+    private fun guardarSesion(s: SesionChat) {
+        entorno.sesiones.guardar(entorno.proyecto, s)
+        _ui.update { it.copy(sesion = s, sesiones = entorno.sesiones.listar(entorno.proyecto), tokensUsados = tokensDe(s)) }
+    }
+
+    fun nuevaSesion() {
+        if (_ui.value.enCurso) return
+        pendiente = null
+        val s = entorno.sesiones.nueva(entorno.proyecto)
+        _ui.update { it.copy(sesion = s, confirmar = null, respuesta = null, tokensUsados = 0) }
+    }
+
+    fun abrirSesion(id: String) {
+        if (_ui.value.enCurso) return
+        val s = entorno.sesiones.leer(entorno.proyecto, id) ?: return
+        pendiente = null
+        _ui.update { it.copy(sesion = s, confirmar = null, respuesta = null, tokensUsados = tokensDe(s)) }
+    }
+
+    fun borrarSesion(id: String) {
+        if (_ui.value.enCurso && _ui.value.sesion.id == id) return
+        entorno.sesiones.borrar(entorno.proyecto, id)
+        val quedan = entorno.sesiones.listar(entorno.proyecto)
+        _ui.update { u ->
+            val actual = if (u.sesion.id == id) quedan.firstOrNull() ?: entorno.sesiones.nueva(entorno.proyecto) else u.sesion
+            u.copy(sesiones = quedan, sesion = actual, tokensUsados = tokensDe(actual), confirmar = if (u.sesion.id == id) null else u.confirmar)
+        }
+    }
+
+    fun renombrarSesion(id: String, titulo: String) {
+        entorno.sesiones.renombrar(entorno.proyecto, id, titulo)
+        val lista = entorno.sesiones.listar(entorno.proyecto)
+        _ui.update { u -> u.copy(sesiones = lista, sesion = lista.firstOrNull { it.id == u.sesion.id } ?: u.sesion) }
+    }
+
+    // ---------- Enviar ----------
+
+    fun enviar(texto: String) {
+        val t = texto.trim()
+        val u = _ui.value
+        if (t.isEmpty() || u.enCurso || u.confirmar != null) return
+        viewModelScope.launch { preparar(t) }
+    }
+
+    private suspend fun preparar(texto: String) {
+        val u = _ui.value
+        val proveedor = u.proveedor
+        if (proveedor == null) return avisar("Escribe la dirección del proveedor en la configuración de ColmenAgent.")
+        if (!puedeUsarse(u)) return avisar("Falta la clave de ${proveedor.nombre}. Añádela en la configuración de ColmenAgent.")
+        if (u.modeloId == null) return avisar("Elige un modelo antes de preguntar.")
+        _ui.update { it.copy(enCurso = true, aviso = null) } // se marca ya: leer archivos tarda y no debe poder enviarse otra a la vez
+        val plan: PlanContexto
+        val menciones: List<Mencion>
+        try {
+            val indice = runCatching { entorno.indice() }.getOrNull()?.also { _indice.value = it } ?: _indice.value
+            menciones = extraerMenciones(texto, indice)
+            plan = if (menciones.isEmpty()) PlanContexto(emptyList(), emptyList(), 0, false)
+            else planificarContexto(menciones, indice, u.topeTokens, runCatching { entorno.gitignore() }.getOrNull(), entorno.seleccion(), entorno.leerArchivo)
+        } catch (e: CancellationException) {
+            _ui.update { it.copy(enCurso = false) }
+            throw e
+        } catch (e: Exception) {
+            _ui.update { it.copy(enCurso = false, aviso = "No se pudieron leer los archivos del proyecto.") }
+            return
+        }
+        if (plan.requiereConfirmacion) {
+            pendiente = Pendiente(texto, menciones, plan)
+            _ui.update { it.copy(enCurso = false, confirmar = plan) }
+            return
+        }
+        lanzar(texto, menciones, plan)
+    }
+
+    fun confirmarEnvio() {
+        val p = pendiente ?: return
+        pendiente = null
+        _ui.update { it.copy(confirmar = null, enCurso = true) }
+        lanzar(p.texto, p.menciones, p.plan)
+    }
+
+    fun cancelarEnvio() {
+        pendiente = null
+        _ui.update { it.copy(confirmar = null) }
+    }
+
+    private fun nombresDe(menciones: List<Mencion>) = menciones.map {
+        when (it) {
+            is Mencion.Archivo -> it.ruta
+            is Mencion.Carpeta -> it.ruta
+            Mencion.Seleccionado -> "Seleccionado"
+        }
+    }
+
+    private fun lanzar(texto: String, menciones: List<Mencion>, plan: PlanContexto) {
+        val u = _ui.value
+        val proveedor = u.proveedor ?: return
+        val modelo = u.modelo ?: return
+        val antes = u.sesion
+        val titulo = if (antes.mensajes.isEmpty()) tituloDe(texto) else antes.titulo
+        val conPregunta = antes.copy(
+            titulo = titulo,
+            actualizada = System.currentTimeMillis(),
+            mensajes = antes.mensajes + MensajeChat("user", texto, menciones = nombresDe(menciones)),
+        )
+        guardarSesion(conPregunta)
+        _ui.update { it.copy(enCurso = true, respuesta = "") }
+        val mensajes = mensajesParaModelo(antes.mensajes, texto, plan.archivos)
+        val esfuerzo = u.esfuerzo?.takeIf { modelo.razonamiento }
+        val cliente = entorno.fabrica(proveedor, entorno.claves.leer(u.proveedorId))
+        trabajo = viewModelScope.launch {
+            val acumulado = StringBuilder()
+            var error: String? = null
+            try {
+                cliente.conversar(modelo, mensajes, esfuerzo).collect { ev ->
+                    if (ev is EventoIA.Texto) {
+                        acumulado.append(ev.trozo)
+                        _ui.update { it.copy(respuesta = acumulado.toString()) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { terminar(conPregunta, acumulado.toString(), plan, null) }
+                throw e
+            } catch (e: ErrorIA) {
+                error = e.message ?: "El proveedor devolvió un error."
+            } catch (e: Exception) {
+                error = "Algo falló al hablar con el proveedor."
+            }
+            terminar(conPregunta, acumulado.toString(), plan, error)
+        }
+    }
+
+    private fun terminar(base: SesionChat, texto: String, plan: PlanContexto, error: String?) {
+        val nuevos = buildList {
+            if (texto.isNotBlank()) add(MensajeChat("assistant", texto, archivosLeidos = plan.archivos.size.takeIf { it > 0 }))
+            if (error != null) add(MensajeChat("assistant", error, error = true))
+        }
+        val s = base.copy(mensajes = base.mensajes + nuevos, actualizada = System.currentTimeMillis())
+        guardarSesion(s)
+        _ui.update { it.copy(respuesta = null, enCurso = false) }
+    }
+
+    /** Corta la respuesta en curso: se cierra la conexión y se guarda lo que había llegado. */
+    fun detener() {
+        trabajo?.cancel()
+    }
+
+    /** Repite la última pregunta (tras un error o una respuesta que no gustó). */
+    fun reintentar() {
+        val u = _ui.value
+        if (u.enCurso || u.confirmar != null) return
+        val mensajes = u.sesion.mensajes
+        val idx = mensajes.indexOfLast { it.rol == "user" }
+        if (idx < 0) return
+        val texto = mensajes[idx].texto
+        guardarSesion(u.sesion.copy(mensajes = mensajes.take(idx)))
+        viewModelScope.launch { preparar(texto) }
+    }
+}
