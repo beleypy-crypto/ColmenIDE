@@ -41,7 +41,12 @@ class EspacioAyudaTest {
         canal.reconectar()
     }
 
+    private val vms = mutableListOf<EspacioViewModel>()
+
+    private fun nuevoVm() = EspacioViewModel(canal, Borradores(temporal.newFolder())).also { vms += it }
+
     @After fun terminar() {
+        runBlocking { vms.forEach { v -> v.proyecto.value?.let { runCatching { v.olvidarProyecto(it) } } } }
         canal.cerrarTodo()
         puente.detener()
         Dispatchers.resetMain()
@@ -60,7 +65,7 @@ class EspacioAyudaTest {
 
     @Test fun test_ayuda_sigue_los_documentos() = runBlocking<Unit> {
         arrancar(conLsp = true)
-        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        val vm = nuevoVm()
         vm.abrirProyecto("p")
         vm.abrirArchivo("p/a.py")
         vm.abrirArchivo("p/notas.txt")
@@ -76,7 +81,7 @@ class EspacioAyudaTest {
 
     @Test fun test_sin_ayuda_instalada_avisa_una_vez() = runBlocking<Unit> {
         arrancar(conLsp = false)
-        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        val vm = nuevoVm()
         vm.abrirProyecto("p")
         vm.abrirArchivo("p/a.py")
         esperar("aviso de instalar la ayuda") { vm.aviso.value.orEmpty().contains("Pyright") }
@@ -89,7 +94,7 @@ class EspacioAyudaTest {
     @Test fun test_solo_ruff_avisa_de_que_faltan_los_tipos() = runBlocking<Unit> {
         arrancar(conLsp = true)
         File(puente.home, "prefijo/bin/pyrefly").delete() // sin Pyright ni Pyrefly: solo Ruff
-        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        val vm = nuevoVm()
         vm.abrirProyecto("p")
         vm.abrirArchivo("p/a.py")
         esperar("aviso de que faltan los tipos") { vm.aviso.value.orEmpty().contains("Pyright o Pyrefly") }
@@ -105,7 +110,7 @@ class EspacioAyudaTest {
         val almacen = androidx.lifecycle.ViewModelStore()
         val vm = androidx.lifecycle.ViewModelProvider.create(
             almacen,
-            androidx.lifecycle.viewmodel.viewModelFactory { initializer { EspacioViewModel(canal, Borradores(temporal.newFolder())) } },
+            androidx.lifecycle.viewmodel.viewModelFactory { initializer { nuevoVm() } },
         )[EspacioViewModel::class]
         vm.abrirProyecto("p")
         vm.abrirArchivo("p/a.py")
@@ -123,7 +128,7 @@ class EspacioAyudaTest {
 
     @Test fun test_abrir_un_py_crea_el_venv_con_uv() = runBlocking<Unit> {
         arrancar(conLsp = false, guiones = mapOf("uv" to UV_FALSO))
-        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        val vm = nuevoVm()
         vm.abrirProyecto("p")
         vm.abrirArchivo("p/a.py")
         esperar("uv venv lanzado y .venv creado") { File(puente.raiz, "p/.venv/pyvenv.cfg").exists() }
@@ -137,7 +142,7 @@ class EspacioAyudaTest {
     @Test fun test_un_proyecto_con_requirements_los_instala_al_crear_el_venv() = runBlocking<Unit> {
         arrancar(conLsp = false, guiones = mapOf("uv" to UV_FALSO))
         File(puente.raiz, "p/requirements.txt").writeText("langchain\n")
-        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        val vm = nuevoVm()
         vm.abrirProyecto("p")
         vm.abrirArchivo("p/a.py")
         esperar("venv creado e instalado") { File(puente.home, "uv.log").takeIf { it.exists() }?.readLines()?.size == 2 }
@@ -146,7 +151,7 @@ class EspacioAyudaTest {
 
     @Test fun test_sin_venv_ni_uv_no_rompe() = runBlocking<Unit> {
         arrancar(conLsp = false) // sin uv en el PATH de la prueba
-        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        val vm = nuevoVm()
         vm.abrirProyecto("p")
         vm.abrirArchivo("p/a.py")
         delay(1500)

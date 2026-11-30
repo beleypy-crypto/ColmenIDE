@@ -71,7 +71,7 @@ class GestorPuente(
      */
     private suspend fun arrancarSinReinstalar(token: String, version: String): EstadoPuente? {
         paso("Arrancando el puente")
-        val arranque = termux.ejecutar(PeticionTermux(GuionesTermux.arrancarPuente(), etiqueta = "ColmenIDE: puente"), 3.seconds)
+        val arranque = termux.ejecutar(peticionDeArranque(), 3.seconds)
         registro("Resultado de arrancar: ${describir(arranque)}")
         val enMarcha = arranque == ResultadoTermux.TiempoAgotado || (arranque is ResultadoTermux.Terminado && arranque.codigo == 3)
         // Solo si Python no encuentra el puente instalado se reinstala ya. Cualquier otro resultado raro no
@@ -118,10 +118,7 @@ class GestorPuente(
         termux.ejecutar(PeticionTermux(GuionesTermux.detenerPuente(), etiqueta = "ColmenIDE: detener el puente"), 15.seconds)
 
         paso("Arrancando el puente")
-        val arranque = termux.ejecutar(
-            PeticionTermux(GuionesTermux.arrancarPuente(), etiqueta = "ColmenIDE: puente"),
-            3.seconds,
-        )
+        val arranque = termux.ejecutar(peticionDeArranque(), 3.seconds)
         var salidaInesperada: ResultadoTermux.Terminado? = null
         when {
             arranque == ResultadoTermux.TiempoAgotado -> registro("El puente sigue en marcha (esperado).")
@@ -162,6 +159,17 @@ class GestorPuente(
         return fallo(
             "No se pudo conectar con el puente.$final",
             "Pulsa «Copiar registro» y envíalo. También puedes probar «Reinstalar el puente».",
+        )
+    }
+
+    /** Cómo se lanza el puente: tarea en segundo plano, o (experimental, a petición del usuario) sesión de Termux. */
+    private fun peticionDeArranque(): PeticionTermux {
+        val sesion = preferencias.puenteEnSesion
+        return PeticionTermux(
+            GuionesTermux.arrancarPuente(),
+            segundoPlano = !sesion,
+            etiqueta = "ColmenIDE: puente",
+            accionSesion = if (sesion) "3" else null,
         )
     }
 

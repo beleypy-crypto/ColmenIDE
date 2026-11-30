@@ -21,6 +21,7 @@ import kotlin.time.Duration
 class GestorPuenteTest {
     private class TermuxFalso(private val respuestas: (String) -> ResultadoTermux) : Termux {
         val llamadas = mutableListOf<String>()
+        val peticiones = mutableListOf<PeticionTermux>()
         override fun instalado() = true
         override fun tienePermiso() = true
         override suspend fun ejecutar(peticion: PeticionTermux, espera: Duration): ResultadoTermux {
@@ -31,6 +32,7 @@ class GestorPuenteTest {
                 else -> if (peticion.entrada != null) "instalar" else "otro"
             }
             llamadas += nombre
+            peticiones += peticion
             return respuestas(nombre)
         }
     }
@@ -121,6 +123,23 @@ class GestorPuenteTest {
         val clientes = List(12) { ClienteFalso(false, "") } + ClienteFalso(true, "0.1.0")
         assertEquals(EstadoPuente.Listo("0.1.0"), gestor(termux, clientes).asegurar())
         assertTrue(termux.llamadas.toString(), "instalar" in termux.llamadas)
+    }
+
+    @Test fun test_por_defecto_el_puente_arranca_en_segundo_plano() = runTest {
+        val termux = TermuxFalso { if (it == "arrancar") ResultadoTermux.TiempoAgotado else ok }
+        gestor(termux, listOf(ClienteFalso(false, ""), ClienteFalso(true, "0.1.0"))).asegurar()
+        val p = termux.peticiones.first { it.etiqueta == "ColmenIDE: puente" }
+        assertTrue(p.segundoPlano)
+        assertEquals(null, p.accionSesion)
+    }
+
+    @Test fun test_como_sesion_de_termux_si_se_pide_en_los_ajustes() = runTest {
+        val prefs = Preferencias(AlmacenMemoria()).also { it.puenteEnSesion = true }
+        val termux = TermuxFalso { if (it == "arrancar") ResultadoTermux.TiempoAgotado else ok }
+        gestor(termux, listOf(ClienteFalso(false, ""), ClienteFalso(true, "0.1.0")), prefs).asegurar()
+        val p = termux.peticiones.first { it.etiqueta == "ColmenIDE: puente" }
+        assertEquals(false, p.segundoPlano)
+        assertEquals("3", p.accionSesion)
     }
 
     @Test fun test_sin_instalar_instala_y_arranca() = runTest {

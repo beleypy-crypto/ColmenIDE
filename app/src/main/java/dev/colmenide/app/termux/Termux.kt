@@ -14,6 +14,8 @@ data class PeticionTermux(
     val entrada: String? = null,
     val segundoPlano: Boolean = true,
     val etiqueta: String,
+    /** Solo con `segundoPlano = false`: qué hace Termux con la sesión nueva (`3` = no abrir su pantalla ni cambiar de sesión). */
+    val accionSesion: String? = null,
 )
 
 sealed interface ResultadoTermux {
@@ -99,4 +101,5 @@ fun extrasRunCommand(peticion: PeticionTermux, alTerminar: Any): Map<String, Any
     put("${PREFIJO_EXTRA}COMMAND_LABEL", peticion.etiqueta)
     put("${PREFIJO_EXTRA}PENDING_INTENT", alTerminar)
     peticion.entrada?.let { put("${PREFIJO_EXTRA}STDIN", it) }
+    if (!peticion.segundoPlano) peticion.accionSesion?.let { put("${PREFIJO_EXTRA}SESSION_ACTION", it) }
 }

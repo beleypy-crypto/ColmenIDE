@@ -124,6 +124,19 @@ fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit, alAt
             onClick = { abrirAjuste(contexto, android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "com.termux") },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Ajustes de Termux") }
+        val enSesion by vm.puenteEnSesion.collectAsStateWithLifecycle()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Arrancar el puente como sesión de Termux (experimental)", fontWeight = FontWeight.Bold)
+                Text(
+                    "Prueba esto si aun así se corta: algunos teléfonos tratan mejor a una sesión que a una tarea en segundo plano. " +
+                        "Se aplica la próxima vez que arranque el puente (con «Reinstalar el puente» arranca ya).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(checked = enSesion, onCheckedChange = vm::cambiarPuenteEnSesion)
+        }
 
         ui.pasos.forEach { paso ->
             val (icono, colorPaso) = when (paso.resultado) {

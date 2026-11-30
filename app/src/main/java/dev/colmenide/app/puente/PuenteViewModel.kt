@@ -49,6 +49,16 @@ class PuenteViewModel(private val app: Aplicacion) : ViewModel() {
         }
     }
 
+    private val _puenteEnSesion = MutableStateFlow(app.preferencias.puenteEnSesion)
+
+    /** Experimental: arrancar el puente como sesión de Termux (se aplica la próxima vez que arranque). */
+    val puenteEnSesion: StateFlow<Boolean> = _puenteEnSesion.asStateFlow()
+
+    fun cambiarPuenteEnSesion(valor: Boolean) {
+        app.preferencias.puenteEnSesion = valor
+        _puenteEnSesion.value = valor
+    }
+
     /** Si la app está a la vista: solo entonces se reconecta sola (el puente se apaga por reposo cuando nadie lo usa). */
     @Volatile private var primerPlano = true
 

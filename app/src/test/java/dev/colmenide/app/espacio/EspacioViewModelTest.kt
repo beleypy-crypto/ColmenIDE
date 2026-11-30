@@ -74,6 +74,9 @@ class EspacioViewModelTest {
     }
 
     @After fun terminar() {
+        // Se cierran los proyectos antes de matar el puente y soltar el «Main» de la prueba: si no, lo que
+        // aún corre dentro de cada ViewModel acaba despachando a un «Main» que ya no existe (y rompe la prueba siguiente).
+        runBlocking { vms.forEach { v -> v.proyecto.value?.let { runCatching { v.olvidarProyecto(it) } } } }
         clientes.forEach { it.cerrar() }
         puente.detener()
         Dispatchers.resetMain()
@@ -88,8 +91,10 @@ class EspacioViewModelTest {
         }
     }
 
+    private val vms = mutableListOf<EspacioViewModel>()
+
     private fun vm(retardoGuardado: kotlin.time.Duration = 1.5.seconds) =
-        EspacioViewModel(canal, borradores, retardoGuardado = retardoGuardado)
+        EspacioViewModel(canal, borradores, retardoGuardado = retardoGuardado).also { vms += it }
 
     @Test fun test_abre_el_proyecto_y_sus_archivos() = runBlocking<Unit> {
         val vm = vm()

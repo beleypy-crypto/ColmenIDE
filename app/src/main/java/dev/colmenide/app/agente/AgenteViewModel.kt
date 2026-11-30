@@ -420,6 +420,13 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         indiceJob?.cancel()
     }
 
+    /** Cancela todo y espera a que cada corrutina termine del todo (también las que vuelven del hilo de fondo). */
+    internal suspend fun detenerTodoYEsperar() {
+        val trabajos = viewModelScope.coroutineContext[Job]?.children?.toList().orEmpty()
+        trabajos.forEach { it.cancel() }
+        trabajos.forEach { it.join() }
+    }
+
     /** Corta la respuesta en curso: se cierra la conexión y se guarda lo que había llegado. */
     fun detener() {
         trabajo?.cancel()

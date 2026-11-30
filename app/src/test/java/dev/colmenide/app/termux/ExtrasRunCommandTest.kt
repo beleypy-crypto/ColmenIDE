@@ -33,4 +33,16 @@ class ExtrasRunCommandTest {
         val extras = extrasRunCommand(PeticionTermux(listOf("-c", "true"), etiqueta = "x"), respuesta)
         assertFalse(extras.containsKey("com.termux.RUN_COMMAND_STDIN"))
     }
+
+    @Test fun test_como_sesion_de_termux_sin_abrir_la_app() {
+        // Experimental: el puente como sesión (BACKGROUND=false) y sin traer Termux a primer plano (acción 3).
+        val extras = extrasRunCommand(PeticionTermux(listOf("-c", "true"), segundoPlano = false, etiqueta = "x", accionSesion = "3"), respuesta)
+        assertEquals(false, extras["com.termux.RUN_COMMAND_BACKGROUND"])
+        assertEquals("3", extras["com.termux.RUN_COMMAND_SESSION_ACTION"])
+    }
+
+    @Test fun test_la_accion_de_sesion_solo_va_si_no_es_en_segundo_plano() {
+        val extras = extrasRunCommand(PeticionTermux(listOf("-c", "true"), segundoPlano = true, etiqueta = "x", accionSesion = "3"), respuesta)
+        assertFalse(extras.containsKey("com.termux.RUN_COMMAND_SESSION_ACTION"))
+    }
 }

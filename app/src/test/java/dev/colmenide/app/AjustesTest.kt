@@ -73,4 +73,11 @@ class AjustesTest {
         almacen.escribir("fuente", "COMIC")
         assertEquals(FuenteCodigo.SISTEMA, Ajustes(almacen).fuente.value)
     }
+
+    @Test fun test_puente_en_sesion_de_termux_apagado_por_defecto_y_se_recuerda() {
+        val almacen = AlmacenMemoria()
+        assertEquals(false, Preferencias(almacen).puenteEnSesion)
+        Preferencias(almacen).puenteEnSesion = true
+        assertEquals(true, Preferencias(almacen).puenteEnSesion)
+    }
 }

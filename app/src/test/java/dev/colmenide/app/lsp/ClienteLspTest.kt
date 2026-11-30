@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 class ClienteLspTest {
     /** Canal que contesta initialize y apunta todo lo que se envía; nunca responde a otras peticiones. */
     private class Canal : CanalPuente {
-        val enviados: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+        val enviados: MutableList<JsonObject> = java.util.concurrent.CopyOnWriteArrayList() // se recorre mientras otro hilo añade
         val ev = MutableSharedFlow<Evento>(extraBufferCapacity = 16)
         override suspend fun llamar(metodo: String, params: JsonObject): JsonObject {
             if (metodo == "lsp.iniciar") return Json.parseToJsonElement("""{"lsp_id":"l","ruta":"/r"}""").jsonObject

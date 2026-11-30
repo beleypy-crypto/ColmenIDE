@@ -101,8 +101,8 @@ class AgenteViewModelTest {
     @After fun terminar() {
         bloqueoIndice?.complete(Unit)
         bloqueoLectura?.complete(Unit)
-        creados.forEach { it.detenerTodo() }
-        Thread.sleep(100)
+        // Hasta que no termine cada corrutina (también las que vuelven de Dispatchers.Default) no se suelta el «Main» de la prueba.
+        runBlocking { creados.forEach { it.detenerTodoYEsperar() } }
         Dispatchers.resetMain()
         principal.close()
     }

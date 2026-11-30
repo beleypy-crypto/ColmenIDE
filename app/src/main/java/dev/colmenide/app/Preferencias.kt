@@ -27,4 +27,12 @@ class Preferencias(private val almacen: Almacen) {
     var pasosHechos: Set<String>
         get() = almacen.leer("pasos")?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
         set(valor) = almacen.escribir("pasos", valor.sorted().joinToString(","))
+
+    /**
+     * Experimental: arrancar el puente como sesión de Termux (no como tarea en segundo plano). En algunos
+     * teléfonos Android trata mejor a una sesión; se activa a mano desde la pantalla del puente.
+     */
+    var puenteEnSesion: Boolean
+        get() = almacen.leer("puente_en_sesion") == "true"
+        set(valor) = almacen.escribir("puente_en_sesion", if (valor) "true" else null)
 }
