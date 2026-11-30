@@ -35,9 +35,18 @@ class EnlaceTermuxTest {
     }
 
     @Test fun test_si_termux_no_esta_o_no_deja_no_pasa_nada() {
-        val enlace = EnlaceTermux(contexto) { false }
+        val enlace = EnlaceTermux(contexto, permitido = { false })
         enlace.enlazar()
         assertFalse(enlace.enlazado)
         enlace.desenlazar()
+    }
+
+    @Test fun test_deja_en_el_registro_si_el_enlace_funciono() {
+        val lineas = mutableListOf<String>()
+        EnlaceTermux(contexto, alRegistrar = { lineas += it }).enlazar()
+        assertTrue(lineas.toString(), lineas.any { it.contains("Enlace con Termux: sí") })
+        val sin = mutableListOf<String>()
+        EnlaceTermux(contexto, permitido = { false }, alRegistrar = { sin += it }).enlazar()
+        assertTrue(sin.toString(), sin.any { it.contains("Enlace con Termux: no") })
     }
 }

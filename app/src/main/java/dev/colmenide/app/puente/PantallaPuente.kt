@@ -99,28 +99,31 @@ fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit, alAt
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Copiar registro") }
 
-        // Si el puente se cae y se reconecta a cada rato, casi siempre es el ahorro de batería del teléfono.
+        // Si el puente se cae y se reconecta a cada rato, casi siempre es el teléfono aparcando (congelando) Termux.
         Text("¿El puente se corta a cada rato?", fontWeight = FontWeight.Bold)
         Text(
-            "Suele ser el ahorro de batería del teléfono, que duerme Termux con la app abierta. " +
-                "Pon Termux y ColmenIDE en «Sin restricciones» (o «No optimizar»), y fija las dos apps en recientes.",
+            "Android congela las apps que considera aparcadas (a los ~10 s) y con ellas el puente. Prueba, en este orden: " +
+                "1) Opciones de desarrollador → «Suspender ejecución de apps en caché»: desactívala. " +
+                "2) Opciones de desarrollador → «Desactivar restricciones de procesos secundarios»: actívala. " +
+                "3) Termux y ColmenIDE en «Sin restricciones» de batería y fijadas en recientes. " +
+                "Después pulsa «Reconectar».",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
-                onClick = {
-                    abrirAjuste(contexto, android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null)
-                },
+                onClick = { abrirAjuste(contexto, android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, null) },
+                modifier = Modifier.weight(1f),
+            ) { Text("Opciones de desarrollador") }
+            OutlinedButton(
+                onClick = { abrirAjuste(contexto, android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null) },
                 modifier = Modifier.weight(1f),
             ) { Text("Ahorro de batería") }
-            OutlinedButton(
-                onClick = {
-                    abrirAjuste(contexto, android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "com.termux")
-                },
-                modifier = Modifier.weight(1f),
-            ) { Text("Ajustes de Termux") }
         }
+        OutlinedButton(
+            onClick = { abrirAjuste(contexto, android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "com.termux") },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Ajustes de Termux") }
 
         ui.pasos.forEach { paso ->
             val (icono, colorPaso) = when (paso.resultado) {
@@ -160,6 +163,6 @@ private fun abrirAjuste(contexto: android.content.Context, accion: String, paque
     try {
         contexto.startActivity(intent)
     } catch (e: android.content.ActivityNotFoundException) {
-        Toast.makeText(contexto, "Tu teléfono no tiene esa pantalla. Búscala en Ajustes → Batería.", Toast.LENGTH_LONG).show()
+        Toast.makeText(contexto, "Tu teléfono no tiene esa pantalla. Búscala en Ajustes (para las Opciones de desarrollador: toca 7 veces «Número de compilación» en Acerca del teléfono).", Toast.LENGTH_LONG).show()
     }
 }

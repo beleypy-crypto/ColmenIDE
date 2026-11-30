@@ -334,3 +334,33 @@ async def test_el_registro_dice_si_el_wake_lock_funcionó(puente, tmp_path, capl
     await _esperar_lineas(tmp_path / "wakelock.log", 1)
     await asyncio.sleep(0.2)
     assert any("wake lock" in r.getMessage().lower() and "0" in r.getMessage() for r in caplog.records)
+
+
+def test_diagnostico_del_proceso_dice_si_android_lo_tiene_aparcado(tmp_path):
+    # Con esto el registro distingue «aparcado (en caché)» de «en primer plano» cuando el puente se queda parado.
+    from puente.servidor import diagnostico_proceso
+
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    (proc / "oom_score_adj").write_text("905\n")
+    (proc / "cgroup").write_text("0::/uid_10345/pid_4242\n")
+    cg = tmp_path / "cg" / "uid_10345" / "pid_4242"
+    cg.mkdir(parents=True)
+    (cg / "cgroup.events").write_text("populated 1\nfrozen 1\n")
+    texto = diagnostico_proceso(proc, tmp_path / "cg")
+    assert "oom_adj=905" in texto
+    assert "en caché" in texto
+    assert "cgroup=/uid_10345/pid_4242" in texto
+    assert "congelado=sí" in texto
+
+
+def test_diagnostico_del_proceso_con_primer_plano_y_sin_permisos(tmp_path):
+    from puente.servidor import diagnostico_proceso
+
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    (proc / "oom_score_adj").write_text("200\n")
+    texto = diagnostico_proceso(proc, tmp_path / "no-existe")
+    assert "oom_adj=200" in texto and "en caché" not in texto
+    assert "cgroup=?" in texto and "congelado=?" in texto
+    assert "oom_adj=?" in diagnostico_proceso(tmp_path / "vacio", tmp_path)

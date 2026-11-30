@@ -17,6 +17,8 @@ import android.os.IBinder
 class EnlaceTermux(
     private val contexto: Context,
     private val permitido: () -> Boolean = { true },
+    /** Para dejar en el registro de la app si el enlace funcionó (ayuda a entender por qué Termux se duerme). */
+    private val alRegistrar: (String) -> Unit = {},
 ) {
     private val conexion = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) = Unit
@@ -29,7 +31,11 @@ class EnlaceTermux(
 
     @Synchronized
     fun enlazar() {
-        if (enlazado || !permitido()) return
+        if (enlazado) return
+        if (!permitido()) {
+            alRegistrar("Enlace con Termux: no (Termux no está instalado)")
+            return
+        }
         val intent = Intent().setClassName(TermuxAndroid.PAQUETE, SERVICIO)
         enlazado = try {
             contexto.bindService(intent, conexion, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)
@@ -38,6 +44,7 @@ class EnlaceTermux(
         } catch (e: RuntimeException) {
             false
         }
+        alRegistrar(if (enlazado) "Enlace con Termux: sí" else "Enlace con Termux: no (Android lo rechazó)")
         if (!enlazado) runCatching { contexto.unbindService(conexion) } // Android pide soltar aunque el enlace falle
     }
 

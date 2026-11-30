@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private val enlaceTermux by lazy { dev.colmenide.app.termux.EnlaceTermux(this) { dev.colmenide.app.Aplicacion.de(this).termux.instalado() } }
+    private val enlaceTermux by lazy { dev.colmenide.app.termux.EnlaceTermux(this, { dev.colmenide.app.Aplicacion.de(this).termux.instalado() }) { dev.colmenide.app.Aplicacion.de(this).registro.agregar(it) } }
 
     override fun onStart() {
         super.onStart()

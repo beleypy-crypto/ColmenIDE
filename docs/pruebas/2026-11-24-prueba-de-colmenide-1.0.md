@@ -345,6 +345,16 @@ Tu registro de la 1.5.2 lo confirmó: el puente corre unos 5 segundos tras cada 
 | 17.2 | **Puente → Probar** | Todos los pasos en ✅ | |
 | 17.3 | Si sigue parándose, copia el registro (el del puente ahora dice «El puente estuvo parado N s») y dime la **marca y modelo** del teléfono | Con eso se ve qué ajuste de batería de tu teléfono lo aparca | |
 
+## 18. Diagnóstico y ajustes de la 1.5.4 (por qué Android congela el puente)
+
+Instala `ColmenIDE-1.5.4.apk` encima (puente 0.1.9). Con tu registro y lo que dice la documentación de Android: el sistema **congela** los procesos «aparcados» (en caché) unos 10 segundos después, y al congelarlos también corta sus conexiones. El puente ahora escribe en su registro si Android lo ve «en caché» (oom_adj 900 o más) y si está congelado.
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 18.1 | **Opciones de desarrollador** (en Ajustes → Acerca del teléfono, toca 7 veces «Número de compilación»; o el botón en **Puente**) → desactiva **«Suspender ejecución de apps en caché»** y activa **«Desactivar restricciones de procesos secundarios»** | Es el arreglo más directo: con eso el puente deja de congelarse | |
+| 18.2 | Reinicia el teléfono, abre ColmenIDE y trabaja 5 minutos | **Puente** sigue «Conectado» sin cortes | |
+| 18.3 | **Puente → Copiar registro** y pégamelo | En «Registro de ColmenIDE» sale «Enlace con Termux: sí» o «no»; en el del puente, «Proceso del puente: oom_adj=…» | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

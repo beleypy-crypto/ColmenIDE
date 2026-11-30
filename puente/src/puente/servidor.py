@@ -47,6 +47,34 @@ class Config:
     comandos_lsp: dict[str, list[str] | None] | None = None
 
 
+def _leer(ruta: Path) -> str | None:
+    try:
+        return ruta.read_text().strip()
+    except OSError:
+        return None
+
+
+def diagnostico_proceso(proc: Path = Path("/proc/self"), raiz_cgroup: Path = Path("/sys/fs/cgroup")) -> str:
+    """Cómo ve Android a este proceso: su importancia (oom_adj) y si su grupo está congelado.
+
+    oom_adj 900 o más = «en caché» (aparcado): Android lo congela unos 10 s después. Va al registro
+    del puente para saber por qué se queda parado.
+    """
+    adj = _leer(proc / "oom_score_adj")
+    grupo = None
+    linea = _leer(proc / "cgroup")
+    if linea and "::" in linea:
+        grupo = linea.splitlines()[-1].partition("::")[2] or None
+    congelado = "?"
+    if grupo:
+        eventos = _leer(raiz_cgroup / grupo.lstrip("/") / "cgroup.events")
+        for fila in (eventos or "").splitlines():
+            if fila.startswith("frozen "):
+                congelado = "sí" if fila.split()[1] == "1" else "no"
+    en_cache = adj is not None and adj.lstrip("-").isdigit() and int(adj) >= 900
+    return f"oom_adj={adj or '?'}{' (en caché)' if en_cache else ''} cgroup={grupo or '?'} congelado={congelado}"
+
+
 TIEMPO_CIERRE = 2.0
 TIEMPO_TAREAS = 2.0
 
@@ -148,6 +176,7 @@ class Servidor:
         )
         self.puerto = self._servidor.sockets[0].getsockname()[1]
         self._vigilante = asyncio.get_running_loop().create_task(self._latido())
+        log.info("Proceso del puente: %s", diagnostico_proceso())
         return self.puerto
 
     async def _latido(self) -> None:
@@ -160,7 +189,7 @@ class Servidor:
             ahora = reloj()
             parado = ahora - antes - intervalo
             if parado >= self.config.vigilancia_umbral:
-                log.warning("El puente estuvo parado %.0f s (el teléfono lo durmió o la CPU iba saturada)", parado)
+                log.warning("El puente estuvo parado %.0f s (el teléfono lo durmió o la CPU iba saturada). %s", parado, diagnostico_proceso())
             antes = ahora
 
     async def detener(self) -> None:
