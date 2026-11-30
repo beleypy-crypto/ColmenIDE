@@ -63,6 +63,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +86,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.colmenide.app.Aplicacion
+import dev.colmenide.app.agente.AgenteViewModel
+import dev.colmenide.app.agente.ClienteIAHttp
+import dev.colmenide.app.agente.EntornoAgente
+import dev.colmenide.app.agente.PanelAgente
+import dev.colmenide.app.agente.TemasCodigo
+import dev.colmenide.app.agente.TokenizadorTextMate
+import dev.colmenide.app.agente.seleccionDe
 import dev.colmenide.app.R
 import dev.colmenide.app.editor.BarraBuscar
 import dev.colmenide.app.editor.EditorCodigo
@@ -202,6 +214,53 @@ fun PantallaEspacio(
     val doc = activa?.let { documentos[it] }
     val editor: EditorCodigo? = doc?.let { editores.editor(it) }
     val problemas = activa?.let { diagnosticos[it] }.orEmpty()
+
+    // ColmenAgent: el chat de IA que lee los archivos del proyecto. Se crea al abrirlo por primera vez.
+    var agenteAbierto by rememberSaveable { mutableStateOf(false) }
+    val agente: AgenteViewModel? = if (agenteAbierto) {
+        val app = remember { Aplicacion.de(contexto) }
+        viewModel(
+            key = "agente-$proyecto",
+            factory = viewModelFactory {
+                initializer {
+                    AgenteViewModel(
+                        EntornoAgente(
+                            proyecto = proyecto,
+                            ajustes = app.ajustesIA,
+                            claves = app.clavesIA,
+                            sesiones = app.sesionesIA,
+                            fabrica = { p, clave -> ClienteIAHttp(p, p.urlBase, clave) },
+                            indice = { vm.indiceRelativo() },
+                            leerArchivo = { vm.leerParaAgente(it) },
+                            gitignore = { vm.gitignoreDelProyecto() },
+                        ),
+                    )
+                }
+            },
+        )
+    } else null
+    val editorParaAgente by rememberUpdatedState(editor)
+    val activaParaAgente by rememberUpdatedState(activa)
+    val abiertasParaAgente by rememberUpdatedState(pestanas.abiertas)
+    if (agente != null) {
+        SideEffect {
+            agente.enlace.seleccion = {
+                val e = editorParaAgente
+                val ruta = activaParaAgente?.removePrefix("$proyecto/")
+                if (e == null || ruta == null) null
+                else seleccionDe(ruta, e.text.toString(), e.cursor.left, e.cursor.right, e.cursor.leftLine)
+            }
+            agente.enlace.abiertos = { abiertasParaAgente.map { it.removePrefix("$proyecto/") } }
+        }
+        DisposableEffect(agente) {
+            onDispose {
+                agente.enlace.seleccion = { null }
+                agente.enlace.abiertos = { emptyList() }
+            }
+        }
+    }
+    val tokenizadorAgente = remember { TokenizadorTextMate(contexto) }
+    val temaAgente = remember(dev.colmenide.app.editor.RegistroTextMate.temaActual) { TemasCodigo.de(contexto, dev.colmenide.app.editor.RegistroTextMate.temaActual) }
 
     // Cursor y versión del texto del editor activo: alimentan la barra de estado, las migas y la ayuda
     // de parámetros. Son «State» que se leen solo dentro de las barras (y de snapshotFlow): así no se
@@ -441,6 +500,7 @@ fun PantallaEspacio(
         var panelFijo by rememberSaveable { mutableStateOf(true) }
         BackHandler(enabled = cajon.isOpen) { alcance.launch { cajon.close() } }
         BackHandler(enabled = buscando) { buscando = false }
+        BackHandler(enabled = agente != null && !ancho) { agenteAbierto = false }
 
         val alternarExplorador = {
             if (ancho) panelFijo = !panelFijo else alcance.launch { cajon.open() }
@@ -519,6 +579,8 @@ fun PantallaEspacio(
                     alUsos = ::buscarUsos,
                     alRenombrar = { palabraBajoElCursor().takeIf { it.isNotEmpty() }?.let { renombrando = it } },
                     alSimbolosProyecto = { verSimbolosProyecto = true },
+                    agenteAbierto = agenteAbierto,
+                    alAgente = { agenteAbierto = !agenteAbierto },
                 )
                 if (panel != Panel.COMPLETO) {
                     if (pestanas.abiertas.isNotEmpty()) {
@@ -613,6 +675,12 @@ fun PantallaEspacio(
                     VerticalDivider()
                 }
                 Box(Modifier.weight(1f)) { contenido() }
+                if (agente != null) {
+                    VerticalDivider()
+                    Box(Modifier.width(400.dp).fillMaxHeight().safeDrawingPadding()) {
+                        PanelAgente(agente, tokenizadorAgente, temaAgente, alCerrar = { agenteAbierto = false })
+                    }
+                }
             }
         } else {
             ModalNavigationDrawer(
@@ -620,6 +688,11 @@ fun PantallaEspacio(
                 gesturesEnabled = cajon.isOpen,
                 drawerContent = { ModalDrawerSheet(Modifier.width(300.dp)) { explorador() } },
             ) { contenido() }
+            if (agente != null) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    PanelAgente(agente, tokenizadorAgente, temaAgente, alCerrar = { agenteAbierto = false })
+                }
+            }
         }
     }
 
@@ -826,6 +899,8 @@ private fun BarraSuperior(
     alUsos: () -> Unit,
     alRenombrar: () -> Unit,
     alSimbolosProyecto: () -> Unit,
+    agenteAbierto: Boolean,
+    alAgente: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -871,6 +946,14 @@ private fun BarraSuperior(
             tint = if (panel == Panel.OCULTO) MaterialTheme.colorScheme.onSurface else Colores.ambar,
             onClick = alPanel,
         )
+        if (!compacto) {
+            BotonIcono(
+                R.drawable.ic_smart_toy,
+                if (agenteAbierto) "Cerrar ColmenAgent" else "Abrir ColmenAgent",
+                tint = if (agenteAbierto) Colores.miel else MaterialTheme.colorScheme.onSurface,
+                onClick = alAgente,
+            )
+        }
         if (!compacto) BotonIcono(R.drawable.ic_fork_right, "Git", onClick = alGit)
         if (!compacto && doc != null) {
             BotonIcono(R.drawable.ic_search, "Buscar y reemplazar", onClick = alBuscar)
@@ -899,6 +982,7 @@ private fun BarraSuperior(
                     )
                 }
                 if (compacto) {
+                    DropdownMenuItem(text = { Text("ColmenAgent (IA)") }, leadingIcon = { Icono(R.drawable.ic_smart_toy, null) }, onClick = { menu = false; alAgente() })
                     DropdownMenuItem(text = { Text("Git") }, leadingIcon = { Icono(R.drawable.ic_fork_right, null) }, onClick = { menu = false; alGit() })
                 }
                 DropdownMenuItem(

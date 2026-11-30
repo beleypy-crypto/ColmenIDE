@@ -8,6 +8,13 @@ const val UMBRAL_TOKENS_CONFIRMAR = 8_000
 /** Lo que hay seleccionado en el editor (o el archivo entero si no hay selección). */
 data class Seleccionado(val ruta: String, val texto: String, val esSeleccion: Boolean, val desdeLinea: Int = 1)
 
+/** Lo marcado entre [inicio] y [fin] (índices del texto); sin marca, el archivo entero. [linea0] es la línea (desde 0) donde empieza la marca. */
+fun seleccionDe(ruta: String, texto: String, inicio: Int, fin: Int, linea0: Int): Seleccionado {
+    val a = minOf(inicio, fin).coerceIn(0, texto.length)
+    val b = maxOf(inicio, fin).coerceIn(0, texto.length)
+    return if (b > a) Seleccionado(ruta, texto.substring(a, b), esSeleccion = true, desdeLinea = linea0 + 1) else Seleccionado(ruta, texto, esSeleccion = false)
+}
+
 /** Un archivo (o trozo) que se va a enviar. */
 data class ArchivoContexto(val ruta: String, val contenido: String, val recortado: Boolean, val tokens: Int, val desdeLinea: Int? = null)
 

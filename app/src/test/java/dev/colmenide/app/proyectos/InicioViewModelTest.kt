@@ -98,6 +98,20 @@ class InicioViewModelTest {
         assertNull(borradores.leer("p/a.py"))
     }
 
+    @Test fun test_renombrar_y_borrar_arrastran_las_conversaciones_del_agente() = runBlocking<Unit> {
+        val chats = dev.colmenide.app.agente.SesionesChat(temporal.newFolder("chats"))
+        val s = chats.nueva("p", 1000).copy(mensajes = listOf(dev.colmenide.app.agente.MensajeChat("user", "hola")))
+        chats.guardar("p", s)
+        val vm = InicioViewModel(canal, Borradores(temporal.newFolder("b")), chats)
+        vm.renombrar("p", "q", antes = {})
+        esperar("renombrado") { vm.ui.value.proyectos.map { it.nombre } == listOf("q") }
+        assertEquals(listOf(s.id), chats.listar("q").map { it.id })
+        assertTrue(chats.listar("p").isEmpty())
+        vm.borrar("q", antes = {})
+        esperar("borrado") { vm.ui.value.cargado && vm.ui.value.proyectos.isEmpty() }
+        assertTrue(chats.listar("q").isEmpty())
+    }
+
     private fun repoConCommit(): File {
         val dir = temporal.newFolder("origen")
         fun git(vararg a: String) = check(ProcessBuilder(listOf("git", "-C", dir.path) + a).redirectErrorStream(true).start().waitFor() == 0)

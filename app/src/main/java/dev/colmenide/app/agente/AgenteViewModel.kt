@@ -12,6 +12,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Lo que ColmenAgent sabe del editor abierto; la pantalla lo actualiza (el ViewModel vive más que la pantalla). */
+class EnlaceEditor {
+    @Volatile var seleccion: () -> Seleccionado? = { null }
+    @Volatile var abiertos: () -> List<String> = { emptyList() }
+}
+
 /** Todo lo que ColmenAgent necesita de fuera, para poder probarlo con piezas falsas. Las rutas son relativas al proyecto. */
 class EntornoAgente(
     val proyecto: String,
@@ -22,8 +28,7 @@ class EntornoAgente(
     val indice: suspend () -> List<String>,
     val leerArchivo: suspend (String) -> String?,
     val gitignore: suspend () -> ReglasGitignore?,
-    val seleccion: () -> Seleccionado?,
-    val abiertos: () -> List<String>,
+    val enlace: EnlaceEditor = EnlaceEditor(),
 )
 
 data class UiAgente(
@@ -61,6 +66,9 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
     private val _indice = MutableStateFlow<List<String>>(emptyList())
     /** Archivos del proyecto (para sugerir tras la `@`). */
     val indice: StateFlow<List<String>> = _indice.asStateFlow()
+
+    /** La pantalla del espacio conecta aquí el editor (selección y archivos abiertos). */
+    val enlace: EnlaceEditor get() = entorno.enlace
 
     private var trabajo: Job? = null
     private var modelosJob: Job? = null
@@ -139,6 +147,9 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         recargarProveedor()
     }
 
+    /** La dirección guardada de «Otro (URL)». */
+    fun urlPersonalizada(): String = entorno.ajustes.urlPersonalizada.value
+
     fun cambiarUrl(url: String) {
         entorno.ajustes.cambiarUrlPersonalizada(url)
         recargarProveedor()
@@ -188,7 +199,7 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
 
     /** Sugerencias para lo que se escribe tras la `@`. */
     fun sugerir(consulta: String): List<Sugerencia> =
-        sugerencias(consulta, _indice.value, entorno.abiertos(), haySeleccionable = entorno.seleccion() != null)
+        sugerencias(consulta, _indice.value, entorno.enlace.abiertos(), haySeleccionable = entorno.enlace.seleccion() != null)
 
     // ---------- Conversaciones ----------
 
@@ -249,7 +260,7 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
             val indice = runCatching { entorno.indice() }.getOrNull()?.also { _indice.value = it } ?: _indice.value
             menciones = extraerMenciones(texto, indice)
             plan = if (menciones.isEmpty()) PlanContexto(emptyList(), emptyList(), 0, false)
-            else planificarContexto(menciones, indice, u.topeTokens, runCatching { entorno.gitignore() }.getOrNull(), entorno.seleccion(), entorno.leerArchivo)
+            else planificarContexto(menciones, indice, u.topeTokens, runCatching { entorno.gitignore() }.getOrNull(), entorno.enlace.seleccion(), entorno.leerArchivo)
         } catch (e: CancellationException) {
             _ui.update { it.copy(enCurso = false) }
             throw e

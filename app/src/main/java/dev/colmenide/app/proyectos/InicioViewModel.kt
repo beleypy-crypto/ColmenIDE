@@ -25,7 +25,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : ViewModel() {
+class InicioViewModel(
+    canal: CanalPuente,
+    private val borradores: Borradores,
+    /** Conversaciones de ColmenAgent: siguen al proyecto cuando se renombra y se borran con él. */
+    private val chats: dev.colmenide.app.agente.SesionesChat? = null,
+) : ViewModel() {
     data class Ui(
         val proyectos: List<Proyecto> = emptyList(),
         val cargado: Boolean = false,
@@ -64,14 +69,14 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
     fun renombrar(viejo: String, nuevo: String, antes: suspend (String) -> Unit = {}) = trabajar {
         antes(viejo)
         proyectos.renombrar(viejo, nuevo)
-        withContext(Dispatchers.IO) { borradores.moverBajo(viejo, nuevo) }
+        withContext(Dispatchers.IO) { borradores.moverBajo(viejo, nuevo); chats?.moverProyecto(viejo, nuevo) }
         cargar()
     }
 
     fun borrar(nombre: String, antes: suspend (String) -> Unit = {}) = trabajar {
         antes(nombre)
         proyectos.borrar(nombre)
-        withContext(Dispatchers.IO) { borradores.borrarBajo(nombre) }
+        withContext(Dispatchers.IO) { borradores.borrarBajo(nombre); chats?.borrarProyecto(nombre) }
         cargar()
     }
 
@@ -149,7 +154,7 @@ class InicioViewModel(canal: CanalPuente, private val borradores: Borradores) : 
             else -> e.message ?: "Algo salió mal."
         }
 
-        fun fabrica(canal: CanalPuente, borradores: Borradores) = viewModelFactory { initializer { InicioViewModel(canal, borradores) } }
+        fun fabrica(canal: CanalPuente, borradores: Borradores, chats: dev.colmenide.app.agente.SesionesChat? = null) = viewModelFactory { initializer { InicioViewModel(canal, borradores, chats) } }
     }
 }
 

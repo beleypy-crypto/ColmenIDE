@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
                         BackHandler(enabled = pila.size > 1) { navegacion.atras() }
                         when (val pantalla = pila.last()) {
                             Pantalla.Inicio -> {
-                                val inicio: InicioViewModel = viewModel(factory = InicioViewModel.fabrica(app.canal, app.borradores))
+                                val inicio: InicioViewModel = viewModel(factory = InicioViewModel.fabrica(app.canal, app.borradores, app.sesionesIA))
                                 PantallaInicio(
                                     inicio,
                                     puente,

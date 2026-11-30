@@ -110,8 +110,7 @@ class AgenteViewModelTest {
             indice = { archivos.keys.toList() },
             leerArchivo = { r -> leidos += r; archivos[r] },
             gitignore = { gitignore },
-            seleccion = { seleccion },
-            abiertos = { abiertos },
+            enlace = EnlaceEditor().apply { seleccion = { this@AgenteViewModelTest.seleccion }; abiertos = { this@AgenteViewModelTest.abiertos } },
         ),
     )
 

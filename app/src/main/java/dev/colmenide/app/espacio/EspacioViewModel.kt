@@ -406,6 +406,30 @@ class EspacioViewModel(
         return indice
     }
 
+    /** Rutas de los archivos del proyecto abierto, relativas al proyecto (para ColmenAgent). */
+    suspend fun indiceRelativo(): List<String> {
+        val nombre = _proyecto.value ?: return emptyList()
+        return indiceProyecto().archivos.map { it.removePrefix("$nombre/") }
+    }
+
+    /** Texto de un archivo del proyecto (ruta relativa) para ColmenAgent: lo que haya sin guardar en el editor manda. */
+    suspend fun leerParaAgente(relativa: String): String? {
+        val nombre = _proyecto.value ?: return null
+        val completa = archivos.unir(nombre, relativa)
+        documentos.value[completa]?.let { return it.texto }
+        return try {
+            archivos.leer(completa).texto
+        } catch (e: ErrorPuente) {
+            null
+        }
+    }
+
+    /** Las reglas del `.gitignore` de la raíz del proyecto, o `null` si no hay. */
+    suspend fun gitignoreDelProyecto(): dev.colmenide.app.agente.ReglasGitignore? {
+        val texto = leerParaAgente(".gitignore") ?: return null
+        return dev.colmenide.app.agente.ReglasGitignore.desde(texto)
+    }
+
     fun avisar(texto: String) {
         _aviso.value = texto
     }

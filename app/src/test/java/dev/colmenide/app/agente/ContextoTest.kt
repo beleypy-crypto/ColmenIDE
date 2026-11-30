@@ -166,4 +166,17 @@ class ContextoTest {
         assertTrue(r.contains("2 archivos"))
         assertTrue(r.contains("5500") || r.contains("5.500") || r.contains("5 500") || r.contains("~5,5"))
     }
+
+    @Test fun test_seleccion_de_editor_con_y_sin_marca() {
+        val marcada = seleccionDe("a.py", "uno\ndos\ntres", 4, 7, 1)
+        assertEquals("dos", marcada.texto)
+        assertTrue(marcada.esSeleccion)
+        assertEquals(2, marcada.desdeLinea)
+        val alReves = seleccionDe("a.py", "uno\ndos", 7, 4, 1)
+        assertEquals("dos", alReves.texto)
+        val sinMarca = seleccionDe("a.py", "uno\ndos", 3, 3, 0)
+        assertEquals("uno\ndos", sinMarca.texto)
+        assertFalse(sinMarca.esSeleccion)
+        assertEquals("uno", seleccionDe("a.py", "uno", -5, 99, 0).texto)
+    }
 }

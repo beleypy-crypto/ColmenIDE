@@ -25,7 +25,7 @@ ICONOS = [
     "keyboard_arrow_down", "keyboard_arrow_right", "keyboard_hide", "menu",
     "more_vert", "note_add", "open_in_browser", "play_arrow", "redo", "refresh",
     "save", "search", "settings", "stop", "sync", "terminal", "undo", "warning",
-    "commit", "public", "extension", "download", "upload", "history",
+    "commit", "public", "extension", "download", "upload", "history", "smart_toy", "send", "alternate_email",
 ]
 DESTINO = Path(__file__).resolve().parent.parent / "app/src/main/res/drawable"
 
