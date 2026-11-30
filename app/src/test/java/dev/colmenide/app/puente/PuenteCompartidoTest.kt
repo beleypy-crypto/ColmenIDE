@@ -26,12 +26,12 @@ class PuenteCompartidoTest {
     }
 
     /** Un cliente que se cae justo en la llamada [cuandoCae] (si la hay). */
-    private class Falso(val nombre: String, private val cuandoCae: String? = null) : ClientePuente {
+    private class Falso(val nombre: String, private val cuandoCae: String? = null, private val conecta: Boolean = true) : ClientePuente {
         val estadoMutable = MutableStateFlow<EstadoConexion>(EstadoConexion.Desconectado)
         override val estado: StateFlow<EstadoConexion> = estadoMutable
         override val eventos: SharedFlow<Evento> = MutableSharedFlow()
         val llamadas = mutableListOf<String>()
-        override suspend fun conectar(): Boolean { estadoMutable.value = EstadoConexion.Conectado; return true }
+        override suspend fun conectar(): Boolean { estadoMutable.value = if (conecta) EstadoConexion.Conectado else EstadoConexion.Desconectado; return conecta }
         override suspend fun llamar(metodo: String, params: JsonObject): JsonObject {
             llamadas += metodo
             if (metodo == cuandoCae) {
@@ -43,12 +43,14 @@ class PuenteCompartidoTest {
         override fun cerrar() { estadoMutable.value = EstadoConexion.Desconectado }
     }
 
+    private var fabricados = 0
+
     private fun canal(vararg clientes: Falso): Pair<PuenteCompartido, GestorPuente> {
         val cola = ArrayDeque(clientes.toList())
         val g = GestorPuente(
             TermuxFalso,
             PuenteEmpaquetado { ruta -> (if (ruta.endsWith("version")) "0.1.0\n" else "pyz").byteInputStream() },
-            { cola.removeFirstOrNull() ?: clientes.last() },
+            { fabricados++; cola.removeFirstOrNull() ?: clientes.last() },
             Preferencias(AlmacenMemoria()),
             {},
         )
@@ -91,5 +93,18 @@ class PuenteCompartidoTest {
             assertEquals("DESCONECTADO", e.codigo)
         }
         assertEquals(1, b.llamadas.count { it == "archivos.indice" })
+    }
+
+    @Test fun test_si_el_puente_no_arranca_no_se_repite_todo_el_arranque_para_una_lectura() = runTest {
+        // Una lectura se repite si la conexión cayó EN la llamada; no si el propio intento de conectar falló.
+        val sinPuente = { Falso("X", conecta = false) }
+        val (soloAsegurar, g1) = canal(sinPuente())
+        runCatching { g1.asegurar() }
+        val intentosDeUnArranque = fabricados
+        fabricados = 0
+        val (canal2, _) = canal(sinPuente())
+        runCatching { canal2.llamar("archivos.listar") }
+        assertEquals("un solo arranque, no dos seguidos", intentosDeUnArranque, fabricados)
+        assertTrue(soloAsegurar != null)
     }
 }

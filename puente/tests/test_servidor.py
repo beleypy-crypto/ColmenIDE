@@ -428,3 +428,32 @@ async def test_no_se_apaga_con_un_servidor_de_lenguaje_en_gracia(crear_puente, c
     await cliente.cerrar()
     assert not await _esperar_evento(pedido, 1.0)   # en gracia: la app puede volver a reclamarlo
     assert await _esperar_evento(pedido, 6.0)       # caducó la gracia: ya no hay nada que atender
+
+
+async def test_no_se_apaga_con_un_comando_de_git_que_modifica_en_curso(crear_puente):
+    # Un clone/push largo no puede cortarse porque la app pasó a segundo plano.
+    from puente import git
+
+    servidor = await crear_puente(reposo=0.3)
+    pedido = asyncio.Event()
+    servidor.al_reposo = pedido.set
+    tarea = asyncio.get_running_loop().create_task(asyncio.sleep(30))
+    git._TAREAS_MUTANTES.add(tarea)
+    try:
+        assert not await _esperar_evento(pedido, 1.2)
+    finally:
+        git._TAREAS_MUTANTES.discard(tarea)
+        tarea.cancel()
+    assert await _esperar_evento(pedido, 3.0)
+
+
+async def test_al_pedir_el_reposo_ya_no_acepta_conexiones_nuevas(crear_puente):
+    servidor = await crear_puente(reposo=0.2)
+    escuchando = []
+    servidor.al_reposo = lambda: escuchando.append(servidor._servidor.is_serving())
+    for _ in range(100):
+        if escuchando:
+            break
+        await asyncio.sleep(0.05)
+    assert escuchando == [False]
+

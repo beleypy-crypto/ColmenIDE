@@ -375,7 +375,7 @@ Instala `ColmenIDE-1.6.0.apk` encima (puente **0.2.0**; se actualiza solo al abr
 | 20.1 | Abre un proyecto de Python y escribe código con `import …` durante 5 minutos | Las sugerencias y los subrayados siguen sin pausas largas; **Puente → Ver registro** no repite «Instalando el puente» | |
 | 20.2 | Fuerza un corte: activa y desactiva el modo avión 5 s con el editor abierto | Al volver la conexión, sugerencias y errores vuelven solos en unos segundos; en el registro del puente sale «Servidor de lenguaje … reanudado» (no «iniciado») | |
 | 20.3 | Con la terminal ejecutando `sleep 120`, deja la app en segundo plano 12 minutos y vuelve | La terminal sigue viva (el puente no se apagó porque había un proceso) | |
-| 20.4 | Sin terminales ni ▶ en marcha, cierra la app o déjala en segundo plano más de 10 minutos y vuelve | El puente se había apagado solo («Reposo» en su registro) y la app lo arranca sola en pocos segundos, sin errores | |
+| 20.4 | Sin terminales abiertas (una terminal abierta, aunque no la uses, mantiene vivo el puente y el teléfono despierto), ni ▶ ni Git en marcha, cierra la app o déjala en segundo plano más de 10 minutos y vuelve | El puente se había apagado solo («Reposo» en su registro) y la app lo arranca sola en pocos segundos, sin errores | |
 | 20.5 | **Puente → Copiar registro** tras un rato de uso | El del puente dice «Proceso del puente: oom_adj=…»; si algún servidor de lenguaje murió por culpa del sistema, lo avisa («no fuimos nosotros») | |
 | 20.6 | (Opcional) **Puente →** «Arrancar el puente como sesión de Termux», luego **Reinstalar el puente** | Sigue conectado; Termux **no** se pone en primer plano. Si se abre Termux o falla, apágalo y dímelo | |
 

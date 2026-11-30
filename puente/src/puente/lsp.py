@@ -154,7 +154,9 @@ class ModuloLsp:
         for viejo in [
             v for v in self._vivos.values()
             if v.nombre == nombre and v.proyecto == cwd
-            and (v.conexion is conexion or (cliente_id is not None and v.cliente_id == cliente_id))
+            # También el que quedó en gracia aunque la app (reiniciada) traiga otro cliente_id: nadie lo reclamará
+            # y dos Pyright a la vez, justo en el peor momento, gastarían memoria de más.
+            and (v.conexion is conexion or v.conexion is None or (cliente_id is not None and v.cliente_id == cliente_id))
         ]:
             self._matar(viejo)
             self._vivos.pop(viejo.id, None)
@@ -220,8 +222,9 @@ class ModuloLsp:
             if s.caducidad is not None:
                 s.caducidad.cancel()
                 s.caducidad = None
+            if s.conexion is not conexion:
+                conexion.al_cerrar.append(lambda s=s: self._soltar(s, conexion))
             s.conexion = conexion
-            conexion.al_cerrar.append(lambda s=s: self._soltar(s, conexion))
             salida.append({"lsp_id": s.id, "servidor": s.nombre, "proyecto": s.nombre_proyecto, "ruta": os.path.realpath(s.proyecto)})
             log.info("Servidor de lenguaje %s reanudado", s.nombre)
         return {"servidores": salida}

@@ -90,7 +90,7 @@ class GitViewModelFalsoTest {
         val propio = CanalGit("https://github.com/a/b.git")
         GitViewModel(propio) { cuenta }.apply {
             usarProyecto("p")
-            esperar("cargado") { ui.value.estado != null }
+            esperar("cargado") { ui.value.estado != null && !ui.value.ocupado }
             push()
         }
         esperar("push propio") { propio.llamadas.any { it.first == "git.push" } }
@@ -99,7 +99,7 @@ class GitViewModelFalsoTest {
         val ajeno = CanalGit("https://otro-servidor.net/a/b.git")
         GitViewModel(ajeno) { cuenta }.apply {
             usarProyecto("p")
-            esperar("cargado") { ui.value.estado != null }
+            esperar("cargado") { ui.value.estado != null && !ui.value.ocupado }
             pull()
         }
         esperar("pull ajeno") { ajeno.llamadas.any { it.first == "git.pull" } }

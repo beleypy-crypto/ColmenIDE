@@ -289,6 +289,13 @@ async def _pid(pidfile):
     raise AssertionError("el servidor falso no arrancó")
 
 
+async def _conexiones(servidor, cuantas: int, tiempo: float = 5.0) -> None:
+    limite = asyncio.get_running_loop().time() + tiempo
+    while len(servidor._conexiones) != cuantas:
+        assert asyncio.get_running_loop().time() < limite, "el puente no procesó el cierre de la conexión"
+        await asyncio.sleep(0.02)
+
+
 def _vivo(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -302,8 +309,10 @@ async def test_con_cliente_id_el_servidor_sobrevive_a_la_caida(entorno):
     _, cliente, pidfile = entorno
     await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
     pid = await _pid(pidfile)
+    servidor = entorno[0]
     await cliente.cerrar()
-    await asyncio.sleep(0.4)
+    await _conexiones(servidor, 0)  # el puente ya procesó el cierre: si lo hubiera matado, estaría muerto
+    await asyncio.sleep(0.2)
     assert _vivo(pid)
 
 
@@ -330,7 +339,8 @@ async def test_reanudar_toma_el_servidor_aunque_la_conexion_vieja_siga_abierta(e
     nuevo = await crear_cliente(servidor)
     assert len((await nuevo.llamar("lsp.reanudar", cliente_id="c1"))["servidores"]) == 1
     await cliente.cerrar()  # la conexión vieja se cierra por fin: no debe llevarse al servidor
-    await asyncio.sleep(0.4)
+    await _conexiones(servidor, 1)
+    await asyncio.sleep(0.2)
     assert _vivo(pid)
     await nuevo.llamar("lsp.enviar", lsp_id=r["lsp_id"], mensaje={"jsonrpc": "2.0", "id": 6, "method": "eco", "params": {}})
     await nuevo.esperar_evento("lsp.mensaje", _respuesta(6))
@@ -386,3 +396,28 @@ async def test_cliente_id_invalido(entorno):
     with pytest.raises(ErrorRemoto) as e:
         await cliente.llamar("lsp.reanudar", cliente_id="")
     assert e.value.codigo == "PARAMS_INVALIDOS"
+
+
+async def test_iniciar_sustituye_al_huerfano_de_otro_cliente_id(entorno, crear_cliente):
+    # La app reinició (otro cliente_id): el servidor que quedó en gracia no se reclamará nunca.
+    servidor, cliente, pidfile = entorno
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="viejo")
+    viejo = await _pid(pidfile)
+    await cliente.cerrar()
+    nuevo = await crear_cliente(servidor)
+    pidfile.unlink()
+    await nuevo.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="otro")
+    assert await _muerto(viejo)
+
+
+async def test_reanudar_varias_veces_no_acumula_ganchos(entorno, crear_cliente):
+    servidor, cliente, pidfile = entorno
+    await cliente.llamar("lsp.iniciar", servidor="falso", proyecto="demo", cliente_id="c1")
+    await _pid(pidfile)
+    await cliente.cerrar()
+    nuevo = await crear_cliente(servidor)
+    for _ in range(5):
+        await nuevo.llamar("lsp.reanudar", cliente_id="c1")
+    conexion = next(iter(servidor._conexiones))
+    assert len(conexion.al_cerrar) == 1
+

@@ -189,7 +189,14 @@ class Servidor:
 
     def ocupado(self) -> bool:
         """Si alguien usa el puente: una conexión, un proceso del usuario o un servidor de lenguaje en marcha."""
-        return bool(self._conexiones) or self._procesos_vivos > 0 or self.lsp.hay_vivos()
+        return (
+            bool(self._conexiones)
+            or self._procesos_vivos > 0
+            or self.lsp.hay_vivos()
+            # Un clone/push/commit largo sigue aunque la app esté en segundo plano: cortarlo deja el repositorio a medias.
+            or bool(git._TAREAS_MUTANTES)
+            or any(p.returncode is None for p in git._PROCESOS_MUTANTES)
+        )
 
     async def _vigilar_reposo(self) -> None:
         """Puente «por demanda»: si nadie lo usa durante `reposo` segundos, pide apagarse.
@@ -209,6 +216,10 @@ class Servidor:
                 desde = reloj()
             elif reloj() - desde >= self.config.reposo:
                 log.info("Reposo: nadie usa el puente desde hace %.0f s; se apaga", self.config.reposo)
+                # Se deja de aceptar conexiones ya (sin ceder el control): una que llegara entre pedir el apagado y
+                # cerrar el socket se aceptaría para cerrarse enseguida y la app creería que el puente está listo.
+                if self._servidor is not None:
+                    self._servidor.close()
                 self.al_reposo()
                 return
 

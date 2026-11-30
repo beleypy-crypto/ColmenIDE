@@ -163,7 +163,7 @@ class AyudaPython(
     private var clienteDelPuente: ClientePuente? = null
 
     /** Identifica a esta ayuda ante el puente para reanudar sus servidores tras una caída de la conexión. */
-    private val clienteId = java.util.UUID.randomUUID().toString()
+    internal val clienteId = java.util.UUID.randomUUID().toString()
     /** Servidores que el puente dijo que no están instalados (hasta [reintentar]). */
     private val noInstalados = mutableSetOf<String>()
     /** Motores de tipos que arrancaron mal o se cayeron sin parar: se pasa al siguiente (hasta [reintentar]). */
@@ -748,6 +748,15 @@ class AyudaPython(
             return
         }
         val (conservados, perdidos) = cerrojo.withLock { clientes.values.toList().partition { it.lspId in vivos } }
+        // Un servidor que el puente conserva pero la app no conoce (la caída pilló un `lsp.iniciar` en vuelo) se
+        // pararía solo tras la gracia, pero entretanto serían dos motores de tipos a la vez: se detiene ya.
+        // Si hay un arranque en marcha, el servidor que se está inicializando aún no está en `clientes`: no se toca.
+        if (arranque?.isActive != true) {
+            val conocidos = cerrojo.withLock { clientes.values.mapNotNull { it.lspId }.toSet() }
+            (vivos - conocidos).forEach { id ->
+                runCatching { canal.llamar("lsp.detener", buildJsonObject { put("lsp_id", id) }) }
+            }
+        }
         if (perdidos.isNotEmpty()) {
             cerrojo.withLock { perdidos.forEach { clientes.remove(it.servidor); porServidor.remove(it.servidor) } }
             perdidos.forEach { dejar(it) }

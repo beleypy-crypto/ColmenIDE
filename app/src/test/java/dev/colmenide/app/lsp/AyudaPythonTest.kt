@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import dev.colmenide.app.editor.Simbolo
 import dev.colmenide.app.CanalCambiable
 import dev.colmenide.app.PuenteDePrueba
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.SupervisorJob
@@ -228,6 +231,20 @@ class AyudaPythonTest {
         assertEquals(EstadoAyuda.Lista, ayuda.estado.value)
         // Y siguen contestando.
         assertTrue(ayuda.completar("p/a.py", 0, 2, texto = "ab") != null)
+    }
+
+    @Test fun test_un_servidor_que_la_app_no_conoce_se_detiene_al_reanudar() = runBlocking<Unit> {
+        // Si la caída pilló un `lsp.iniciar` en vuelo, el puente pudo arrancar un servidor que la app nunca llegó a conocer.
+        arrancar()
+        File(puente.raiz, "p2").mkdirs()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "ERROR\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        canal.llamar("lsp.iniciar", buildJsonObject { put("servidor", "ruff"); put("proyecto", "p2"); put("cliente_id", ayuda.clienteId) })
+        fun suyos() = runBlocking { canal.llamar("lsp.reanudar", buildJsonObject { put("cliente_id", ayuda.clienteId) })["servidores"]!!.jsonArray.size }
+        assertEquals(3, suyos())
+        canal.reconectar()
+        esperar("el huérfano desconocido se detuvo") { suyos() == 2 }
     }
 
     @Test fun test_si_el_puente_ya_olvido_los_servidores_se_arrancan_de_nuevo() = runBlocking<Unit> {
