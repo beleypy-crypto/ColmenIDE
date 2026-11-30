@@ -22,6 +22,7 @@ sus resultados (sobre todo del editor elegido en el plan 1).
 | 9 | [Editor de Python completo](2026-11-25-plan-9-editor-python-completo.md) | Pyrefly + Ruff (sin Node ni npm), auto-import, paquetes que faltan con uv, arreglos, formato, información y definición, salida de instalación visible | 8 | Hecho (1.2.0) |
 | 10 | [Moverse por el proyecto](2026-11-29-plan-10-navegacion.md) | Buscar y reemplazar en todo el proyecto, abrir archivo por nombre, funciones y clases del archivo, errores de la terminal que se tocan, comentar líneas, atajos de teclado físico | 9 | Hecho (1.3.0) |
 | 11 | [Temas, Pyright y lenguajes](2026-11-30-plan-11-temas-pyright-y-lenguajes.md) | 30 temas generales (interfaz, editor y terminal), letra Fira Code, Pyright con configuración pro (uv + Node), ayuda de parámetros, usos y renombrar en todo el proyecto, migas de pan y barra de estado, Lenguajes con complementos | 10 | Hecho (1.4.0) |
+| 12 | [Pruebas en la tableta y pendientes](2026-12-01-plan-12-pruebas-en-tableta-y-pendientes.md) | Comprobación de la instalación de Python con informe, pendientes de la revisión 1.4, rendimiento del editor, lista de prueba unificada | 11 | Hecho (1.4.1) |
 
 Al final de los planes 3 a 7 se entrega un APK instalable para probarlo en el
 teléfono.

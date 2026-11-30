@@ -218,6 +218,49 @@ Instala `ColmenIDE-1.4.0.apk` encima. El puente se actualiza a la 0.1.5 (las ter
 | 12.20 | Modo «El del teléfono» | Usa tu tema oscuro o claro según el modo del móvil | |
 | 12.21 | **Ajustes → Letra del código → Fira Code** | El editor y la terminal cambian de letra; `->` y `!=` salen unidos | |
 
+## 13. Prueba completa en la tableta (1.4.1)
+
+Instala `ColmenIDE-1.4.1.apk` encima (puente 0.1.6). Esta lista junta lo más importante de las secciones 11 y 12 **en el orden en que conviene probarlo**: si algo de los primeros pasos falla, lo demás depende de eso. Si un paso falla, anota el número y, si puedes, **copia el informe** del paso 13.1.
+
+**A. Que Python funcione (lo primero)**
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 13.1 | **Ajustes → Python → Comprobar la instalación** | Lista Node, uv, Pyright, Ruff y Pyrefly con ✓ y su versión, o ✗ con lo que hay que instalar. **Copiar informe** copia el texto | |
+| 13.2 | Si falta algo: **Ajustes → Lenguajes → Python** e instala **Pyright** y **Ruff** | Terminan con «instalado». Vuelve a 13.1: todo ✓ | |
+| 13.3 | Abre un `.py` con `import os` y `x: int = "a"` | En 1–3 s sale el error de tipos; la barra de abajo dice **Pyright** | |
+| 13.4 | Escribe `imp`, `os.`, `Pa` (elige `Path`) | Sugerencias; `Path` añade `from pathlib import Path` | |
+| 13.5 | Escribe `open(` | Barra con la firma y el parámetro resaltado; en el segundo, `open(f, ` resalta el segundo | |
+
+**B. Moverse por el proyecto**
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 13.6 | **⋮ → Buscar en el proyecto**, una palabra de varios archivos; toca un resultado | Abre el archivo con el cursor en la palabra | |
+| 13.7 | **⋮ → Reemplazar…** en todo el proyecto con un archivo abierto sin guardar | Pide confirmación; la pestaña muestra el texto nuevo, sin conflicto | |
+| 13.8 | **⋮ → Abrir archivo por nombre** (o Ctrl+P) | Filtra mientras escribes; abre el elegido | |
+| 13.9 | Escribe rápido varias líneas largas en un archivo grande | El editor sigue fluido (sin tirones al teclear ni al mover el cursor) | |
+| 13.10 | Ejecuta un programa con un error y toca la línea `File "…", line N` en la terminal | Abre el archivo en esa línea | |
+
+**C. Código inteligente en varios archivos**
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 13.11 | Una función usada en 2 archivos → **⋮ → Buscar usos** | Lista con los 2 archivos; tocar uno va allí | |
+| 13.12 | La misma función → **⋮ → Renombrar símbolo** | Cambia en los 2 archivos. En el abierto, «deshacer» lo revierte. **Después, vuelve a renombrarla otra vez**: debe cambiar también en el otro archivo (antes se quedaba sin cambiar) | |
+| 13.13 | Renombrar y, antes de que acabe, seguir escribiendo | Avisa «Seguiste escribiendo mientras tanto» y no cambia nada | |
+| 13.14 | **Ajustes → Python → Revisar todo el proyecto** activo; abre «Problemas» → **Todo el proyecto** | Lista por archivo, aunque estén cerrados; nunca salen archivos de `.venv` | |
+| 13.15 | Cambia **Nivel de comprobación** a Estricto y de vuelta a Estándar | Salen y desaparecen avisos sin reiniciar la app | |
+
+**D. Apariencia y teclado**
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 13.16 | **Ajustes → Colores de la app** → prueba Monokai, VS Code Oscuro, Dracula, GitHub Claro | Interfaz, código y terminal cambian a la vez y todo se lee | |
+| 13.17 | Con una terminal abierta, pon el móvil en modo oscuro/claro (con «El del teléfono») | La terminal cambia de fondo y de texto, sin cerrarla | |
+| 13.18 | **Ajustes → Letra del código → Fira Code** | Cambia en editor y terminal; `->` y `!=` salen unidos | |
+| 13.19 | Teclado físico: Ctrl+S, Ctrl+P, Ctrl+Mayús+F, Ctrl+T, F2, F12, Ctrl+/ (en español: Ctrl+Mayús+7), F5 | Cada uno hace lo suyo. En la terminal, Ctrl+W/P y F2 son de bash/programas | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

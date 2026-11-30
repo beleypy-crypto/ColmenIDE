@@ -77,7 +77,8 @@ class GitViewModelFalsoTest {
         val canal = CanalGit("https://github.com/a/b.git")
         val vm = GitViewModel(canal) { null }
         vm.usarProyecto("p")
-        esperar("cargado") { vm.ui.value.estado != null }
+        // Con los cambios ya cargados (no solo «hay estado»): si no, bajo carga prepararTodo veía la lista vacía.
+        esperar("cargado") { vm.ui.value.estado?.cambios?.isNotEmpty() == true }
         vm.prepararTodo()
         esperar("preparado") { canal.llamadas.any { it.first == "git.preparar" } }
         val rutas = canal.llamadas.first { it.first == "git.preparar" }.second["rutas"].toString()
