@@ -26,6 +26,9 @@ object RegistroTextMate {
     @Volatile private var actual = "dark-plus"
     @Volatile private var actualOscuro = true
 
+    /** Id del tema de color del código que están usando los editores (`textmate/themes/<id>.json`). */
+    val temaActual: String get() = actual
+
     @Synchronized
     fun asegurar(contexto: Context) {
         if (listo) return

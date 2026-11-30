@@ -209,3 +209,14 @@ class TokenizadorTextMate(private val contexto: Context) : Tokenizador {
         return salida
     }
 }
+
+/** Los temas de código ya leídos de los assets (son archivos de unos 20 KB; se leen una vez). */
+object TemasCodigo {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, TemaCodigo>()
+
+    fun de(contexto: Context, id: String): TemaCodigo = cache.getOrPut(id) {
+        runCatching {
+            contexto.applicationContext.assets.open("textmate/themes/$id.json").use { TemaCodigo.desdeJson(it.readBytes().toString(Charsets.UTF_8)) }
+        }.getOrElse { TemaCodigo.desdeJson("{}") }
+    }
+}
