@@ -190,6 +190,34 @@ abiertas en Termux se cierran solo esta vez).
 | 11.10 | Con un **teclado físico**: Ctrl+S, Ctrl+P, Ctrl+F, Ctrl+Mayús+F, Ctrl+Mayús+O, Ctrl+W, Ctrl+Tab, Ctrl+/, F5, F12 y Ctrl+` | Guardar, abrir por nombre, buscar, buscar en el proyecto, funciones, cerrar pestaña, cambiar de pestaña, comentar, ejecutar, ir a la definición y mostrar/ocultar la terminal. En teclado español, comentar es **Ctrl+Mayús+7** (donde está la «/») | |
 | 11.11 | Con el teclado físico y el foco **en la terminal**: Ctrl+W, Ctrl+P, Ctrl+C | Hacen lo de bash (borrar palabra, comando anterior, cortar el programa), no los atajos del editor. F5 y F12 sí son de ColmenIDE también ahí | |
 
+## 12. Novedades de la 1.4 (temas, Pyright y lenguajes ordenados)
+
+Instala `ColmenIDE-1.4.0.apk` encima. El puente se actualiza a la 0.1.5 (las terminales abiertas en Termux se cierran solo esta vez).
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 12.1 | **Ajustes → Lenguajes** | Una lista de lenguajes (Python ›, JavaScript ›…). Ya no hay «Ayuda para Python» suelta | |
+| 12.2 | Toca **Python ›** | Arriba «Lenguaje» con su botón; abajo «Complementos» con **Pyright**, **Ruff** y **Pyrefly**, cada uno con su Instalar/Quitar | |
+| 12.3 | Instala **Pyright** (≈ 90 MB; hace `pkg install nodejs-lts` y `uv tool install pyright`) | Termina con «Pyright instalado.» Si falla, la tarjeta muestra qué dijo | |
+| 12.4 | Instala **Ruff** | «Ruff instalado.» (Pyrefly es opcional) | |
+| 12.5 | Abre un `.py`; en la barra de abajo mira el motor | Dice **Pyright**. Errores de tipos subrayados y «Problemas» con su número | |
+| 12.6 | Escribe `imp`, `os.`, `Pa` y elige `Path` | Salen sugerencias; `Path` añade `from pathlib import Path` arriba | |
+| 12.7 | Escribe una llamada, p. ej. `print(` o `open(` | Aparece una barra con la firma `open(file, mode…)` y el parámetro actual resaltado; se mueve al escribir la coma | |
+| 12.8 | **⋮ → Ir a símbolo del proyecto** (o Ctrl+T) y escribe parte del nombre de una función de otro archivo | Lista de funciones y clases de todo el proyecto; tocar una abre ese archivo en su línea | |
+| 12.9 | Cursor sobre una función → **⋮ → Buscar usos** (Mayús+F12) | Lista de archivos y líneas donde se usa; tocar uno va allí | |
+| 12.10 | Cursor sobre una función usada en 2 archivos → **⋮ → Renombrar símbolo** (F2) → nombre nuevo | Se cambia en todos los archivos. En el archivo abierto, «deshacer» lo revierte | |
+| 12.11 | **Ajustes → Python** → «Revisar todo el proyecto» activado; mete un error de tipos en un archivo **cerrado** | Sale en «Problemas»… cuando abres ese archivo o en la lista de problemas del proyecto; nunca salen problemas de `.venv` | |
+| 12.12 | **Ajustes → Python → Nivel de comprobación → Estricto** | Salen más avisos (falta de tipos). Volver a «Estándar» los quita | |
+| 12.13 | **Ajustes → Python → Motor → Pyrefly** (si lo instalaste) | La barra de estado pasa a «Pyrefly» sin reiniciar la app | |
+| 12.14 | Con Pyright instalado, `import langchain` sin tenerlo | Error «Import "langchain" could not be resolved»; tocarlo ofrece **Instalar con uv** | |
+| 12.15 | Barra de abajo en un archivo | Muestra ⊗ errores ⚠ avisos (tocarla abre «Problemas»), «Ln, Col», el motor y el lenguaje | |
+| 12.16 | Debajo de las pestañas | Migas de pan: proyecto › carpeta › archivo › clase › función; tocar la última abre «Funciones y clases» | |
+| 12.17 | **Ajustes → Colores de la app** → Tema oscuro → **Monokai** | Toda la app cambia a la vez: interfaz, código y terminal | |
+| 12.18 | Prueba **VS Code Oscuro**, **Dracula**, **Nord**, **GitHub Claro**, **Solarized Claro** | Todo se lee bien (texto, botones, errores, terminal) en cada uno | |
+| 12.19 | Con una terminal abierta, cambia de tema | La terminal cambia de color sin cerrarla | |
+| 12.20 | Modo «El del teléfono» | Usa tu tema oscuro o claro según el modo del móvil | |
+| 12.21 | **Ajustes → Letra del código → Fira Code** | El editor y la terminal cambian de letra; `->` y `!=` salen unidos | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*
