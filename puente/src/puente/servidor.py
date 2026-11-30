@@ -150,6 +150,9 @@ class Servidor:
         self._wake_activo = False
         self._detenido = False
         self._vigilante: asyncio.Task | None = None
+        self._reposo_tarea: asyncio.Task | None = None
+        # Lo llama el puente cuando lleva `config.reposo` segundos sin que nadie lo use (lo pone __main__).
+        self.al_reposo: Callable[[], None] = lambda: None
         self._ejecutor: concurrent.futures.ThreadPoolExecutor | None = None
         self.enrutador.registrar("puente.info", self._info)
         archivos.registrar(self)
@@ -180,7 +183,34 @@ class Servidor:
         self.puerto = self._servidor.sockets[0].getsockname()[1]
         self._vigilante = asyncio.get_running_loop().create_task(self._latido())
         log.info("Proceso del puente: %s", diagnostico_proceso())
+        if self.config.reposo > 0:
+            self._reposo_tarea = asyncio.get_running_loop().create_task(self._vigilar_reposo())
         return self.puerto
+
+    def ocupado(self) -> bool:
+        """Si alguien usa el puente: una conexión, un proceso del usuario o un servidor de lenguaje en marcha."""
+        return bool(self._conexiones) or self._procesos_vivos > 0 or self.lsp.hay_vivos()
+
+    async def _vigilar_reposo(self) -> None:
+        """Puente «por demanda»: si nadie lo usa durante `reposo` segundos, pide apagarse.
+
+        Un puente que se queda aparcado y congelado por el teléfono es peor que no tener puente: al volver
+        la app, arrancar uno nuevo es rápido y limpio. Los procesos del usuario (▶, terminales) lo mantienen vivo.
+        """
+        reloj = asyncio.get_running_loop().time
+        desde: float | None = None
+        paso = max(0.05, min(1.0, self.config.reposo / 3))
+        while True:
+            await asyncio.sleep(paso)
+            if self.ocupado():
+                desde = None
+                continue
+            if desde is None:
+                desde = reloj()
+            elif reloj() - desde >= self.config.reposo:
+                log.info("Reposo: nadie usa el puente desde hace %.0f s; se apaga", self.config.reposo)
+                self.al_reposo()
+                return
 
     async def _latido(self) -> None:
         """Deja escrito en el registro si el bucle se queda parado (el teléfono congeló el proceso o la CPU iba saturada)."""
@@ -198,9 +228,10 @@ class Servidor:
     async def detener(self) -> None:
         if self._servidor is None:
             return
-        if self._vigilante is not None:
-            self._vigilante.cancel()
-            self._vigilante = None
+        for tarea in (self._vigilante, self._reposo_tarea):
+            if tarea is not None:
+                tarea.cancel()
+        self._vigilante = self._reposo_tarea = None
         await self.sesiones.cerrar_todas()
         await self.lsp.cerrar_todos()
         await git.terminar_mutantes()

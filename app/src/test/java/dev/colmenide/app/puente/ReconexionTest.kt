@@ -15,4 +15,10 @@ class ReconexionTest {
         assertFalse(necesitaReconectar(EstadoPuente.Trabajando("x"), EstadoConexion.Desconectado))
         assertFalse(necesitaReconectar(EstadoPuente.Fallo("m", "p"), EstadoConexion.Desconectado))
     }
+
+    @Test fun test_en_segundo_plano_no_se_vuelve_a_arrancar_el_puente_que_se_apago_por_reposo() {
+        // Puente «por demanda»: si la app no está a la vista y el puente se apaga solo, no se le obliga a volver.
+        assertFalse(necesitaReconectar(EstadoPuente.Listo("0.2.0"), EstadoConexion.Desconectado, primerPlano = false))
+        assertTrue(necesitaReconectar(EstadoPuente.Listo("0.2.0"), EstadoConexion.Desconectado, primerPlano = true))
+    }
 }

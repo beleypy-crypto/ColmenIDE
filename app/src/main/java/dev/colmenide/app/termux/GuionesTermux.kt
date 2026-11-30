@@ -12,6 +12,9 @@ import java.util.Base64
 object GuionesTermux {
     const val BASH = "\$PREFIX/bin/bash"
     const val PUERTO = 48765
+
+    /** Segundos sin clientes ni procesos tras los que el puente se apaga solo (10 min: da margen para cambiar de app). */
+    const val REPOSO_PUENTE = 600
     private const val NOMBRE = "colmenide"
 
     private fun bash(guion: String, vararg argumentos: String): List<String> =
@@ -58,13 +61,17 @@ object GuionesTermux {
     fun entradaInstalar(token: String, pyz: ByteArray): String =
         token + "\n" + Base64.getEncoder().encodeToString(pyz) + "\n"
 
-    /** Arranca el puente en primer plano del guion (Termux lo mantiene como tarea en segundo plano). */
-    fun arrancarPuente(puerto: Int = PUERTO): List<String> = bash(
+    /**
+     * Arranca el puente en primer plano del guion (Termux lo mantiene como tarea en segundo plano).
+     * Con [reposo] (segundos) el puente se apaga solo si nadie lo usa: puente «por demanda».
+     */
+    fun arrancarPuente(puerto: Int = PUERTO, reposo: Int = REPOSO_PUENTE): List<String> = bash(
         """
         d="${'$'}HOME/.puente"
-        exec python3 "${'$'}d/puente.pyz" --token-archivo "${'$'}d/token" --puerto "${'$'}1" >> "${'$'}d/puente.log" 2>&1
+        exec python3 "${'$'}d/puente.pyz" --token-archivo "${'$'}d/token" --puerto "${'$'}1" --reposo "${'$'}2" >> "${'$'}d/puente.log" 2>&1
         """,
         puerto.toString(),
+        reposo.toString(),
     )
 
     /**

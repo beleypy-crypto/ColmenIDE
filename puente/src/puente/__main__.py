@@ -70,6 +70,7 @@ async def _servir(config: Config) -> int:
         print(f"No se pudo iniciar el servidor: {e}", file=sys.stderr)
         return 1
     parar = asyncio.Event()
+    servidor.al_reposo = parar.set
     bucle = asyncio.get_running_loop()
     for senal in (signal.SIGTERM, signal.SIGINT):
         bucle.add_signal_handler(senal, parar.set)

@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                         val pila by navegacion.pila.collectAsStateWithLifecycle()
                         LifecycleResumeEffect(Unit) {
                             puente.alVolver()
-                            onPauseOrDispose { }
+                            onPauseOrDispose { puente.alSalir() }
                         }
                         BackHandler(enabled = pila.size > 1) { navegacion.atras() }
                         when (val pantalla = pila.last()) {

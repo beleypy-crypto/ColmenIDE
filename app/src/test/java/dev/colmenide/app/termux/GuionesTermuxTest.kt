@@ -67,6 +67,17 @@ class GuionesTermuxTest {
         assertTrue(File(home, ".puente/puente.log").exists())
     }
 
+    @Test fun test_el_puente_arrancado_con_reposo_se_apaga_solo() {
+        val puerto = PuenteDePrueba.puertoLibre()
+        bash(GuionesTermux.instalarPuente("0.1.0"), home, GuionesTermux.entradaInstalar("tok", PuenteDePrueba.pyz.readBytes()))
+        val pb = ProcessBuilder(listOf("bash") + GuionesTermux.arrancarPuente(puerto, reposo = 1)).directory(home)
+        pb.environment()["HOME"] = home.path
+        puente = pb.start()
+        assertTrue("el puente no abrió el puerto", esperarPuerto(puerto, abierto = true))
+        assertTrue("el puente no se apagó solo", puente!!.waitFor(15, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(0, puente!!.exitValue())
+    }
+
     @Test fun test_version_no_se_inyecta_en_el_guion() {
         bash(GuionesTermux.instalarPuente("1; touch pwned"), home, GuionesTermux.entradaInstalar("t", byteArrayOf(1, 2, 3)))
         assertFalse(File(home, "pwned").exists())

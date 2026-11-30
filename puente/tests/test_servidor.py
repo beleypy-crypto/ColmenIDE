@@ -364,3 +364,67 @@ def test_diagnostico_del_proceso_con_primer_plano_y_sin_permisos(tmp_path):
     assert "oom_adj=200" in texto and "en caché" not in texto
     assert "cgroup=?" in texto and "congelado=?" in texto
     assert "oom_adj=?" in diagnostico_proceso(tmp_path / "vacio", tmp_path)
+
+
+# --- Puente «por demanda»: se apaga solo si nadie lo usa ---------------------------------------
+
+
+async def _esperar_evento(evento: asyncio.Event, tiempo: float) -> bool:
+    try:
+        await asyncio.wait_for(evento.wait(), tiempo)
+        return True
+    except TimeoutError:
+        return False
+
+
+async def test_en_reposo_pide_apagarse_si_nadie_lo_usa(crear_puente):
+    servidor = await crear_puente(reposo=0.3)
+    pedido = asyncio.Event()
+    servidor.al_reposo = pedido.set
+    assert await _esperar_evento(pedido, 3.0)
+
+
+async def test_no_se_apaga_mientras_haya_un_cliente(crear_puente, crear_cliente):
+    servidor = await crear_puente(reposo=0.3)
+    pedido = asyncio.Event()
+    servidor.al_reposo = pedido.set
+    cliente = await crear_cliente(servidor)
+    assert not await _esperar_evento(pedido, 1.2)
+    await cliente.cerrar()
+    assert await _esperar_evento(pedido, 3.0)
+
+
+async def test_no_se_apaga_con_un_proceso_vivo(crear_puente, crear_cliente):
+    servidor = await crear_puente(reposo=0.3)
+    pedido = asyncio.Event()
+    servidor.al_reposo = pedido.set
+    cliente = await crear_cliente(servidor)
+    sesion = await cliente.llamar("sesiones.abrir", tipo="proceso", comando="sleep 30")
+    await cliente.cerrar()
+    assert not await _esperar_evento(pedido, 1.2)  # el proceso sigue: es trabajo del usuario
+    await servidor.sesiones.cerrar_todas()
+    assert await _esperar_evento(pedido, 3.0)
+    assert sesion
+
+
+async def test_sin_reposo_configurado_nunca_se_apaga(crear_puente):
+    servidor = await crear_puente(reposo=0.0)
+    pedido = asyncio.Event()
+    servidor.al_reposo = pedido.set
+    assert not await _esperar_evento(pedido, 1.0)
+
+
+async def test_no_se_apaga_con_un_servidor_de_lenguaje_en_gracia(crear_puente, crear_cliente, tmp_path):
+    import sys
+
+    espera = tmp_path / "espera.py"
+    espera.write_text("import time\ntime.sleep(30)\n")
+    servidor = await crear_puente(reposo=0.3, gracia_lsp=1.5, comandos_lsp={"d": [sys.executable, str(espera)]})
+    (servidor.config.raiz / "demo").mkdir(parents=True)
+    pedido = asyncio.Event()
+    servidor.al_reposo = pedido.set
+    cliente = await crear_cliente(servidor)
+    await cliente.llamar("lsp.iniciar", servidor="d", proyecto="demo", cliente_id="c")
+    await cliente.cerrar()
+    assert not await _esperar_evento(pedido, 1.0)   # en gracia: la app puede volver a reclamarlo
+    assert await _esperar_evento(pedido, 6.0)       # caducó la gracia: ya no hay nada que atender

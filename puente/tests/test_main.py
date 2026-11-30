@@ -131,3 +131,27 @@ def test_no_borra_el_pid_de_otro_proceso(tmp_path):
     (tmp_path / "puente.pid").write_text(f"{os.getpid()}\n")
     _quitar_pid(tmp_path)
     assert not (tmp_path / "puente.pid").exists()
+
+
+def test_con_reposo_el_puente_se_apaga_solo_y_sale_con_0(tmp_path):
+    estado = tmp_path / "estado"
+    p = ejecutar(
+        "--token-archivo", str(token(tmp_path)), "--puerto", "0", "--raiz", str(tmp_path / "raiz"),
+        "--dir-estado", str(estado), "--reposo", "0.5",
+    )
+    salida, errores = p.communicate(timeout=15)
+    assert p.returncode == 0, errores
+    assert "Reposo" in errores
+    assert not (estado / "puente.pid").exists()
+
+
+def test_sin_reposo_sigue_en_marcha(tmp_path):
+    p = ejecutar("--token-archivo", str(token(tmp_path)), "--puerto", "0", "--raiz", str(tmp_path / "raiz"), "--dir-estado", str(tmp_path / "estado"))
+    try:
+        p.wait(timeout=2)
+        raise AssertionError("se apagó solo sin tener --reposo")
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=10)

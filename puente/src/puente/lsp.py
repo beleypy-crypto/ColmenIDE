@@ -125,6 +125,10 @@ class ModuloLsp:
         r("lsp.detener", self._detener)
         r("lsp.reanudar", self._reanudar)
 
+    def hay_vivos(self) -> bool:
+        """Si queda algún servidor de lenguaje en marcha (también los que esperan a que la app vuelva)."""
+        return any(v.proc.returncode is None for v in self._vivos.values())
+
     def _comandos(self) -> dict[str, list[str] | None]:
         config = self._servidor.config
         if config.comandos_lsp is not None:

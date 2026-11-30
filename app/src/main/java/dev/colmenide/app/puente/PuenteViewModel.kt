@@ -41,17 +41,26 @@ class PuenteViewModel(private val app: Aplicacion) : ViewModel() {
         // Si la conexión se pierde estando listo, vuelve a intentarlo solo.
         viewModelScope.launch {
             conexion.collect {
-                if (necesitaReconectar(estado.value, it)) {
+                if (necesitaReconectar(estado.value, it, primerPlano)) {
                     delay(1500)
-                    if (necesitaReconectar(estado.value, conexion.value)) reconectar()
+                    if (necesitaReconectar(estado.value, conexion.value, primerPlano)) reconectar()
                 }
             }
         }
     }
 
+    /** Si la app está a la vista: solo entonces se reconecta sola (el puente se apaga por reposo cuando nadie lo usa). */
+    @Volatile private var primerPlano = true
+
     /** Al volver a la app (desbloquear el teléfono, cambiar de app). */
     fun alVolver() {
-        if (necesitaReconectar(estado.value, conexion.value)) reconectar()
+        primerPlano = true
+        if (necesitaReconectar(estado.value, conexion.value, primerPlano)) reconectar()
+    }
+
+    /** La app dejó de estar a la vista. */
+    fun alSalir() {
+        primerPlano = false
     }
 
     fun reconectar() = ocupado { app.gestor.asegurar() }
