@@ -65,6 +65,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.commonmark)
     implementation(libs.commonmark.tablas)
+    implementation(libs.commonmark.tachado)
     implementation(platform(libs.sora.bom))
     implementation(libs.sora.editor)
     implementation(libs.sora.textmate)

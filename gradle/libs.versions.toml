@@ -27,6 +27,7 @@ serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serializ
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 commonmark-tablas = { group = "org.commonmark", name = "commonmark-ext-gfm-tables", version.ref = "commonmark" }
+commonmark-tachado = { group = "org.commonmark", name = "commonmark-ext-gfm-strikethrough", version.ref = "commonmark" }
 sora-bom = { group = "io.github.rosemoe", name = "editor-bom", version.ref = "sora" }
 sora-editor = { group = "io.github.rosemoe", name = "editor" }
 sora-textmate = { group = "io.github.rosemoe", name = "language-textmate" }
