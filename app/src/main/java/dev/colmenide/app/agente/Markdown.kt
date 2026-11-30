@@ -62,8 +62,33 @@ private val parser: Parser = Parser.builder()
  */
 fun parsearMarkdown(texto: String): List<Bloque> {
     if (texto.isBlank()) return emptyList()
-    val doc = runCatching { parser.parse(texto) }.getOrNull() ?: return listOf(Bloque.Parrafo(listOf(Inline(texto))))
+    val doc = runCatching { parser.parse(desescaparLineasLargas(texto)) }.getOrNull() ?: return listOf(Bloque.Parrafo(listOf(Inline(texto))))
     return bloques(doc)
+}
+
+private val ESCAPE = Regex("""\\(["'nt\\])""")
+
+/**
+ * Algunos modelos (sobre todo los gratuitos) escriben el código «escapado» y todo en una línea: barras
+ * invertidas literales (`\n`, `\"`) en vez de saltos de línea. Eso se ve como un churro y además el cierre
+ * del bloque queda al final de esa línea y no cierra. Si una línea es larga, trae varios `\n` y se parece a
+ * un texto escapado (comillas escapadas, `\n\n` o `\n` seguido de sangría), se desescapa; lo demás no se toca.
+ */
+internal fun desescaparLineasLargas(texto: String): String {
+    if (!texto.contains("\\n")) return texto
+    return texto.lineSequence().joinToString("\n") { linea ->
+        val saltos = linea.windowed(2).count { it == "\\n" }
+        val parece = linea.length >= 100 && saltos >= 4 &&
+            (linea.contains("\\\"") || linea.contains("\\n\\n") || linea.contains("\\n    ") || linea.contains("\\n\\t"))
+        if (!parece) linea
+        else ESCAPE.replace(linea) { m ->
+            when (m.groupValues[1]) {
+                "n" -> "\n"
+                "t" -> "\t"
+                else -> m.groupValues[1]
+            }
+        }
+    }
 }
 
 private fun bloques(padre: Node): List<Bloque> {

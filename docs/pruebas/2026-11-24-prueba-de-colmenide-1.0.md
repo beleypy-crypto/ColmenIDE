@@ -355,6 +355,13 @@ Instala `ColmenIDE-1.5.4.apk` encima (puente 0.1.9). Con tu registro y lo que di
 | 18.2 | Reinicia el teléfono, abre ColmenIDE y trabaja 5 minutos | **Puente** sigue «Conectado» sin cortes | |
 | 18.3 | **Puente → Copiar registro** y pégamelo | En «Registro de ColmenIDE» sale «Enlace con Termux: sí» o «no»; en el del puente, «Proceso del puente: oom_adj=…» | |
 
+## 19. Arreglo de la 1.5.5 (código «escapado» de algunos modelos)
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 19.1 | Pídele a ColmenAgent un script completo (como el `main.py` con `argparse`), con el mismo modelo gratuito de antes | El código sale en varias líneas, con colores, y lo que viene después («Qué hemos logrado», la lista…) sale fuera del bloque | |
+| 19.2 | Toca **Copiar** en ese bloque y pégalo en un archivo | Se pega con saltos de línea y comillas normales, sin `\n` ni `\"` | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

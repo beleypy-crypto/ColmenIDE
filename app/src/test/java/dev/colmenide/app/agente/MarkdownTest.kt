@@ -102,4 +102,34 @@ class MarkdownTest {
         val grande = (1..2000).joinToString("\n\n") { "Párrafo **$it** con `código` y [enlace](https://a.b/$it)" }
         assertEquals(2000, parsearMarkdown(grande).size)
     }
+
+    // Algunos modelos (sobre todo los gratuitos) escriben el código «escapado» en una sola línea:
+    // barras invertidas literales en vez de saltos de línea. Se ve como un churro y el cierre del bloque se pierde.
+    private val escapado = "Mejorado:\n\n```python\n# main.py\n" +
+        "\\\"\\\"\\\"\\nColmenIDE – ejemplo\\nAutor: Tu Nombre\\n\\\"\\\"\\\"\\n\\nimport argparse\\nimport sys\\n\\n\\ndef main() -> None:\\n    print(\\\"hola\\\\n\\\")\\n\\n\\nif __name__ == \\\"__main__\\\":\\n    main()\\n```\n\n" +
+        "#### Qué hemos logrado\n\n1. **Tipado** → mejor\n2. **argparse** → argumentos\n"
+
+    @Test fun test_codigo_escapado_en_una_linea_se_arregla_y_el_bloque_cierra() {
+        val b = parsearMarkdown(escapado)
+        val c = b.filterIsInstance<Bloque.Codigo>().single()
+        assertEquals("python", c.lenguaje)
+        assertTrue(c.codigo, c.codigo.contains("\n    print(\"hola\\n\")\n"))   // el \\n de dentro de la cadena se conserva
+        assertTrue(c.codigo, c.codigo.lines().size > 8)
+        assertFalse(c.codigo, c.codigo.contains("\\\""))
+        // Lo de después del bloque ya no cae dentro del código.
+        assertEquals("Qué hemos logrado", textoPlano((b.first { it is Bloque.Encabezado } as Bloque.Encabezado).texto))
+        assertTrue(b.last() is Bloque.Lista)
+    }
+
+    @Test fun test_una_linea_larga_normal_con_barra_n_no_se_toca() {
+        val normal = "```python\ntexto = \"a\\nb\\nc\\nd\\ne\\nf\\ng\\nh\" + \"un texto largo para pasar de los cien caracteres de la línea completa\"\n```"
+        val c = parsearMarkdown(normal).single() as Bloque.Codigo
+        assertTrue(c.codigo, c.codigo.contains("a\\nb\\nc\\nd"))
+        assertEquals(1, c.codigo.lines().size)
+    }
+
+    @Test fun test_el_texto_normal_con_pocas_barras_no_cambia() {
+        val p = parsearMarkdown("Para saltar de línea usa \\n en tus cadenas.").single() as Bloque.Parrafo
+        assertEquals("Para saltar de línea usa \\n en tus cadenas.", textoPlano(p.texto))
+    }
 }
