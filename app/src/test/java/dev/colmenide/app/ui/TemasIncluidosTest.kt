@@ -27,6 +27,16 @@ class TemasIncluidosTest {
         }
     }
 
+    @Test fun test_un_tema_se_lee_una_sola_vez() {
+        var lecturas = 0
+        val t = TEMAS.first { it.id == "monokai" }
+        val leer = { ruta: String -> lecturas++; File(base, ruta.removePrefix("textmate/themes/")).readText() }
+        val a = esquemaDeTemaConCache(t, leer)
+        val b = esquemaDeTemaConCache(t, leer)
+        assertEquals(1, lecturas)
+        assertTrue(a === b)
+    }
+
     @Test fun test_los_archivos_del_editor_existen() {
         TEMAS.map { it.editorId }.toSet().forEach { id -> assertTrue("falta themes/$id.json", File(base, "$id.json").isFile) }
     }

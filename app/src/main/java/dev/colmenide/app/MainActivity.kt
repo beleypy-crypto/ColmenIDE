@@ -41,7 +41,7 @@ import dev.colmenide.app.teclas.ReceptorAtajos
 import dev.colmenide.app.teclas.atajoGlobal
 import dev.colmenide.app.terminal.MotorTerminal
 import dev.colmenide.app.terminal.VistaTerminal
-import dev.colmenide.app.ui.esquemaDeTema
+import dev.colmenide.app.ui.esquemaDeTemaConCache
 import dev.colmenide.app.ui.temaPorId
 import dev.colmenide.app.ui.Tema
 
@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
             val temaClaro by app.ajustes.temaClaro.collectAsStateWithLifecycle()
             val tema = remember(oscuro, temaOscuro, temaClaro) { temaPorId(if (oscuro) temaOscuro else temaClaro)!! }
             val colores = remember(tema.id) {
-                esquemaDeTema(tema) { ruta -> runCatching { assets.open(ruta).bufferedReader().use { it.readText() } }.getOrNull() }
+                esquemaDeTemaConCache(tema) { ruta -> runCatching { assets.open(ruta).bufferedReader().use { it.readText() } }.getOrNull() }
             }
             LaunchedEffect(tema.id) {
                 // Todo cambia a la vez: interfaz (abajo), colores del código y de las terminales.

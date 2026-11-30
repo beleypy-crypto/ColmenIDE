@@ -88,6 +88,12 @@ val TEMAS: List<TemaApp> = listOf(
 
 fun temaPorId(id: String?): TemaApp? = TEMAS.firstOrNull { it.id == id }
 
+private val CACHE = java.util.concurrent.ConcurrentHashMap<String, EsquemaColores>()
+
+/** Como [esquemaDeTema], pero cada tema se lee del archivo una sola vez (el selector los pide a cada rato). */
+fun esquemaDeTemaConCache(t: TemaApp, leer: (String) -> String?): EsquemaColores =
+    CACHE.getOrPut(t.id) { esquemaDeTema(t, leer) }
+
 /** El colorido de [t]: de sus colores propios o del archivo `textmate/themes/<id>.json` que da [leer] (ruta de assets → texto). */
 fun esquemaDeTema(t: TemaApp, leer: (String) -> String?): EsquemaColores {
     val colores = t.propios ?: run {

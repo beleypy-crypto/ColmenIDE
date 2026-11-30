@@ -70,6 +70,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -201,45 +203,53 @@ fun PantallaEspacio(
     val editor: EditorCodigo? = doc?.let { editores.editor(it) }
     val problemas = activa?.let { diagnosticos[it] }.orEmpty()
 
-    // Cursor y texto del editor activo: alimentan la barra de estado, las migas y la ayuda de parámetros.
-    var posicion by remember { mutableStateOf(0 to 0) }
-    var version by remember { mutableStateOf(0) }
+    // Cursor y versión del texto del editor activo: alimentan la barra de estado, las migas y la ayuda
+    // de parámetros. Son «State» que se leen solo dentro de las barras (y de snapshotFlow): así no se
+    // vuelve a componer toda la pantalla con cada pulsación o movimiento del cursor.
+    val posicion = remember { mutableStateOf(0 to 0) }
+    val version = remember { mutableStateOf(0) }
     DisposableEffect(editor) {
         val e = editor
         if (e == null) return@DisposableEffect onDispose { }
-        posicion = e.cursor.leftLine to e.cursor.leftColumn
+        posicion.value = e.cursor.leftLine to e.cursor.leftColumn
         val s1 = e.subscribeEvent(io.github.rosemoe.sora.event.SelectionChangeEvent::class.java) { ev, _ ->
-            posicion = ev.left.line to ev.left.column
+            posicion.value = ev.left.line to ev.left.column
         }
-        val s2 = e.subscribeEvent(io.github.rosemoe.sora.event.ContentChangeEvent::class.java) { _, _ -> version++ }
+        val s2 = e.subscribeEvent(io.github.rosemoe.sora.event.ContentChangeEvent::class.java) { _, _ -> version.value++ }
         onDispose { s1.unsubscribe(); s2.unsubscribe() }
     }
     var firma by remember { mutableStateOf<dev.colmenide.app.editor.Firma?>(null) }
     var simbolosActual by remember { mutableStateOf<List<dev.colmenide.app.editor.Simbolo>>(emptyList()) }
-    LaunchedEffect(editor, posicion, ayuda, activa) {
+    LaunchedEffect(editor, ayuda, activa) {
         val e = editor
         val ruta = activa
         if (e == null || ruta == null || ayuda == null || !ruta.endsWith(".py")) {
             firma = null
             return@LaunchedEffect
         }
-        kotlinx.coroutines.delay(250)
-        val (l, c) = posicion
-        val texto = e.text.toString()
-        val hasta = runCatching { e.text.subSequence(0, e.text.getCharIndex(l, c)).toString() }.getOrNull()
-        firma = if (hasta != null && dev.colmenide.app.editor.llamadaAbierta(hasta)) ayuda?.firma(ruta, l, c, texto) else null
+        snapshotFlow { posicion.value }.collectLatest { (l, c) ->
+            kotlinx.coroutines.delay(250)
+            // Solo el final del texto hasta el cursor (llamadaAbierta no mira más allá de 4000 caracteres).
+            val hasta = runCatching {
+                val fin = e.text.getCharIndex(l, c)
+                e.text.subSequence((fin - 4000).coerceAtLeast(0), fin).toString()
+            }.getOrNull()
+            firma = if (hasta != null && dev.colmenide.app.editor.llamadaAbierta(hasta)) ayuda?.firma(ruta, l, c, e.text.toString()) else null
+        }
     }
     // Los símbolos del archivo (para las migas), al dejar de escribir.
-    LaunchedEffect(editor, version, activa) {
+    LaunchedEffect(editor, activa) {
         val e = editor
         val ruta = activa
         if (e == null || ruta == null) {
             simbolosActual = emptyList()
             return@LaunchedEffect
         }
-        kotlinx.coroutines.delay(500)
-        val texto = e.text.toString()
-        simbolosActual = withContext(Dispatchers.Default) { dev.colmenide.app.editor.simbolosSencillos(texto, ruta.substringAfterLast('.', "")) }
+        snapshotFlow { version.value }.collectLatest {
+            kotlinx.coroutines.delay(500)
+            val texto = e.text.toString()
+            simbolosActual = withContext(Dispatchers.Default) { dev.colmenide.app.editor.simbolosSencillos(texto, ruta.substringAfterLast('.', "")) }
+        }
     }
 
     /** Lleva el cursor del editor a ([linea], [columna]) y le da el foco. */
@@ -520,7 +530,7 @@ fun PantallaEspacio(
                     HorizontalDivider()
                     if (activa != null && editor != null) {
                         MigasDePan(
-                            dev.colmenide.app.editor.migas(activa, proyecto, dev.colmenide.app.editor.cadenaDeSimbolos(simbolosActual, posicion.first)),
+                            migas = { dev.colmenide.app.editor.migas(activa, proyecto, dev.colmenide.app.editor.cadenaDeSimbolos(simbolosActual, posicion.value.first)) },
                             alTocarSimbolo = { verSimbolos = true },
                         )
                     }
@@ -575,14 +585,16 @@ fun PantallaEspacio(
                 }
                 if (doc != null && panel != Panel.COMPLETO) {
                     BarraEstado(
-                        DatosEstado(
-                            linea = posicion.first + 1,
-                            columna = posicion.second + 1,
-                            lenguaje = dev.colmenide.app.editor.nombreDeLenguaje(doc.ruta),
-                            errores = problemas.count { it.severidad == Severidad.ERROR },
-                            avisos = problemas.count { it.severidad == Severidad.AVISO },
-                            motor = if (doc.ruta.endsWith(".py")) motorPython else null,
-                        ),
+                        datos = {
+                            DatosEstado(
+                                linea = posicion.value.first + 1,
+                                columna = posicion.value.second + 1,
+                                lenguaje = dev.colmenide.app.editor.nombreDeLenguaje(doc.ruta),
+                                errores = problemas.count { it.severidad == Severidad.ERROR },
+                                avisos = problemas.count { it.severidad == Severidad.AVISO },
+                                motor = if (doc.ruta.endsWith(".py")) motorPython else null,
+                            )
+                        },
                         alProblemas = { verProblemas = true },
                     )
                 }

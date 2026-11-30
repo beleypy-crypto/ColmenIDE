@@ -57,7 +57,8 @@ fun BarraFirma(firma: Firma) {
 
 /** Proyecto › carpetas › archivo › clase › función (como las migas de VS Code). Tocar la última abre la lista de símbolos. */
 @Composable
-fun MigasDePan(migas: List<String>, alTocarSimbolo: () -> Unit) {
+fun MigasDePan(migas: () -> List<String>, alTocarSimbolo: () -> Unit) {
+    val migas = migas() // se lee aquí: solo esta barra se repinta al mover el cursor
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -88,7 +89,8 @@ data class DatosEstado(
 
 /** Barra de estado de abajo: problemas, línea:columna, lenguaje y motor de Python. */
 @Composable
-fun BarraEstado(d: DatosEstado, alProblemas: () -> Unit) {
+fun BarraEstado(datos: () -> DatosEstado, alProblemas: () -> Unit) {
+    val d = datos() // se lee aquí: solo esta barra se repinta al mover el cursor
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary).heightIn(min = 24.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

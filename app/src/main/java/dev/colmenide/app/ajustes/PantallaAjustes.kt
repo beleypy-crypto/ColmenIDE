@@ -1,7 +1,7 @@
 package dev.colmenide.app.ajustes
 
 import androidx.compose.ui.graphics.Color as ColorCompose
-import dev.colmenide.app.ui.esquemaDeTema
+import dev.colmenide.app.ui.esquemaDeTemaConCache
 import dev.colmenide.app.ui.EsquemaColores
 import dev.colmenide.app.ui.TemaApp
 import dev.colmenide.app.ui.TEMAS
@@ -262,15 +262,15 @@ private fun SelectorTema(titulo: String, temas: List<TemaApp>, elegido: String, 
 private fun FilaTema(tema: TemaApp, contexto: android.content.Context, seleccionado: Boolean, alPulsar: () -> Unit, flecha: Boolean) {
     val colores by produceState<EsquemaColores?>(null, tema.id) {
         value = withContext(Dispatchers.Default) {
-            esquemaDeTema(tema) { ruta -> runCatching { contexto.assets.open(ruta).bufferedReader().use { it.readText() } }.getOrNull() }
+            esquemaDeTemaConCache(tema) { ruta -> runCatching { contexto.assets.open(ruta).bufferedReader().use { it.readText() } }.getOrNull() }
         }
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = seleccionado, role = Role.RadioButton, onClick = alPulsar),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = seleccionado && !flecha, role = if (flecha) Role.DropdownList else Role.RadioButton, onClick = alPulsar),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = seleccionado, onClick = null)
-        Spacer(Modifier.width(8.dp))
+        if (!flecha) RadioButton(selected = seleccionado, onClick = null)
+        if (!flecha) Spacer(Modifier.width(8.dp))
         Text(tema.nombre, Modifier.weight(1f))
         colores?.let { c ->
             Row(
