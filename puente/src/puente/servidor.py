@@ -114,6 +114,8 @@ class Servidor:
         self._servidor: asyncio.Server | None = None
         self._conexiones: set[Conexion] = set()
         self._procesos_vivos = 0
+        self._wake_activo = False
+        self._detenido = False
         self._ejecutor: concurrent.futures.ThreadPoolExecutor | None = None
         self.enrutador.registrar("puente.info", self._info)
         archivos.registrar(self)
@@ -158,6 +160,11 @@ class Servidor:
         except TimeoutError:
             log.warning("Algunas conexiones tardaron en cerrarse")
         self._servidor = None
+        # Al parar, el wake lock se suelta (aunque queden conexiones a medio cerrar) y no se vuelve a tomar.
+        if self._wake_activo:
+            self._wake_activo = False
+            self._lanzar(self.config.comando_wake_unlock)
+        self._detenido = True
         if self._ejecutor is not None:
             self._ejecutor.shutdown(wait=False)
             self._ejecutor = None
@@ -175,6 +182,7 @@ class Servidor:
             return
         con = Conexion(ws, self.config.max_cola_eventos)
         self._conexiones.add(con)
+        self._actualizar_wake_lock()
         log.info("Conexión aceptada (%d activas)", len(self._conexiones))
         escritora = asyncio.create_task(con._escribir())
         tareas: set[asyncio.Task] = set()
@@ -185,6 +193,7 @@ class Servidor:
                 tarea.add_done_callback(tareas.discard)
         finally:
             self._conexiones.discard(con)
+            self._actualizar_wake_lock()
             log.info("Cliente desconectado (%d activas)", len(self._conexiones))
             pendientes = [*tareas, escritora]
             for tarea in pendientes:
@@ -200,11 +209,22 @@ class Servidor:
 
     def cambiar_procesos_vivos(self, n: int) -> None:
         """Mantiene el wake lock de Termux mientras haya procesos vivos."""
-        antes, self._procesos_vivos = self._procesos_vivos, max(0, n)
-        if antes == 0 and self._procesos_vivos >= 1:
-            self._lanzar(self.config.comando_wake_lock)
-        elif antes >= 1 and self._procesos_vivos == 0:
-            self._lanzar(self.config.comando_wake_unlock)
+        self._procesos_vivos = max(0, n)
+        self._actualizar_wake_lock()
+
+    def _actualizar_wake_lock(self) -> None:
+        """El teléfono no debe dormir el puente mientras haya procesos o alguien conectado.
+
+        Sin el wake lock, Android puede congelar el proceso con la app abierta: los pings no
+        se contestan, la conexión se cae y vuelve a abrirse una y otra vez.
+        """
+        if self._detenido:
+            return
+        quiere = self._procesos_vivos >= 1 or len(self._conexiones) >= 1
+        if quiere == self._wake_activo:
+            return
+        self._wake_activo = quiere
+        self._lanzar(self.config.comando_wake_lock if quiere else self.config.comando_wake_unlock)
 
     def _lanzar(self, comando: list[str]) -> None:
         # Un solo hilo: lock/unlock se ejecutan en orden y sin bloquear el bucle.

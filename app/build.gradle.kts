@@ -18,8 +18,8 @@ android {
         applicationId = "dev.colmenide.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.5.0"
+        versionCode = 13
+        versionName = "1.5.1"
     }
 
     // Se instala como APK directo (sin Play Store): release sin ofuscar, firmado con la clave de depuración.

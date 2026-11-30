@@ -134,6 +134,11 @@ fun PanelAgente(
         if (ui.respuesta != null && !lista.canScrollForward) lista.scrollToItem(total.coerceAtLeast(1) - 1, 100_000)
     }
     LaunchedEffect(Unit) { vm.refrescarIndice() }
+    val escribiendoArroba = entrada.selection.collapsed && terminoActivo(entrada.text, entrada.selection.end) != null
+    // Si la lista de archivos no se pudo leer (el puente iba mal), se vuelve a intentar al escribir una @.
+    LaunchedEffect(escribiendoArroba) {
+        if (escribiendoArroba && (ui.indiceEstado == EstadoIndice.ERROR || ui.indiceEstado == EstadoIndice.SIN_CARGAR)) vm.refrescarIndice()
+    }
 
     fun enviar() {
         val t = entrada.text
@@ -256,6 +261,14 @@ fun PanelAgente(
                                 alReintentar = if (m.error && i == ui.sesion.mensajes.lastIndex && !ui.enCurso) vm::reintentar else null,
                             )
                         }
+                        if (ui.preparando) {
+                            item(key = "preparando") {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text("Leyendo los archivos…", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                         val parcial = ui.respuesta
                         if (parcial != null) {
                             item(key = "respuesta") {
@@ -281,14 +294,30 @@ fun PanelAgente(
             // --- Autocompletado de @ ---
             val termino = if (entrada.selection.collapsed) terminoActivo(entrada.text, entrada.selection.end) else null
             val sugeridas = remember(termino?.consulta, indice, ui.sesion.id) { termino?.let { vm.sugerir(it.consulta) }.orEmpty() }
-            if (termino != null && sugeridas.isNotEmpty()) {
+            if (termino != null) {
                 HorizontalDivider()
                 Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                    sugeridas.forEach { s ->
-                        SugerenciaFila(s) {
-                            val (texto, cursor) = aplicarSugerencia(entrada.text, termino, s)
-                            entrada = TextFieldValue(texto, TextRange(cursor))
+                    when {
+                        sugeridas.isNotEmpty() -> sugeridas.forEach { s ->
+                            SugerenciaFila(s) {
+                                val (texto, cursor) = aplicarSugerencia(entrada.text, termino, s)
+                                entrada = TextFieldValue(texto, TextRange(cursor))
+                            }
                         }
+                        ui.indiceEstado == EstadoIndice.CARGANDO && indice.isEmpty() -> Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text("Leyendo los archivos del proyecto…", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
+                        }
+                        ui.indiceEstado == EstadoIndice.ERROR && indice.isEmpty() -> Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "No pude leer los archivos del proyecto: ${ui.indiceError ?: "el puente no responde"}",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Colores.error,
+                            )
+                            TextButton(onClick = vm::refrescarIndice) { Text("Reintentar") }
+                        }
+                        else -> Text("Ningún archivo coincide con «${termino.consulta}»", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

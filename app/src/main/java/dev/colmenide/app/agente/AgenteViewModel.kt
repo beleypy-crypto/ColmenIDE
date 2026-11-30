@@ -6,6 +6,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +32,11 @@ class EntornoAgente(
     val leerArchivo: suspend (String) -> String?,
     val gitignore: suspend () -> ReglasGitignore?,
     val enlace: EnlaceEditor = EnlaceEditor(),
+    /** Lo máximo que se espera al puente en una consulta de archivos (ms); el teléfono puede dormirlo y no contestar. */
+    val esperaPuente: Long = 8_000,
 )
+
+enum class EstadoIndice { SIN_CARGAR, CARGANDO, LISTO, ERROR }
 
 data class UiAgente(
     val proveedor: Proveedor? = null,
@@ -51,6 +57,10 @@ data class UiAgente(
     /** Lo que se enviaría; se muestra para confirmar cuando son muchos archivos, muchos tokens o hubo exclusiones. */
     val confirmar: PlanContexto? = null,
     val tokensUsados: Int = 0,
+    /** Se están leyendo los archivos mencionados antes de preguntar. */
+    val preparando: Boolean = false,
+    val indiceEstado: EstadoIndice = EstadoIndice.SIN_CARGAR,
+    val indiceError: String? = null,
 ) {
     /** El modelo elegido (si el proveedor no lo lista, uno básico con ese id). */
     val modelo: ModeloIA? get() = modeloId?.let { id -> modelos.firstOrNull { it.id == id } ?: ModeloIA(id, id, null, razonamiento = false, herramientas = null) }
@@ -191,16 +201,34 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
 
     // ---------- Archivos del proyecto ----------
 
+    private var indiceJob: Job? = null
+
     fun refrescarIndice() {
-        viewModelScope.launch {
-            val nuevo = runCatching { entorno.indice() }.getOrNull() ?: return@launch
-            _indice.value = nuevo
+        indiceJob?.cancel()
+        indiceJob = viewModelScope.launch { cargarIndice() }
+    }
+
+    /** Lee la lista de archivos del proyecto (sin esperar al puente más de lo debido). `true` si se pudo. */
+    private suspend fun cargarIndice(): Boolean {
+        _ui.update { it.copy(indiceEstado = EstadoIndice.CARGANDO, indiceError = null) }
+        try {
+            val lista = withTimeout(entorno.esperaPuente) { entorno.indice() }
+            _indice.value = lista
+            _ui.update { it.copy(indiceEstado = EstadoIndice.LISTO, indiceError = null) }
+            return true
+        } catch (e: TimeoutCancellationException) {
+            _ui.update { it.copy(indiceEstado = EstadoIndice.ERROR, indiceError = "El puente no responde (¿el teléfono lo durmió?).") }
+        } catch (e: CancellationException) {
+            throw e // Detener o cerrar la pantalla: no se traga
+        } catch (e: Exception) {
+            _ui.update { it.copy(indiceEstado = EstadoIndice.ERROR, indiceError = e.message ?: "No se pudo leer la lista de archivos.") }
         }
+        return false
     }
 
     /** Sugerencias para lo que se escribe tras la `@`. */
     fun sugerir(consulta: String): List<Sugerencia> =
-        sugerencias(consulta, _indice.value, entorno.enlace.abiertos(), haySeleccionable = entorno.enlace.seleccion() != null)
+        sugerencias(consulta, _indice.value, entorno.enlace.abiertos(), haySeleccionable = entorno.enlace.abiertos().isNotEmpty())
 
     // ---------- Conversaciones ----------
 
@@ -260,15 +288,41 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         return true
     }
 
+    private val hayArroba = Regex("""(^|[\s(\["'¿¡])@\S""")
+
+    private suspend fun <T> conEspera(ms: Long, bloque: suspend () -> T): T? =
+        try {
+            withTimeout(ms) { bloque() }
+        } catch (e: TimeoutCancellationException) {
+            null
+        }
+
     private suspend fun preparar(texto: String, recortarDesde: Int?) {
         val u = _ui.value
         try {
-            val indice = runCatching { entorno.indice() }.getOrNull()?.also { _indice.value = it } ?: _indice.value
-            val menciones = extraerMenciones(texto, indice)
-            val plan = if (menciones.isEmpty()) PlanContexto(emptyList(), emptyList(), 0, false)
-            else withContext(Dispatchers.Default) {
-                planificarContexto(menciones, indice, u.topeTokens, runCatching { entorno.gitignore() }.getOrNull(), entorno.enlace.seleccion(), entorno.leerArchivo)
+            // Una pregunta sin @ no necesita al puente: se manda ya (si el puente va mal, el chat no se entera).
+            val conArrobas = hayArroba.containsMatchIn(texto)
+            var avisoIndice: String? = null
+            var menciones = emptyList<Mencion>()
+            var plan = PlanContexto(emptyList(), emptyList(), 0, false)
+            if (conArrobas) {
+                _ui.update { it.copy(preparando = true) }
+                if (_ui.value.indiceEstado != EstadoIndice.LISTO || _indice.value.isEmpty()) cargarIndice()
+                if (_ui.value.indiceEstado != EstadoIndice.LISTO) {
+                    avisoIndice = "No pude leer los archivos del proyecto (${_ui.value.indiceError ?: "el puente no responde"}): las menciones con @ no se adjuntaron."
+                }
+                val indice = _indice.value
+                menciones = extraerMenciones(texto, indice)
+                if (menciones.isNotEmpty()) {
+                    val espera = entorno.esperaPuente * 2
+                    val leer: suspend (String) -> String? = { r -> conEspera(espera) { entorno.leerArchivo(r) } }
+                    val git = try { conEspera(espera) { entorno.gitignore() } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                    plan = withContext(Dispatchers.Default) {
+                        planificarContexto(menciones, indice, u.topeTokens, git, entorno.enlace.seleccion(), leer)
+                    }
+                }
             }
+            _ui.update { it.copy(preparando = false, aviso = avisoIndice ?: it.aviso) }
             if (plan.requiereConfirmacion) {
                 pendiente = Pendiente(texto, menciones, plan, recortarDesde)
                 _ui.update { it.copy(enCurso = false, confirmar = plan) }
@@ -276,10 +330,10 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
             }
             lanzar(texto, menciones, plan, recortarDesde)
         } catch (e: CancellationException) {
-            _ui.update { it.copy(enCurso = false) }
+            _ui.update { it.copy(enCurso = false, preparando = false) }
             throw e
         } catch (e: Exception) {
-            _ui.update { it.copy(enCurso = false, aviso = "No se pudieron leer los archivos del proyecto.") }
+            _ui.update { it.copy(enCurso = false, preparando = false, aviso = "No se pudieron leer los archivos del proyecto.") }
         }
     }
 
@@ -357,6 +411,13 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         val s = base.copy(titulo = titulo, mensajes = base.mensajes + nuevos, actualizada = System.currentTimeMillis())
         guardarSesion(s)
         _ui.update { it.copy(respuesta = null, enCurso = false) }
+    }
+
+    /** Cancela todo lo que esté en marcha (las pruebas lo usan para no dejar corrutinas sueltas). */
+    internal fun detenerTodo() {
+        trabajo?.cancel()
+        modelosJob?.cancel()
+        indiceJob?.cancel()
     }
 
     /** Corta la respuesta en curso: se cierra la conexión y se guarda lo que había llegado. */

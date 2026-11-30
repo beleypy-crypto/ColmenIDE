@@ -406,10 +406,13 @@ class EspacioViewModel(
         return indice
     }
 
-    /** Rutas de los archivos del proyecto abierto, relativas al proyecto (para ColmenAgent). */
+    /**
+     * Rutas de los archivos del proyecto abierto, relativas al proyecto (para ColmenAgent). A diferencia de
+     * [indiceProyecto], si el puente falla lanza el error: así el chat distingue «sin archivos» de «sin conexión».
+     */
     suspend fun indiceRelativo(): List<String> {
         val nombre = _proyecto.value ?: return emptyList()
-        return indiceProyecto().archivos.map { it.removePrefix("$nombre/") }
+        return archivos.indice(nombre).archivos.map { it.removePrefix("$nombre/") }
     }
 
     /** Texto de un archivo del proyecto (ruta relativa) para ColmenAgent: lo que haya sin guardar en el editor manda. */

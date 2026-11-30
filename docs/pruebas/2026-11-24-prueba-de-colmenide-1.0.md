@@ -310,6 +310,20 @@ Instala `ColmenIDE-1.5.0.apk` encima (el puente sigue en 0.1.6). Necesitas una *
 | 14.24 | Renombra el proyecto desde el inicio | Sus conversaciones lo siguen | |
 | 14.25 | Borra una conversación (icono de papelera en el menú) | Desaparece y pasa a la más reciente | |
 
+## 15. Arreglos de la 1.5.1 (puente estable y chat que responde al instante)
+
+Instala `ColmenIDE-1.5.1.apk` encima. Trae el **puente 0.1.7**: la app lo actualiza sola la primera vez (puede tardar unos segundos; ve a **Puente** si quieres verlo).
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 15.1 | Abre un proyecto, déjalo abierto 10 minutos (pantalla encendida y también con la pantalla apagada un rato) y mira **Puente** | Sigue «Conectado» sin cortarse y reconectarse una y otra vez | |
+| 15.2 | En **Puente → Probar** | Todos los pasos en ✅ (antes salía «El puente no respondió a tiempo») | |
+| 15.3 | Si aun así se corta: **Puente → Ahorro de batería** y **Ajustes de Termux**; pon ColmenIDE y Termux en «Sin restricciones» y fíjalas en recientes | Deja de cortarse | |
+| 15.4 | ColmenAgent: escribe una pregunta sin `@` y envía | **Al instante** aparece tu mensaje y «Pensando…», aunque el puente vaya mal | |
+| 15.5 | Pregunta con `@archivo` | Sale «Leyendo los archivos…» un momento; si pasas de unos segundos, **Detener** corta de verdad y no se envía nada | |
+| 15.6 | Escribe `@` | Lista de archivos. Si no se pudo leer (puente caído) lo dice y hay botón **Reintentar**; si nada coincide dice «Ningún archivo coincide» | |
+| 15.7 | Pregunta con `@archivo` con el puente caído | Se envía la pregunta y avisa que las menciones no se adjuntaron | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

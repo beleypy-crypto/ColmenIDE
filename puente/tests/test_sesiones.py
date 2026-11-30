@@ -216,11 +216,15 @@ async def test_cwd_inexistente_y_archivo(cliente, puente):
 
 
 async def test_wake_lock(cliente, tmp_path):
+    # El wake lock lo tiene el puente mientras haya un cliente conectado o un proceso vivo.
     registro = tmp_path / "wakelock.log"
     sid = await abrir(cliente, "sleep 1")
     await asyncio.sleep(0.5)
     assert registro.read_text().split() == ["lock"]
     await terminada(cliente, sid)
+    await asyncio.sleep(0.3)
+    assert registro.read_text().split() == ["lock"]  # el cliente sigue conectado: no se suelta
+    await cliente.cerrar()
     for _ in range(50):
         if registro.read_text().split() == ["lock", "unlock"]:
             break

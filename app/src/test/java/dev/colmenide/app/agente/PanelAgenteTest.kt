@@ -63,6 +63,8 @@ class PanelAgenteTest {
         claves = AlmacenClavesIA(almacen, CifradorFalso)
     }
 
+    private var indiceFalla: Exception? = null
+
     private fun vm(conClave: Boolean = true, modelo: String? = null): AgenteViewModel {
         if (conClave) claves.guardar("openrouter", "sk-prueba-123")
         val ajustes = AjustesIA(almacen)
@@ -74,7 +76,7 @@ class PanelAgenteTest {
                 claves = claves,
                 sesiones = SesionesChat(tmp.newFolder()),
                 fabrica = { _, _ -> cliente },
-                indice = { listOf("main.py", "src/app.py", ".env") },
+                indice = { indiceFalla?.let { throw it }; listOf("main.py", "src/app.py", ".env") },
                 leerArchivo = { if (it == "main.py") "print('hola')" else "x = 1" },
                 gitignore = { null },
             ),
@@ -190,5 +192,25 @@ class PanelAgenteTest {
         mostrar(v)
         esperar { hay("No se pudo conectar con OpenRouter.") }
         regla.onNodeWithText("Reintentar").assertExists()
+    }
+
+    @Test fun test_la_arroba_con_el_puente_caido_lo_dice_y_se_puede_reintentar() {
+        indiceFalla = dev.colmenide.app.puente.ErrorPuente("DESCONECTADO", "Se perdió la conexión con el puente.")
+        val v = vm(modelo = "m-chat")
+        mostrar(v)
+        esperar { v.ui.value.indiceEstado == EstadoIndice.ERROR }
+        regla.onNodeWithText("Pregunta algo… usa @ para adjuntar archivos").performTextInput("mira @ma")
+        esperar { hay("No pude leer los archivos del proyecto", subcadena = true) }
+        indiceFalla = null
+        regla.onNodeWithText("Reintentar").performClick()
+        esperar { hay("main.py") }
+    }
+
+    @Test fun test_la_arroba_sin_coincidencias_lo_dice() {
+        val v = vm(modelo = "m-chat")
+        mostrar(v)
+        esperar { v.indice.value.isNotEmpty() }
+        regla.onNodeWithText("Pregunta algo… usa @ para adjuntar archivos").performTextInput("@zzzzqq")
+        esperar { hay("Ningún archivo coincide", subcadena = true) }
     }
 }

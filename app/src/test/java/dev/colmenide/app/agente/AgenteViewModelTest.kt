@@ -83,6 +83,8 @@ class AgenteViewModelTest {
     private var abiertos = listOf<String>()
     private var gitignore: ReglasGitignore? = null
     private var bloqueoLectura: CompletableDeferred<Unit>? = null
+    private var bloqueoIndice: CompletableDeferred<Unit>? = null
+    private var indiceFalla: Exception? = null
 
     @Before fun preparar() {
         principal = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -97,20 +99,29 @@ class AgenteViewModelTest {
     }
 
     @After fun terminar() {
+        bloqueoIndice?.complete(Unit)
+        bloqueoLectura?.complete(Unit)
+        creados.forEach { it.detenerTodo() }
+        Thread.sleep(100)
         Dispatchers.resetMain()
         principal.close()
     }
 
-    private fun crear(proyecto: String = "demo") = AgenteViewModel(
+    private val creados = mutableListOf<AgenteViewModel>()
+
+    private fun crear(proyecto: String = "demo") = crearSuelto(proyecto).also { creados += it }
+
+    private fun crearSuelto(proyecto: String) = AgenteViewModel(
         EntornoAgente(
             proyecto = proyecto,
             ajustes = ajustes,
             claves = claves,
             sesiones = sesiones,
             fabrica = { _, _ -> cliente },
-            indice = { archivos.keys.toList() },
+            indice = { bloqueoIndice?.await(); indiceFalla?.let { throw it }; archivos.keys.toList() },
             leerArchivo = { r -> leidos += r; bloqueoLectura?.await(); archivos[r] },
             gitignore = { gitignore },
+            esperaPuente = 500,
             enlace = EnlaceEditor().apply { seleccion = { this@AgenteViewModelTest.seleccion }; abiertos = { this@AgenteViewModelTest.abiertos } },
         ),
     )
@@ -444,7 +455,9 @@ class AgenteViewModelTest {
         esperar("índice") { vm.indice.value.isNotEmpty() }
         assertNotNull(vm.indice.value.firstOrNull { it == "main.py" })
         abiertos = listOf("main.py")
-        assertEquals("main.py", (vm.sugerir("").first() as Sugerencia.Ruta).ruta)
+        val s = vm.sugerir("")
+        assertEquals(Sugerencia.Seleccionado, s[0])            // hay un archivo abierto
+        assertEquals("main.py", (s[1] as Sugerencia.Ruta).ruta)
     }
 
     @Test fun test_enviar_dice_si_acepto_el_texto() = runBlocking<Unit> {
@@ -525,5 +538,65 @@ class AgenteViewModelTest {
         esperar("fin") { !vm.ui.value.enCurso }
         assertEquals("Mi título", vm.ui.value.sesion.titulo)
         assertEquals("Mi título", sesiones.leer("demo", vm.ui.value.sesion.id)!!.titulo)
+    }
+
+    @Test fun test_una_pregunta_sin_arrobas_no_espera_al_puente() = runBlocking<Unit> {
+        bloqueoIndice = CompletableDeferred()                  // el puente no contesta
+        val vm = crear()
+        listo(vm)
+        vm.enviar("explícame las listas")
+        esperar("mensaje y envío") { vm.ui.value.sesion.mensajes.isNotEmpty() && cliente.llamadas.size == 1 }
+        assertEquals("user", vm.ui.value.sesion.mensajes.first().rol)
+        bloqueoIndice!!.complete(Unit)
+    }
+
+    @Test fun test_detener_mientras_se_espera_al_puente_no_envia_nada() = runBlocking<Unit> {
+        val vm0 = crear()
+        listo(vm0)
+        indiceFalla = null
+        bloqueoIndice = CompletableDeferred()
+        val vm = crear("otro")
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.elegirModelo("m-chat")
+        vm.enviar("mira @main.py")
+        esperar("preparando") { vm.ui.value.enCurso && vm.ui.value.preparando }
+        vm.detener()
+        esperar("libre") { !vm.ui.value.enCurso }
+        assertFalse(vm.ui.value.preparando)
+        bloqueoIndice!!.complete(Unit)
+        delay(300)
+        assertTrue(cliente.llamadas.isEmpty())
+        assertTrue(vm.ui.value.sesion.mensajes.isEmpty())
+    }
+
+    @Test fun test_si_el_puente_no_contesta_el_indice_marca_error_y_se_reintenta() = runBlocking<Unit> {
+        bloqueoIndice = CompletableDeferred()
+        val vm = crear()
+        esperar("error por tiempo") { vm.ui.value.indiceEstado == EstadoIndice.ERROR }
+        assertTrue(vm.ui.value.indiceError!!.contains("puente", ignoreCase = true))
+        bloqueoIndice!!.complete(Unit)
+        vm.refrescarIndice()
+        esperar("listo") { vm.ui.value.indiceEstado == EstadoIndice.LISTO && vm.indice.value.isNotEmpty() }
+        assertNull(vm.ui.value.indiceError)
+    }
+
+    @Test fun test_error_del_puente_al_leer_el_indice() = runBlocking<Unit> {
+        indiceFalla = dev.colmenide.app.puente.ErrorPuente("DESCONECTADO", "Se perdió la conexión con el puente.")
+        val vm = crear()
+        esperar("error") { vm.ui.value.indiceEstado == EstadoIndice.ERROR }
+        assertTrue(vm.ui.value.indiceError!!.contains("conexión"))
+        indiceFalla = null
+        vm.refrescarIndice()
+        esperar("listo") { vm.ui.value.indiceEstado == EstadoIndice.LISTO }
+    }
+
+    @Test fun test_mencion_sin_poder_leer_los_archivos_avisa_pero_envia_la_pregunta() = runBlocking<Unit> {
+        indiceFalla = dev.colmenide.app.puente.ErrorPuente("DESCONECTADO", "Se perdió la conexión con el puente.")
+        val vm = crear()
+        listo(vm)
+        vm.enviar("mira @main.py")
+        esperar("enviada") { cliente.llamadas.size == 1 && !vm.ui.value.enCurso }
+        assertTrue(vm.ui.value.aviso!!.contains("@"))
+        assertFalse(cliente.llamadas.single().second.last().texto.contains("<archivo"))
     }
 }

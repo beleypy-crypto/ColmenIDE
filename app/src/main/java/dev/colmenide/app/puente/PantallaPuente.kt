@@ -99,6 +99,29 @@ fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit, alAt
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Copiar registro") }
 
+        // Si el puente se cae y se reconecta a cada rato, casi siempre es el ahorro de batería del teléfono.
+        Text("¿El puente se corta a cada rato?", fontWeight = FontWeight.Bold)
+        Text(
+            "Suele ser el ahorro de batería del teléfono, que duerme Termux con la app abierta. " +
+                "Pon Termux y ColmenIDE en «Sin restricciones» (o «No optimizar»), y fija las dos apps en recientes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = {
+                    abrirAjuste(contexto, android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, null)
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text("Ahorro de batería") }
+            OutlinedButton(
+                onClick = {
+                    abrirAjuste(contexto, android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "com.termux")
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text("Ajustes de Termux") }
+        }
+
         ui.pasos.forEach { paso ->
             val (icono, colorPaso) = when (paso.resultado) {
                 ResultadoPaso.OK -> "✅" to Colores.exito
@@ -125,5 +148,18 @@ fun PantallaPuente(vm: PuenteViewModel, alRepetirConfiguracion: () -> Unit, alAt
             )
         }
         TextButton(onClick = alRepetirConfiguracion) { Text("Repetir la configuración") }
+    }
+}
+
+/** Abre una pantalla de ajustes de Android (con [paquete] si es la de una app); si el teléfono no la tiene, avisa. */
+private fun abrirAjuste(contexto: android.content.Context, accion: String, paquete: String?) {
+    val intent = android.content.Intent(accion).apply {
+        if (paquete != null) data = android.net.Uri.fromParts("package", paquete, null)
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        contexto.startActivity(intent)
+    } catch (e: android.content.ActivityNotFoundException) {
+        Toast.makeText(contexto, "Tu teléfono no tiene esa pantalla. Búscala en Ajustes → Batería.", Toast.LENGTH_LONG).show()
     }
 }

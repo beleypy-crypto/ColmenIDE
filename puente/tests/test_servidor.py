@@ -151,6 +151,19 @@ async def test_wake_lock(puente, tmp_path):
     assert await _esperar_lineas(registro, 2) == ["lock", "unlock"]
 
 
+async def test_wake_lock_mientras_haya_un_cliente_conectado(puente, crear_cliente, tmp_path):
+    # Sin esto, el teléfono puede dormir el proceso con la app abierta y el puente «se cae» solo.
+    registro = tmp_path / "wakelock.log"
+    cliente = await crear_cliente(puente)
+    assert await _esperar_lineas(registro, 1) == ["lock"]
+    otro = await crear_cliente(puente)
+    await cliente.cerrar()
+    await asyncio.sleep(0.3)
+    assert registro.read_text().split() == ["lock"]  # queda uno conectado: se mantiene
+    await otro.cerrar()
+    assert await _esperar_lineas(registro, 2) == ["lock", "unlock"]
+
+
 async def test_wake_lock_no_bloquea_el_bucle(crear_puente, tmp_path):
     lento = tmp_path / "lento.sh"
     lento.write_text("#!/bin/sh\nsleep 1\n")
