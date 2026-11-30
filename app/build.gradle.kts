@@ -63,6 +63,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.tablas)
     implementation(platform(libs.sora.bom))
     implementation(libs.sora.editor)
     implementation(libs.sora.textmate)
