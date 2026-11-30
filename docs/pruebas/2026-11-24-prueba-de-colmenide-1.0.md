@@ -261,6 +261,55 @@ Instala `ColmenIDE-1.4.1.apk` encima (puente 0.1.6). Esta lista junta lo más im
 | 13.18 | **Ajustes → Letra del código → Fira Code** | Cambia en editor y terminal; `->` y `!=` salen unidos | |
 | 13.19 | Teclado físico: Ctrl+S, Ctrl+P, Ctrl+Mayús+F, Ctrl+T, F2, F12, Ctrl+/ (en español: Ctrl+Mayús+7), F5 | Cada uno hace lo suyo. En la terminal, Ctrl+W/P y F2 son de bash/programas | |
 
+## 14. Novedades de la 1.5 (ColmenAgent: chat de IA que lee tu proyecto)
+
+Instala `ColmenIDE-1.5.0.apk` encima (el puente sigue en 0.1.6). Necesitas una **clave de API** de OpenRouter, NVIDIA NIM, OpenAI u otro servicio compatible. ColmenAgent **solo lee**: no cambia tus archivos. Las respuestas y la lista de modelos vienen del proveedor, así que si algún paso falla por la red o por la clave, anota el mensaje que sale (nunca debe mostrar tu clave).
+
+**A. Conectar un proveedor**
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 14.1 | En un proyecto, toca el icono del robot (en el teléfono: **⋮ → ColmenAgent (IA)**) | En la tableta se abre un panel a la derecha del editor; en el teléfono ocupa la pantalla. Dice «Conecta un proveedor de IA» | |
+| 14.2 | **Configurar** → elige **OpenRouter** → pega tu clave → **Guardar clave** | El campo se vacía, aparece «Clave guardada» y la clave no se ve en ningún sitio | |
+| 14.3 | Cierra el diálogo y toca el botón del modelo | Sale la lista de modelos del proveedor (leída de su API), con buscador y etiquetas (razona, herramientas, tamaño) | |
+| 14.4 | Elige un modelo que **razone** y luego uno que no | Con el primero aparecen **Bajo / Medio / Alto**; con el segundo no | |
+| 14.5 | Repite 14.2–14.3 con **NVIDIA NIM** y con **OpenAI** (si tienes claves) | Cada proveedor guarda su propia clave y su propio modelo elegido | |
+| 14.6 | **Otro (URL)**: escribe la dirección de un servicio compatible (p. ej. Groq o Ollama en tu red) | Lista sus modelos; la clave es opcional | |
+
+**B. Preguntar y leer respuestas**
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 14.7 | Pregunta algo sin archivos («explícame qué es una lista en Python») | La respuesta va apareciendo poco a poco, con **negritas, listas y tablas** bien pintadas | |
+| 14.8 | Pide un ejemplo de código | El bloque sale con los **colores de tu tema del editor** y el nombre del lenguaje. **Copiar** lo pone en el portapapeles (pégalo en el editor) | |
+| 14.9 | Pregunta algo largo y toca **Detener** | Se corta enseguida y lo recibido se queda guardado | |
+| 14.10 | Pon una clave mala a propósito | Mensaje claro («no aceptó la clave») sin mostrar la clave; **Reintentar** funciona tras corregirla | |
+| 14.11 | Quita el wifi y pregunta | Mensaje de falta de conexión, sin cerrarse la app | |
+
+**C. Archivos con @**
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 14.12 | Escribe `@` y luego unas letras de un archivo | Sale una lista que se filtra por cada término; al elegir se escribe `@ruta` en **azul** | |
+| 14.13 | Pregunta «¿qué errores ves en @main.py?» | Responde sobre ese archivo y bajo la respuesta pone «Leyó 1 archivo» | |
+| 14.14 | Menciona una **carpeta** (`@src/`) | Lee los archivos de dentro, uno a uno, en orden | |
+| 14.15 | Marca un trozo de código en el editor y pregunta «¿qué hace @Seleccionado?» (o toca **Seleccionado**) | Contesta sobre lo marcado; sin marca, usa el archivo abierto | |
+| 14.16 | Menciona 4 o más archivos | Antes de enviar pregunta «¿Enviar estos archivos?» con la lista y los tokens aproximados | |
+| 14.17 | Menciona un `.env` (o una clave `.pem`) | **No se envía**: el aviso dice que puede tener claves; `.env` ni aparece al escribir `@` | |
+| 14.18 | Menciona una carpeta que tiene archivos del `.gitignore`, imágenes o `node_modules` | Esos archivos no se envían (el aviso los nombra) | |
+| 14.19 | Edita un archivo sin guardar y pregúntale a la IA por él | Lee lo que ves en pantalla, no la copia vieja del disco | |
+| 14.20 | En la configuración baja el tope de tokens y menciona un archivo grande | Lo recorta o lo deja fuera y lo avisa | |
+
+**D. Conversaciones**
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 14.21 | Menú de conversaciones → **Nueva conversación**, pregunta algo, y vuelve a la anterior | Cada una conserva sus mensajes; el título es tu primera pregunta | |
+| 14.22 | Cierra la app del todo y ábrela | Las conversaciones siguen; se abre la última | |
+| 14.23 | Cambia a otro proyecto | Tiene sus propias conversaciones | |
+| 14.24 | Renombra el proyecto desde el inicio | Sus conversaciones lo siguen | |
+| 14.25 | Borra una conversación (icono de papelera en el menú) | Desaparece y pasa a la más reciente | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

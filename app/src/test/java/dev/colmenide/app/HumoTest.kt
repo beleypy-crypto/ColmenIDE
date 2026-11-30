@@ -182,6 +182,20 @@ class HumoTest {
         compose.waitForIdle()
     }
 
+    @Test fun espacio_abre_y_cierra_colmenagent() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("ColmenAgent (IA)").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Conecta un proveedor de IA").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Solo lee: no cambia tus archivos").assertExists()
+        compose.onNodeWithContentDescription("Cerrar ColmenAgent").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Conecta un proveedor de IA").assertCountEquals(0)
+    }
+
     @Test fun problemas_de_python() {
         val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
         dibujar(oscuro = true) {
