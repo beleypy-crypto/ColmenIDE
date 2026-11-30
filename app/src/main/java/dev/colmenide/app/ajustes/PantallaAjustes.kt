@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,8 +73,11 @@ fun PantallaAjustes(
     alPuente: () -> Unit,
     alRepetirConfiguracion: () -> Unit,
     alAtras: () -> Unit,
+    /** Para «Comprobar la instalación» de Python (sin canal no se ofrece). */
+    canal: dev.colmenide.app.puente.CanalPuente? = null,
 ) {
     val contexto = LocalContext.current
+    var verDiagnostico by remember { mutableStateOf(false) }
     val tamano by ajustes.tamanoLetra.collectAsStateWithLifecycle()
     val tema by ajustes.tema.collectAsStateWithLifecycle()
     val python by ajustes.python.collectAsStateWithLifecycle()
@@ -168,6 +172,9 @@ fun PantallaAjustes(
                         }
                         Switch(checked = python.todoElProyecto, onCheckedChange = null)
                     }
+                    if (canal != null) {
+                        TextButton(onClick = { verDiagnostico = true }) { Text("Comprobar la instalación") }
+                    }
                     Text(
                         "Un pyrightconfig.json o [tool.pyright] en pyproject.toml del proyecto manda sobre esto. Si ahí pones «exclude», acuérdate de incluir .venv.",
                         style = MaterialTheme.typography.bodySmall,
@@ -209,6 +216,14 @@ fun PantallaAjustes(
         }
     }
 
+    if (verDiagnostico && canal != null) {
+        DialogoDiagnostico(
+            comprobar = { dev.colmenide.app.lenguajes.Lenguajes(canal).diagnostico() },
+            versionApp = versionApp,
+            versionPuente = (estadoPuente as? EstadoPuente.Listo)?.version,
+            alCerrar = { verDiagnostico = false },
+        )
+    }
     if (verCuenta) {
         DialogoCredenciales(
             actual = cuenta,

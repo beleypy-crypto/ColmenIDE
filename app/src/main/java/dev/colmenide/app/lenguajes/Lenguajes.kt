@@ -20,6 +20,14 @@ data class Complemento(
     val aproximadoMb: Int,
 )
 
+/** El resultado de comprobar una pieza de la ayuda de Python (Node, uv, Pyright…). */
+data class Comprobacion(val id: String, val nombre: String, val ok: Boolean, val detalle: String)
+
+/** El informe de [comprobaciones] en texto, para copiarlo y pegarlo al contar un problema. */
+fun informeDeDiagnostico(comprobaciones: List<Comprobacion>, versionApp: String, versionPuente: String?): String =
+    (listOf("ColmenIDE $versionApp" + (versionPuente?.let { " · puente $it" } ?: "")) +
+        comprobaciones.map { (if (it.ok) "✓ " else "✗ ") + "${it.nombre}: ${it.detalle}" }).joinToString("\n")
+
 /** Un lenguaje del gestor (§6.5): sus paquetes de Termux, si está instalado y sus complementos. */
 data class Lenguaje(
     val id: String,
@@ -97,6 +105,18 @@ class Lenguajes(private val canal: CanalPuente) {
 
     /** Quita con `pkg`; `REQUERIDO_POR_PUENTE` para Python. */
     suspend fun quitar(id: String): String = operar("paquetes.quitar", id)
+
+    /** Comprueba Node, uv, Pyright, Ruff y Pyrefly en Termux (con la versión de cada uno o qué instalar). */
+    suspend fun diagnostico(): List<Comprobacion> =
+        canal.llamar("paquetes.diagnostico")["comprobaciones"]!!.jsonArray.map {
+            val o = it.jsonObject
+            Comprobacion(
+                id = o["id"]!!.jsonPrimitive.content,
+                nombre = o["nombre"]!!.jsonPrimitive.content,
+                ok = o["ok"]?.jsonPrimitive?.booleanOrNull == true,
+                detalle = o["detalle"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            )
+        }
 
     /** Instala un complemento (Pyright con uv; Ruff y Pyrefly con `pkg`). */
     suspend fun instalarComplemento(id: String): String = operar("paquetes.instalar", id, "complemento")

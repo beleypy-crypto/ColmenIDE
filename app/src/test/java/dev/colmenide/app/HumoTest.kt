@@ -96,6 +96,12 @@ class HumoTest {
             "sesiones.listar" -> j("""{"sesiones":[{"sesion_id":"s1","tipo":"terminal","comando":null,"cwd":"demo","viva":true,"codigo_salida":null,"creada":1,"urls":[]}]}""")
             "sesiones.abrir" -> j("""{"sesion_id":"s9"}""")
             "sesiones.adjuntar" -> j("""{"historial_b64":"$historial","viva":true,"codigo_salida":null,"urls":[]}""")
+            "paquetes.diagnostico" -> j("""{"comprobaciones":[
+                {"id":"node","nombre":"Node","ok":true,"detalle":"v24.1.0"},
+                {"id":"uv","nombre":"uv","ok":true,"detalle":"uv 0.9.0"},
+                {"id":"pyright","nombre":"Pyright","ok":false,"detalle":"No está instalado: uv tool install pyright"},
+                {"id":"ruff","nombre":"Ruff","ok":true,"detalle":"ruff 0.17.6"},
+                {"id":"pyrefly","nombre":"Pyrefly","ok":false,"detalle":"No está instalado: pkg install pyrefly"}]}""")
             "paquetes.catalogo" -> j(
                 """{"lenguajes":[
                 {"id":"python","paquetes":["python"],"instalado":true,"version":"3.14.10","tamano_kib":102400,"complementos":[
@@ -442,6 +448,22 @@ class HumoTest {
             )
         }
         compose.onNodeWithText("Tema").assertExists()
+    }
+
+    @Test fun comprobar_la_instalacion_de_python() {
+        val ajustes = Ajustes(AlmacenMemoria())
+        dibujar(oscuro = true) {
+            PantallaAjustes(
+                ajustes, puente, credenciales = { null }, alGuardarCredenciales = {},
+                alLenguajes = {}, alPuente = {}, alRepetirConfiguracion = {}, alAtras = {},
+                canal = CanalFalso,
+            )
+        }
+        compose.onNodeWithText("Comprobar la instalación").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("v24.1.0", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Instalación de Python").assertExists()
+        compose.onNodeWithText("No está instalado: uv tool install pyright").assertExists()
+        compose.onNodeWithText("Copiar informe").assertExists()
     }
 
     @Test fun elegir_un_tema_cambia_el_ajuste() {

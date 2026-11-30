@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
                                 alPuente = { navegacion.ir(Pantalla.Puente) },
                                 alRepetirConfiguracion = configuracion::repetir,
                                 alAtras = { navegacion.atras() },
+                                canal = app.canal,
                             )
                             Pantalla.Puente -> PantallaPuente(
                                 puente,

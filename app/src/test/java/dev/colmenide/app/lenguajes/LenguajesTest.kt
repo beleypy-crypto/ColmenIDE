@@ -68,4 +68,25 @@ class LenguajesTest {
         assertTrue(ruff!!.instalado)
         assertEquals("1.0-ruff", ruff!!.version)
     }
+
+    @Test fun test_diagnostico_de_python() = runBlocking<Unit> {
+        val c = lenguajes.diagnostico()
+        assertEquals(listOf("node", "uv", "pyright", "ruff", "pyrefly"), c.map { it.id })
+        // En el puente de prueba no hay nada de esto instalado: cada uno dice qué instalar.
+        assertTrue(c.single { it.id == "pyright" }.detalle.isNotBlank())
+        assertFalse(c.single { it.id == "ruff" }.ok)
+        assertTrue(c.single { it.id == "ruff" }.detalle.contains("pkg install ruff"))
+    }
+
+    @Test fun test_informe_para_copiar() {
+        val informe = informeDeDiagnostico(
+            listOf(Comprobacion("node", "Node", true, "v24.1.0"), Comprobacion("ruff", "Ruff", false, "No está instalado: pkg install ruff")),
+            versionApp = "1.4.1",
+            versionPuente = "0.1.6",
+        )
+        assertEquals(
+            "ColmenIDE 1.4.1 · puente 0.1.6\n✓ Node: v24.1.0\n✗ Ruff: No está instalado: pkg install ruff",
+            informe,
+        )
+    }
 }
