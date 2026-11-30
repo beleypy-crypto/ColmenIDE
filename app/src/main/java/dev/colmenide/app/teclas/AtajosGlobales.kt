@@ -5,7 +5,7 @@ import android.view.KeyEvent
 /** Atajos de un teclado físico en el espacio de trabajo (como en VS Code). */
 enum class AtajoGlobal {
     GUARDAR, ABRIR_RAPIDO, BUSCAR, BUSCAR_PROYECTO, SIMBOLOS, CERRAR_PESTANA,
-    SIGUIENTE_PESTANA, ANTERIOR_PESTANA, DEFINICION, COMENTAR, EJECUTAR, TERMINAL,
+    SIGUIENTE_PESTANA, ANTERIOR_PESTANA, DEFINICION, USOS, RENOMBRAR, SIMBOLOS_PROYECTO, COMENTAR, EJECUTAR, TERMINAL,
 }
 
 /**
@@ -19,6 +19,8 @@ fun atajoGlobal(codigo: Int, ctrl: Boolean, mayus: Boolean, alt: Boolean, enTerm
     if (ctrl && (caracter == '/' || codigo == KeyEvent.KEYCODE_NUMPAD_DIVIDE)) return if (enTerminal) null else AtajoGlobal.COMENTAR
     val atajo = when {
         !ctrl && !mayus && codigo == KeyEvent.KEYCODE_F12 -> AtajoGlobal.DEFINICION
+        !ctrl && mayus && codigo == KeyEvent.KEYCODE_F12 -> AtajoGlobal.USOS
+        !ctrl && !mayus && codigo == KeyEvent.KEYCODE_F2 -> AtajoGlobal.RENOMBRAR
         !ctrl && !mayus && codigo == KeyEvent.KEYCODE_F5 -> AtajoGlobal.EJECUTAR
         !ctrl -> null
         mayus -> when (codigo) {
@@ -33,6 +35,7 @@ fun atajoGlobal(codigo: Int, ctrl: Boolean, mayus: Boolean, alt: Boolean, enTerm
             KeyEvent.KEYCODE_F -> AtajoGlobal.BUSCAR
             KeyEvent.KEYCODE_W -> AtajoGlobal.CERRAR_PESTANA
             KeyEvent.KEYCODE_TAB -> AtajoGlobal.SIGUIENTE_PESTANA
+            KeyEvent.KEYCODE_T -> AtajoGlobal.SIMBOLOS_PROYECTO
             KeyEvent.KEYCODE_SLASH -> AtajoGlobal.COMENTAR
             KeyEvent.KEYCODE_ENTER -> AtajoGlobal.EJECUTAR
             KeyEvent.KEYCODE_GRAVE -> AtajoGlobal.TERMINAL

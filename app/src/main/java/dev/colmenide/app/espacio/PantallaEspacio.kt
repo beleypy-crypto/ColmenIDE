@@ -96,6 +96,7 @@ import dev.colmenide.app.teclas.atajoEditor
 import dev.colmenide.app.teclas.AtajoGlobal
 import dev.colmenide.app.teclas.ReceptorAtajos
 import dev.colmenide.app.editor.alternarComentario
+import dev.colmenide.app.editor.palabraEn
 import dev.colmenide.app.editor.prefijoComentario
 import dev.colmenide.app.editor.simbolosSencillos
 import dev.colmenide.app.terminal.elegirArchivo
@@ -185,6 +186,9 @@ fun PantallaEspacio(
     var verAbrirRapido by remember { mutableStateOf(false) }
     var verBuscarProyecto by remember { mutableStateOf(false) }
     var verSimbolos by remember { mutableStateOf(false) }
+    var verSimbolosProyecto by remember { mutableStateOf(false) }
+    var usos by remember { mutableStateOf<Pair<String, List<Ubicacion.EnProyecto>>?>(null) }
+    var renombrando by remember { mutableStateOf<String?>(null) }
 
     val activa = pestanas.activa
     val doc = activa?.let { documentos[it] }
@@ -316,6 +320,41 @@ fun PantallaEspacio(
         }
     }
 
+    /** La palabra bajo el cursor del editor activo. */
+    fun palabraBajoElCursor(): String {
+        val e = editor ?: return ""
+        return palabraEn(e.text.getLineString(e.cursor.leftLine), e.cursor.leftColumn)
+    }
+
+    /** «Buscar usos» (Mayús+F12) del símbolo bajo el cursor. */
+    fun buscarUsos() {
+        val palabra = palabraBajoElCursor()
+        conSimbolo { a, ruta, l, c, t ->
+            val lista = a.usos(ruta, l, c, t)
+            if (lista == null) {
+                Toast.makeText(contexto, "Hace falta Pyright o Pyrefly (Ajustes → Lenguajes → Python).", Toast.LENGTH_LONG).show()
+            } else {
+                usos = palabra to lista
+            }
+        }
+    }
+
+    /** Renombra el símbolo bajo el cursor como [nuevo] en todo el proyecto. */
+    fun renombrarA(nuevo: String) {
+        conSimbolo { a, ruta, l, c, t ->
+            val cambios = a.renombrar(ruta, l, c, nuevo, t)
+            if (cambios == null) {
+                Toast.makeText(contexto, "No se puede renombrar aquí.", Toast.LENGTH_LONG).show()
+                return@conSimbolo
+            }
+            // Los archivos con editor se cambian en el editor (se puede deshacer); el resto, en el disco.
+            cambios.forEach { (r, ediciones) -> editores.editorDe(r)?.let { aplicarEdiciones(it.text, ediciones) } }
+            vm.aplicarCambiosProyecto(cambios, abierto = { editores.editorDe(it) != null })
+                .onSuccess { Toast.makeText(contexto, "Renombrado en ${cambios.size} archivos.", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(contexto, it.message ?: "No se pudo renombrar.", Toast.LENGTH_LONG).show() }
+        }
+    }
+
     /** Ctrl+/: comenta o descomenta las líneas seleccionadas del editor activo. */
     fun comentar() {
         val e = editor ?: return
@@ -354,6 +393,9 @@ fun PantallaEspacio(
             AtajoGlobal.SIGUIENTE_PESTANA -> pestanas.vecina(1)?.let(vm::activar) ?: return false
             AtajoGlobal.ANTERIOR_PESTANA -> pestanas.vecina(-1)?.let(vm::activar) ?: return false
             AtajoGlobal.DEFINICION -> if (activa?.endsWith(".py") == true) irADefinicion() else return false
+            AtajoGlobal.USOS -> if (activa?.endsWith(".py") == true) buscarUsos() else return false
+            AtajoGlobal.RENOMBRAR -> if (activa?.endsWith(".py") == true && palabraBajoElCursor().isNotEmpty()) renombrando = palabraBajoElCursor() else return false
+            AtajoGlobal.SIMBOLOS_PROYECTO -> verSimbolosProyecto = true
             AtajoGlobal.COMENTAR -> if (editor != null) comentar() else return false
             AtajoGlobal.EJECUTAR -> ejecutar()
             AtajoGlobal.TERMINAL -> ponerPanel(if (vm.panel.value == Panel.OCULTO) Panel.MITAD else Panel.OCULTO)
@@ -449,6 +491,9 @@ fun PantallaEspacio(
                     alBuscarProyecto = { verBuscarProyecto = true },
                     alSimbolos = { if (editor != null) verSimbolos = true },
                     alComentar = ::comentar,
+                    alUsos = ::buscarUsos,
+                    alRenombrar = { palabraBajoElCursor().takeIf { it.isNotEmpty() }?.let { renombrando = it } },
+                    alSimbolosProyecto = { verSimbolosProyecto = true },
                 )
                 if (panel != Panel.COMPLETO) {
                     if (pestanas.abiertas.isNotEmpty()) {
@@ -586,6 +631,21 @@ fun PantallaEspacio(
                 irAUbicacion(Ubicacion.EnProyecto(r.ruta, r.linea, r.columna))
             },
             alCerrar = { verBuscarProyecto = false },
+        )
+    }
+
+    usos?.let { (simbolo, lista) ->
+        DialogoUsos(simbolo, lista, proyecto, alElegir = { u -> usos = null; irAUbicacion(u) }, alCerrar = { usos = null })
+    }
+    renombrando?.let { actual ->
+        DialogoRenombrar(actual, alAceptar = { nuevo -> renombrando = null; renombrarA(nuevo) }, alCerrar = { renombrando = null })
+    }
+    if (verSimbolosProyecto) {
+        DialogoSimbolosProyecto(
+            proyecto,
+            buscar = { q -> ayuda?.simbolosProyecto(q) },
+            alElegir = { s -> verSimbolosProyecto = false; irAUbicacion(Ubicacion.EnProyecto(s.ruta, s.linea, s.columna)) },
+            alCerrar = { verSimbolosProyecto = false },
         )
     }
 
@@ -729,6 +789,9 @@ private fun BarraSuperior(
     alBuscarProyecto: () -> Unit,
     alSimbolos: () -> Unit,
     alComentar: () -> Unit,
+    alUsos: () -> Unit,
+    alRenombrar: () -> Unit,
+    alSimbolosProyecto: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -812,7 +875,10 @@ private fun BarraSuperior(
                 )
                 if (esPython) {
                     DropdownMenuItem(text = { Text("Información del símbolo") }, leadingIcon = { Icono(R.drawable.ic_info, null) }, onClick = { menu = false; alInformacion() })
-                    DropdownMenuItem(text = { Text("Ir a la definición") }, leadingIcon = { Icono(R.drawable.ic_open_in_browser, null) }, onClick = { menu = false; alDefinicion() })
+                    DropdownMenuItem(text = { Text("Ir a la definición (F12)") }, leadingIcon = { Icono(R.drawable.ic_open_in_browser, null) }, onClick = { menu = false; alDefinicion() })
+                    DropdownMenuItem(text = { Text("Buscar usos (Mayús+F12)") }, leadingIcon = { Icono(R.drawable.ic_search, null) }, onClick = { menu = false; alUsos() })
+                    DropdownMenuItem(text = { Text("Renombrar símbolo (F2)") }, leadingIcon = { Icono(R.drawable.ic_edit, null) }, onClick = { menu = false; alRenombrar() })
+                    DropdownMenuItem(text = { Text("Ir a símbolo del proyecto (Ctrl+T)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alSimbolosProyecto() })
                     DropdownMenuItem(text = { Text("Dar formato (Ruff)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alFormatear() })
                     DropdownMenuItem(text = { Text("Ordenar imports") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alOrdenarImports() })
                     DropdownMenuItem(text = { Text("Arreglar todo (Ruff)") }, leadingIcon = { Icono(R.drawable.ic_check, null) }, onClick = { menu = false; alArreglarTodo() })

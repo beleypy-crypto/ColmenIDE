@@ -169,6 +169,22 @@ object PuenteDePrueba {
         |        if "SIN_RESPUESTA" not in textos.get(p["textDocument"]["uri"], ""):
         |            enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [
         |                {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}, "newText": "# formateado\n"}]})
+        |    elif m == "textDocument/references":
+        |        uri = p["textDocument"]["uri"]
+        |        base = uri.rsplit("/", 1)[0]
+        |        def rr(l, c): return {"start": {"line": l, "character": c}, "end": {"line": l, "character": c + 1}}
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [
+        |            {"uri": uri, "range": rr(0, 0)}, {"uri": base + "/otro.py", "range": rr(2, 4)},
+        |            {"uri": "file:///usr/lib/python3/x.py", "range": rr(1, 1)}]})
+        |    elif m == "textDocument/rename":
+        |        uri = p["textDocument"]["uri"]
+        |        base = uri.rsplit("/", 1)[0]
+        |        def re(l, c): return {"range": {"start": {"line": l, "character": c}, "end": {"line": l, "character": c + 1}}, "newText": p["newName"]}
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"changes": {uri: [re(0, 0)], base + "/otro.py": [re(2, 4)]}}})
+        |    elif m == "workspace/symbol":
+        |        base = next(iter(textos)).rsplit("/", 1)[0]
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [{"name": "saludar", "kind": 12, "containerName": "modulo",
+        |            "location": {"uri": base + "/otro.py", "range": {"start": {"line": 4, "character": 4}, "end": {"line": 4, "character": 11}}}}]})
         |    elif m == "textDocument/signatureHelp":
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"signatures": [{"label": "f(a: int, b: str) -> None",
         |                "parameters": [{"label": [2, 8]}, {"label": [10, 16]}], "documentation": "Hace algo"}],

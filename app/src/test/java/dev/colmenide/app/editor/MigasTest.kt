@@ -32,4 +32,14 @@ class MigasTest {
         assertEquals("Texto", nombreDeLenguaje("p/notas.txt"))
         assertEquals("Texto", nombreDeLenguaje("p/Makefile"))
     }
+
+    @Test fun test_palabra_bajo_el_cursor() {
+        assertEquals("total", palabraEn("x = total + 1", 6))
+        assertEquals("total", palabraEn("x = total + 1", 4)) // al principio
+        assertEquals("total", palabraEn("x = total + 1", 9)) // justo al final
+        assertEquals("x", palabraEn("x = total", 0))
+        assertEquals("", palabraEn("x = total", 2)) // entre espacios
+        assertEquals("ñandú", palabraEn("a = ñandú", 7))
+        assertEquals("", palabraEn("", 0))
+    }
 }

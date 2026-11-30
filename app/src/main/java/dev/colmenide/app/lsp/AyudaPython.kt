@@ -417,6 +417,75 @@ class AyudaPython(
         return firmaDeRespuesta(preguntar(tipos, "textDocument/signatureHelp", posicion(tipos, ruta, linea, columna), tiempo))
     }
 
+    /** Dónde se usa el símbolo en ([linea], [columna]) dentro del proyecto (sin entornos ni librerías); `null` si no hay motor. */
+    suspend fun usos(ruta: String, linea: Int, columna: Int, texto: String? = null, tiempo: Duration = 8.seconds): List<Ubicacion.EnProyecto>? {
+        if (!esPython(ruta)) return null
+        val tipos = tipos() ?: return null
+        sincronizar(ruta, texto)
+        val params = buildJsonObject {
+            putJsonObject("textDocument") { put("uri", uri(tipos, ruta)) }
+            putJsonObject("position") { put("line", linea); put("character", columna) }
+            putJsonObject("context") { put("includeDeclaration", true) }
+        }
+        val r = preguntar(tipos, "textDocument/references", params, tiempo) as? JsonArray ?: return null
+        return r.mapNotNull { l ->
+            val o = l as? JsonObject ?: return@mapNotNull null
+            val destino = rutaRelativa(tipos, o["uri"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null) ?: return@mapNotNull null
+            val inicio = o["range"]?.jsonObject?.get("start")?.jsonObject ?: return@mapNotNull null
+            if (esAjena(destino)) null else Ubicacion.EnProyecto(destino, inicio["line"]!!.jsonPrimitive.int, inicio["character"]!!.jsonPrimitive.int)
+        }
+    }
+
+    /**
+     * Los cambios para renombrar el símbolo en ([linea], [columna]) como [nuevo] en todo el
+     * proyecto: ruta → ediciones. `null` si el motor no lo permite o no contesta.
+     */
+    suspend fun renombrar(ruta: String, linea: Int, columna: Int, nuevo: String, texto: String? = null, tiempo: Duration = 10.seconds): Map<String, List<EdicionTexto>>? {
+        if (!esPython(ruta)) return null
+        val tipos = tipos() ?: return null
+        sincronizar(ruta, texto)
+        val params = buildJsonObject {
+            putJsonObject("textDocument") { put("uri", uri(tipos, ruta)) }
+            putJsonObject("position") { put("line", linea); put("character", columna) }
+            put("newName", nuevo)
+        }
+        val edit = preguntar(tipos, "textDocument/rename", params, tiempo) as? JsonObject ?: return null
+        val resultado = linkedMapOf<String, MutableList<EdicionTexto>>()
+        (edit["changes"] as? JsonObject)?.forEach { (u, lista) ->
+            val destino = rutaRelativa(tipos, u) ?: return@forEach
+            if (!esAjena(destino)) resultado.getOrPut(destino) { mutableListOf() } += edicionesDe(lista)
+        }
+        (edit["documentChanges"] as? JsonArray)?.forEach { cambio ->
+            val x = cambio as? JsonObject ?: return@forEach
+            val u = x["textDocument"]?.jsonObject?.get("uri")?.jsonPrimitive?.contentOrNull ?: return@forEach
+            val destino = rutaRelativa(tipos, u) ?: return@forEach
+            if (!esAjena(destino)) resultado.getOrPut(destino) { mutableListOf() } += edicionesDe(x["edits"])
+        }
+        return resultado.filterValues { it.isNotEmpty() }.takeIf { it.isNotEmpty() }
+    }
+
+    /** Símbolos de todo el proyecto que casan con [consulta] (`workspace/symbol`); `null` si no hay motor. */
+    suspend fun simbolosProyecto(consulta: String, tiempo: Duration = 6.seconds): List<SimboloProyecto>? {
+        val tipos = tipos() ?: return null
+        vaciar()
+        val r = preguntar(tipos, "workspace/symbol", buildJsonObject { put("query", consulta) }, tiempo) as? JsonArray ?: return null
+        return r.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val loc = o["location"] as? JsonObject ?: return@mapNotNull null
+            val destino = rutaRelativa(tipos, loc["uri"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null) ?: return@mapNotNull null
+            if (esAjena(destino)) return@mapNotNull null
+            val inicio = loc["range"]?.jsonObject?.get("start")?.jsonObject ?: return@mapNotNull null
+            SimboloProyecto(
+                nombre = o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null,
+                tipo = nombreDeTipo(o["kind"]?.jsonPrimitive?.intOrNull ?: 0),
+                ruta = destino,
+                linea = inicio["line"]!!.jsonPrimitive.int,
+                columna = inicio["character"]!!.jsonPrimitive.int,
+                contenedor = o["containerName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
+            )
+        }
+    }
+
     /** Funciones y clases del archivo según Pyrefly (`textDocument/documentSymbol`); `null` si no está. */
     suspend fun simbolos(ruta: String, texto: String? = null, tiempo: Duration = 4.seconds): List<Simbolo>? {
         if (!esPython(ruta)) return null
@@ -960,6 +1029,9 @@ fun edicionesDe(e: JsonElement?): List<EdicionTexto> =
             )
         }.getOrNull()
     }
+
+/** Un símbolo de cualquier archivo del proyecto (para «Ir a símbolo del proyecto»). */
+data class SimboloProyecto(val nombre: String, val tipo: String, val ruta: String, val linea: Int, val columna: Int, val contenedor: String?)
 
 /** Nombre en español de un `SymbolKind` de LSP. */
 private fun nombreDeTipo(tipo: Int): String = when (tipo) {

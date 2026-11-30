@@ -37,6 +37,8 @@ import dev.colmenide.app.archivos.Busqueda
 import dev.colmenide.app.archivos.Indice
 import dev.colmenide.app.archivos.OpcionesBusqueda
 import dev.colmenide.app.archivos.Resultado
+import dev.colmenide.app.lsp.SimboloProyecto
+import dev.colmenide.app.lsp.Ubicacion
 import dev.colmenide.app.editor.Interruptor
 import dev.colmenide.app.editor.Simbolo
 import dev.colmenide.app.ui.Colores
@@ -302,3 +304,99 @@ fun DialogoSimbolos(archivo: String, cargar: suspend () -> List<Simbolo>, alEleg
 
 /** «1 archivo», «3 archivos». */
 private fun cuantos(n: Int, uno: String, varios: String) = "$n ${if (n == 1) uno else varios}"
+
+/** Dónde se usa un símbolo en el proyecto. */
+@Composable
+fun DialogoUsos(simbolo: String, usos: List<Ubicacion.EnProyecto>, proyecto: String, alElegir: (Ubicacion.EnProyecto) -> Unit, alCerrar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text("Usos de «$simbolo»") },
+        text = {
+            if (usos.isEmpty()) {
+                Text("No encontré usos.")
+            } else {
+                Column {
+                    Text(
+                        cuantos(usos.size, "uso", "usos") + " en " + cuantos(usos.map { it.ruta }.distinct().size, "archivo", "archivos") + ".",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyColumn(Modifier.heightIn(max = ALTO_LISTA)) {
+                        items(usos) { u ->
+                            Row(Modifier.fillMaxWidth().clickable { alElegir(u) }.padding(vertical = 8.dp)) {
+                                Text(u.ruta.removePrefix("$proyecto/"), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("línea ${u.linea + 1}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
+}
+
+/** Pide el nombre nuevo de un símbolo. */
+@Composable
+fun DialogoRenombrar(actual: String, alAceptar: (String) -> Unit, alCerrar: () -> Unit) {
+    var nuevo by rememberSaveable { mutableStateOf(actual) }
+    val valido = nuevo.isNotEmpty() && nuevo != actual && nuevo.all { it.isLetterOrDigit() || it == '_' } && !nuevo.first().isDigit()
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text("Renombrar «$actual»") },
+        text = {
+            Column {
+                CampoConFoco(nuevo, { nuevo = it }, "Nombre nuevo", alEnviar = { if (valido) alAceptar(nuevo) }, error = nuevo.isNotEmpty() && !valido && nuevo != actual)
+                Text(
+                    "Se cambia en todos los archivos del proyecto donde se usa. Los archivos abiertos se pueden deshacer.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { alAceptar(nuevo) }, enabled = valido) { Text("Renombrar") } },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } },
+    )
+}
+
+/** «Ir a símbolo del proyecto» (Ctrl+T): se escribe y salen funciones y clases de cualquier archivo. */
+@Composable
+fun DialogoSimbolosProyecto(proyecto: String, buscar: suspend (String) -> List<SimboloProyecto>?, alElegir: (SimboloProyecto) -> Unit, alCerrar: () -> Unit) {
+    var consulta by rememberSaveable { mutableStateOf("") }
+    var lista by remember { mutableStateOf<List<SimboloProyecto>?>(null) }
+    var fallo by remember { mutableStateOf(false) }
+    LaunchedEffect(consulta) {
+        delay(250)
+        val r = buscar(consulta)
+        fallo = r == null
+        lista = r
+    }
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text("Ir a un símbolo del proyecto") },
+        text = {
+            Column {
+                CampoConFoco(consulta, { consulta = it }, "Nombre de una función o clase", alEnviar = { lista?.firstOrNull()?.let(alElegir) })
+                when {
+                    fallo -> Text("Hace falta Pyright o Pyrefly (Ajustes → Lenguajes → Python).", Modifier.padding(top = 12.dp))
+                    lista == null -> CircularProgressIndicator(Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
+                    lista!!.isEmpty() -> Text("No hay símbolos con ese nombre.", Modifier.padding(top = 12.dp))
+                    else -> LazyColumn(Modifier.heightIn(max = ALTO_LISTA)) {
+                        items(lista!!) { s ->
+                            Column(Modifier.fillMaxWidth().clickable { alElegir(s) }.padding(vertical = 8.dp)) {
+                                Text(s.nombre, fontFamily = FontFamily.Monospace)
+                                Text(
+                                    "${s.tipo} · ${s.ruta.removePrefix("$proyecto/")}:${s.linea + 1}" + (s.contenedor?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
+}

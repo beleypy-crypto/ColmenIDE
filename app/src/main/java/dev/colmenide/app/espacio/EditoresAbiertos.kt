@@ -53,6 +53,9 @@ class EditoresAbiertos(
             editores.values.forEach { it.setTextSize(valor) }
         }
 
+    /** El editor ya creado de [ruta] (el de una pestaña que se ha visto), o `null`. */
+    fun editorDe(ruta: String): EditorCodigo? = editores[ruta]
+
     /** El editor de [doc], creado la primera vez; si el disco cambió (revisionDisco), se recarga. */
     fun editor(doc: Documento): EditorCodigo {
         val e = editores.getOrPut(doc.ruta) { crear(doc) }

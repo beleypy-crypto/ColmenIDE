@@ -79,4 +79,13 @@ class AtajosGlobalesTest {
         assertEquals(false, d.pulsar(KeyEvent.KEYCODE_P, 1, null, null))
         assertEquals(false, d.soltar(KeyEvent.KEYCODE_P))
     }
+
+    @Test fun test_atajos_de_codigo_inteligente() {
+        assertEquals(AtajoGlobal.USOS, a(KeyEvent.KEYCODE_F12, mayus = true))
+        assertEquals(AtajoGlobal.RENOMBRAR, a(KeyEvent.KEYCODE_F2))
+        assertEquals(AtajoGlobal.SIMBOLOS_PROYECTO, a(KeyEvent.KEYCODE_T, ctrl = true))
+        assertEquals(AtajoGlobal.DEFINICION, a(KeyEvent.KEYCODE_F12))
+        assertNull(a(KeyEvent.KEYCODE_T, ctrl = true, enTerminal = true)) // Ctrl+T es de bash (transponer)
+        assertEquals(AtajoGlobal.RENOMBRAR, a(KeyEvent.KEYCODE_F2, enTerminal = true))
+    }
 }

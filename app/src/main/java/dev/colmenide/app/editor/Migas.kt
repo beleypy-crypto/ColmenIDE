@@ -33,3 +33,14 @@ fun nombreDeLenguaje(ruta: String): String = when (ruta.substringAfterLast('.', 
     "sql" -> "SQL"
     else -> "Texto"
 }
+
+/** La palabra (letras, dígitos y «_») que toca la columna [columna] de [linea]; vacía si no hay. */
+fun palabraEn(linea: String, columna: Int): String {
+    fun esPalabra(c: Char) = c.isLetterOrDigit() || c == '_'
+    val c = columna.coerceIn(0, linea.length)
+    var a = c
+    var b = c
+    while (a > 0 && esPalabra(linea[a - 1])) a--
+    while (b < linea.length && esPalabra(linea[b])) b++
+    return linea.substring(a, b)
+}

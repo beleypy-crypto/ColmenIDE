@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.isDialog
@@ -119,6 +121,12 @@ class HumoTest {
                     "textDocument/definition" -> lspEventos.tryEmit(
                         Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"uri":"file:///usr/lib/python3/builtins.py","range":{"start":{"line":41,"character":0},"end":{"line":41,"character":5}}}]}}""")),
                     )
+                    "workspace/symbol" -> lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"name":"saludar","kind":12,"containerName":"otro","location":{"uri":"file:///r/demo/otro.py","range":{"start":{"line":4,"character":4},"end":{"line":4,"character":11}}}}]}}""")),
+                    )
+                    "textDocument/references" -> lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"uri":"file:///r/demo/main.py","range":{"start":{"line":0,"character":4},"end":{"line":0,"character":8}}},{"uri":"file:///r/demo/otro.py","range":{"start":{"line":2,"character":0},"end":{"line":2,"character":4}}}]}}""")),
+                    )
                     "textDocument/documentSymbol" -> lspEventos.tryEmit(
                         Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":[{"name":"hola","kind":12,"range":{"start":{"line":0,"character":0},"end":{"line":1,"character":9}},"selectionRange":{"start":{"line":0,"character":4},"end":{"line":0,"character":8}}}]}}""")),
                     )
@@ -216,7 +224,7 @@ class HumoTest {
         compose.onNodeWithText("Cerrar").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Más opciones").performClick()
-        compose.onNodeWithText("Ir a la definición").performScrollTo().performClick()
+        compose.onNodeWithText("Ir a la definición", substring = true).performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("fuera del proyecto", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("builtins.py", substring = true).assertExists()
     }
@@ -327,6 +335,42 @@ class HumoTest {
         // Migas: proyecto › archivo › función (el cursor está en la línea 1 de «def hola»).
         compose.waitUntil(5_000) { compose.onAllNodesWithText("hola").fetchSemanticsNodes().isNotEmpty() }
         org.junit.Assert.assertTrue(compose.onAllNodesWithText("demo").fetchSemanticsNodes().isNotEmpty()) // la miga del proyecto
+    }
+
+    @Test fun usos_y_simbolos_del_proyecto() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        vm.abrirArchivo("demo/main.py")
+        val limite = System.currentTimeMillis() + 5_000
+        while (vm.ayuda.value?.estado?.value != dev.colmenide.app.lsp.EstadoAyuda.Lista) {
+            check(System.currentTimeMillis() < limite)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val receptor = checkNotNull(dev.colmenide.app.teclas.ReceptorAtajos.receptor)
+        compose.runOnIdle { org.junit.Assert.assertTrue(receptor(dev.colmenide.app.teclas.AtajoGlobal.SIMBOLOS_PROYECTO)) }
+        try {
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("función · otro.py:5", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            throw AssertionError("ayuda=${vm.ayuda.value?.estado?.value} motor=${vm.ayuda.value?.motor?.value} " + compose.onAllNodes(androidx.compose.ui.test.isDialog()).fetchSemanticsNodes().size + " " +
+                compose.onRoot().printToString().take(1500))
+        }
+        compose.onNodeWithText("saludar").performClick()
+        val limite2 = System.currentTimeMillis() + 5_000
+        while (vm.pestanas.value.activa != "demo/otro.py") {
+            check(System.currentTimeMillis() < limite2) { "pestanas=${vm.pestanas.value} aviso=${vm.aviso.value}" }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        compose.waitForIdle()
+        // Usos del símbolo: lista de sitios en el proyecto.
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        compose.onNodeWithText("Buscar usos", substring = true).performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Usos de", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("2 usos en 2 archivos.").assertExists()
     }
 
     @Test fun la_x_cierra_el_panel_de_terminal() {

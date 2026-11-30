@@ -234,6 +234,21 @@ class EspacioViewModelTest {
         assertTrue(vm.reemplazarEnProyecto("(a)", "\\2", dev.colmenide.app.archivos.OpcionesBusqueda(regex = true)).isFailure)
     }
 
+    @Test fun test_aplicar_cambios_a_archivos_cerrados() = runBlocking<Unit> {
+        val vm = vm()
+        vm.abrirProyecto("p")
+        val e = { n: String -> listOf(dev.colmenide.app.lsp.EdicionTexto(0, 0, 0, 1, n)) }
+        val r = vm.aplicarCambiosProyecto(
+            mapOf("p/a.py" to e("z"), "p/b.py" to e("y"), "p/src/c.py" to e("w")),
+            abierto = { it == "p/a.py" },
+        )
+        assertEquals(2, r.getOrThrow())
+        assertEquals("a = 1\n", File(puente.raiz, "p/a.py").readText()) // la abierta la cambia el editor, no el disco
+        assertEquals("y = 1\n", File(puente.raiz, "p/b.py").readText())
+        assertEquals("w = 1\n", File(puente.raiz, "p/src/c.py").readText())
+        assertTrue(vm.aplicarCambiosProyecto(mapOf("p/nada.py" to e("q")), abierto = { false }).isFailure)
+    }
+
     @Test fun test_existe_archivo() = runBlocking<Unit> {
         val vm = vm()
         vm.abrirProyecto("p")

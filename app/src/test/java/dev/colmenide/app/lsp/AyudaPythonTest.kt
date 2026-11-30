@@ -452,4 +452,22 @@ class AyudaPythonTest {
         assertEquals(1, f.activo)
         assertNull(ayuda.firma("p/a.txt", 0, 0))
     }
+
+    @Test fun test_usos_renombrar_y_simbolos_del_proyecto() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        // Los usos fuera del proyecto (la librería) no se ofrecen.
+        assertEquals(listOf(Ubicacion.EnProyecto("p/a.py", 0, 0), Ubicacion.EnProyecto("p/otro.py", 2, 4)), ayuda.usos("p/a.py", 0, 0))
+        val cambios = ayuda.renombrar("p/a.py", 0, 0, "total")!!
+        assertEquals(setOf("p/a.py", "p/otro.py"), cambios.keys)
+        assertEquals(listOf(EdicionTexto(0, 0, 0, 1, "total")), cambios.getValue("p/a.py"))
+        assertEquals(listOf(EdicionTexto(2, 4, 2, 5, "total")), cambios.getValue("p/otro.py"))
+        assertEquals(
+            listOf(SimboloProyecto("saludar", "función", "p/otro.py", 4, 4, "modulo")),
+            ayuda.simbolosProyecto("salu"),
+        )
+        assertNull(ayuda.renombrar("p/a.txt", 0, 0, "x"))
+    }
 }

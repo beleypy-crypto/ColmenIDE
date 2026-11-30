@@ -55,3 +55,27 @@ fun elegirSugerencia(editor: CodeEditor, s: Sugerencia, prefijo: Int) {
     val posicion = texto.indexer.getCharPosition(cursorFinal.coerceIn(0, texto.length))
     editor.setSelection(posicion.line, posicion.column)
 }
+
+/** Aplica [ediciones] a un [texto] que no está en el editor (un archivo cerrado). Mismas reglas que [aplicarEdiciones]. */
+fun aplicarEnTexto(texto: String, ediciones: List<EdicionTexto>): String {
+    if (ediciones.isEmpty()) return texto
+    val inicios = mutableListOf(0)
+    texto.forEachIndexed { i, c -> if (c == '\n') inicios += i + 1 }
+    fun indice(linea: Int, columna: Int): Int {
+        if (linea >= inicios.size) return texto.length
+        val l = linea.coerceAtLeast(0)
+        val finLinea = if (l + 1 < inicios.size) inicios[l + 1] - 1 else texto.length
+        // El «\r» de un salto de Windows no es una columna.
+        val sinCr = if (finLinea > inicios[l] && texto[finLinea - 1] == '\r') finLinea - 1 else finLinea
+        return (inicios[l] + columna.coerceAtLeast(0)).coerceAtMost(sinCr)
+    }
+    val resultado = StringBuilder(texto)
+    ediciones
+        .map { e ->
+            val a = indice(e.linea, e.columna)
+            Triple(a, indice(e.lineaFin, e.columnaFin).coerceAtLeast(a), e.texto)
+        }
+        .sortedWith(compareByDescending<Triple<Int, Int, String>> { it.first }.thenByDescending { it.second })
+        .forEach { (a, b, t) -> resultado.replace(a, b, t) }
+    return resultado.toString()
+}

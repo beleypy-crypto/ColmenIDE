@@ -352,6 +352,24 @@ class EspacioViewModel(
             Result.failure(IllegalStateException("No se pudo escribir en la memoria del teléfono (¿está llena?)."))
         }
 
+    /**
+     * Aplica los [cambios] de un renombrado a los archivos que no están abiertos en el editor (los
+     * abiertos los cambia el editor, para poder deshacer). Devuelve cuántos archivos escribió; si
+     * alguno falla, nada queda a medias en el que falló (cada escritura es atómica).
+     */
+    suspend fun aplicarCambiosProyecto(cambios: Map<String, List<dev.colmenide.app.lsp.EdicionTexto>>, abierto: (String) -> Boolean): Result<Int> =
+        paraDialogo {
+            var escritos = 0
+            for ((ruta, ediciones) in cambios) {
+                if (abierto(ruta)) continue
+                val leido = archivos.leer(ruta)
+                val texto = leido.texto ?: continue
+                archivos.escribir(ruta, dev.colmenide.app.editor.aplicarEnTexto(texto, ediciones), leido.modificado)
+                escritos++
+            }
+            escritos
+        }
+
     /** Si [ruta] es un archivo que existe (sin recorrer todo el proyecto). */
     suspend fun existeArchivo(ruta: String): Boolean {
         val padre = ruta.substringBeforeLast('/', "")
