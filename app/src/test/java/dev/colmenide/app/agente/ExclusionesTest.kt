@@ -10,7 +10,8 @@ class ExclusionesTest {
     @Test fun test_secretos() {
         listOf(".env", ".env.local", "config/.env.production", "id_rsa", "id_rsa.pub", "id_ed25519", "clave.pem", "tls/server.key",
             "firma.jks", "mi.keystore", "cert.p12", "cert.pfx", "credentials.json", "aws/credentials", "secrets.yaml", "secrets/db.txt",
-            ".npmrc", ".pypirc", ".netrc", "service-account.json", "api.secret").forEach {
+            ".npmrc", ".pypirc", ".netrc", "service-account.json", "api.secret",
+            "prod.env", ".envrc", "secret.yaml", "client_secret_123.json", "app/google-services.json", "local.properties", "keystore.properties", "infra/prod.tfvars", "terraform.tfstate", "GoogleService-Info.plist").forEach {
             assertEquals("$it debería ser secreto", MotivoExclusion.SECRETO, Exclusiones.motivo(it, null))
         }
     }
@@ -75,5 +76,15 @@ class ExclusionesTest {
 
     @Test fun test_un_secreto_gana_aunque_git_no_lo_ignore() {
         assertEquals(MotivoExclusion.SECRETO, Exclusiones.motivo(".env", ReglasGitignore.desde("")))
+    }
+
+    @Test fun test_gitignore_con_negacion_de_clase_y_patrones_hostiles() {
+        val g = ReglasGitignore.desde("[!a]bc.txt")
+        assertTrue(g.ignora("xbc.txt"))
+        assertFalse(g.ignora("abc.txt"))
+        val inicio = System.currentTimeMillis()
+        val hostil = ReglasGitignore.desde("**/**/**/**/**/**/**/**/**/**/zzz")
+        hostil.ignora("a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z/no.txt")
+        assertTrue(System.currentTimeMillis() - inicio < 2_000)
     }
 }

@@ -1,11 +1,11 @@
 package dev.colmenide.app.agente
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -100,9 +100,8 @@ class ClienteIAHttp(
         val llamada = http.newBuilder().readTimeout(30, TimeUnit.SECONDS).build().newCall(peticion("/models").get().build())
         val cuerpo = try {
             llamada.execute().use { r ->
-                val texto = r.body.string()
-                if (!r.isSuccessful) throw errorHttp(r.code, texto)
-                texto
+                if (!r.isSuccessful) throw errorHttp(r.code, r.peekBody(16_384).string())
+                r.body.string()
             }
         } catch (e: IOException) {
             throw errorRed(e)
@@ -135,7 +134,7 @@ class ClienteIAHttp(
         )
     }
 
-    override fun conversar(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?): Flow<EventoIA> = flow {
+    override fun conversar(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?): Flow<EventoIA> = channelFlow {
         val cuerpo = buildJsonObject {
             put("model", modelo.id)
             put("stream", true)
@@ -155,56 +154,65 @@ class ClienteIAHttp(
             peticion("/chat/completions").header("Accept", "text/event-stream")
                 .post(cuerpo.toString().toRequestBody("application/json".toMediaType())).build(),
         )
-        // Si quien escucha se va, la conexión se cierra enseguida (también si está esperando datos).
-        val cierre = currentCoroutineContext()[Job]?.invokeOnCompletion { llamada.cancel() }
-        try {
-            val r = try {
-                llamada.execute()
-            } catch (e: IOException) {
-                throw if (llamada.isCanceled()) kotlinx.coroutines.CancellationException("cancelado") else errorRed(e)
+        // La lectura bloquea el hilo mientras el servidor calla; por eso se hace en otra corrutina y esta, que sí
+        // se entera al instante de que quien escucha se fue, cierra la conexión (eso desbloquea la lectura).
+        launch(Dispatchers.IO) {
+            try {
+                leer(llamada) { send(it) }
+            } finally {
+                close()
             }
-            r.use {
-                if (!it.isSuccessful) throw errorHttp(it.code, it.body.string())
-                val tipoContenido = it.header("Content-Type").orEmpty()
-                if ("json" in tipoContenido && "event-stream" !in tipoContenido) {
-                    // Un proveedor que ignora «stream»: toda la respuesta llega de golpe.
-                    val o = runCatching { JSON.parseToJsonElement(it.body.string()).jsonObject }.getOrNull()
-                    val msg = o?.get("choices")?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-                    if (!msg.isNullOrEmpty()) emit(EventoIA.Texto(msg))
-                    emit(EventoIA.Fin("stop", null, null))
-                    return@flow
-                }
-                var motivo: String? = null
-                var entrada: Int? = null
-                var salida: Int? = null
-                val fuente = it.body.source()
-                try {
-                    while (true) {
-                        val linea = fuente.readUtf8Line() ?: break
-                        if (!linea.startsWith("data:")) continue // comentarios («: PROCESSING») y líneas vacías
-                        val dato = linea.removePrefix("data:").trim()
-                        if (dato == "[DONE]") break
-                        val o = runCatching { JSON.parseToJsonElement(dato).jsonObject }.getOrNull() ?: continue
-                        o["error"]?.let { e ->
-                            val m = (e as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: e.toString()
-                            throw ErrorIA(TipoError.OTRO, "${proveedor.nombre} avisó de un error: ${limpiar(m)}")
-                        }
-                        val eleccion = o["choices"]?.jsonArray?.firstOrNull()?.jsonObject
-                        val texto = (eleccion?.get("delta") as? JsonObject)?.get("content")?.takeIf { c -> c !is JsonNull }?.jsonPrimitive?.contentOrNull
-                        if (!texto.isNullOrEmpty()) emit(EventoIA.Texto(texto))
-                        eleccion?.get("finish_reason")?.takeIf { f -> f !is JsonNull }?.jsonPrimitive?.contentOrNull?.let { f -> motivo = f }
-                        (o["usage"] as? JsonObject)?.let { u ->
-                            entrada = u["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: entrada
-                            salida = u["completion_tokens"]?.jsonPrimitive?.intOrNull ?: salida
-                        }
-                    }
-                } catch (e: IOException) {
-                    throw if (llamada.isCanceled()) kotlinx.coroutines.CancellationException("cancelado") else errorRed(e)
-                }
-                emit(EventoIA.Fin(motivo, entrada, salida))
-            }
-        } finally {
-            cierre?.dispose()
         }
-    }.flowOn(Dispatchers.IO)
+        awaitClose { llamada.cancel() }
+    }
+
+    private suspend fun leer(llamada: okhttp3.Call, emitir: suspend (EventoIA) -> Unit) {
+        val r = try {
+            llamada.execute()
+        } catch (e: IOException) {
+            throw if (llamada.isCanceled()) CancellationException("cancelado") else errorRed(e)
+        }
+        r.use {
+            if (!it.isSuccessful) throw errorHttp(it.code, it.peekBody(16_384).string())
+            val tipoContenido = it.header("Content-Type").orEmpty()
+            if ("json" in tipoContenido && "event-stream" !in tipoContenido) {
+                // Un proveedor que ignora «stream»: toda la respuesta llega de golpe.
+                val texto = it.peekBody(2_000_000).string()
+                val o = runCatching { JSON.parseToJsonElement(texto).jsonObject }.getOrNull()
+                if (o?.get("error").let { e -> e != null && e !is JsonNull }) throw errorHttp(200, texto)
+                val msg = ((o?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject)?.let { c -> (c["message"] as? JsonObject)?.get("content") as? JsonPrimitive }?.contentOrNull
+                if (!msg.isNullOrEmpty()) emitir(EventoIA.Texto(msg))
+                emitir(EventoIA.Fin("stop", null, null))
+                return
+            }
+            var motivo: String? = null
+            var entrada: Int? = null
+            var salida: Int? = null
+            val fuente = it.body.source()
+            try {
+                while (true) {
+                    val linea = fuente.readUtf8Line() ?: break
+                    if (!linea.startsWith("data:")) continue // comentarios («: PROCESSING») y líneas vacías
+                    val dato = linea.removePrefix("data:").trim()
+                    if (dato == "[DONE]") break
+                    val o = runCatching { JSON.parseToJsonElement(dato).jsonObject }.getOrNull() ?: continue
+                    o["error"]?.takeIf { e -> e !is JsonNull }?.let { e ->
+                        val m = (e as? JsonObject)?.get("message")?.let { x -> (x as? JsonPrimitive)?.contentOrNull } ?: e.toString()
+                        throw ErrorIA(TipoError.OTRO, "${proveedor.nombre} avisó de un error: ${limpiar(m)}")
+                    }
+                    val eleccion = (o["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+                    val texto = ((eleccion?.get("delta") as? JsonObject)?.get("content") as? JsonPrimitive)?.takeIf { c -> c !is JsonNull }?.contentOrNull
+                    if (!texto.isNullOrEmpty()) emitir(EventoIA.Texto(texto))
+                    (eleccion?.get("finish_reason") as? JsonPrimitive)?.takeIf { f -> f !is JsonNull }?.contentOrNull?.let { f -> motivo = f }
+                    (o["usage"] as? JsonObject)?.let { u ->
+                        entrada = (u["prompt_tokens"] as? JsonPrimitive)?.intOrNull ?: entrada
+                        salida = (u["completion_tokens"] as? JsonPrimitive)?.intOrNull ?: salida
+                    }
+                }
+            } catch (e: IOException) {
+                throw if (llamada.isCanceled()) CancellationException("cancelado") else errorRed(e)
+            }
+            emitir(EventoIA.Fin(motivo, entrada, salida))
+        }
+    }
 }

@@ -162,6 +162,7 @@ private fun BloqueCodigo(b: Bloque.Codigo, tokenizador: Tokenizador, tema: TemaC
     val normal = Color(tema.primerPlano)
     // Primero se ve el código sin color; el coloreado llega cuando está listo (así el chat no se atasca).
     val resaltado by produceState<List<List<TrozoCodigo>>?>(null, b.codigo, b.lenguaje, tema) {
+        kotlinx.coroutines.delay(150) // mientras llega la respuesta el bloque cambia sin parar: solo se colorea cuando se calma
         value = withContext(Dispatchers.Default) { resaltarCodigo(b.codigo, b.lenguaje, tokenizador, tema) }
     }
     val texto = remember(resaltado, b.codigo, normal) {

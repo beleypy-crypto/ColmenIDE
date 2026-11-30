@@ -33,7 +33,7 @@ private fun ayudaClave(p: Proveedor) = when (p.tipo) {
     TipoProveedor.OPENROUTER -> "Consigue una clave en openrouter.ai/keys"
     TipoProveedor.NVIDIA -> "Consigue una clave en build.nvidia.com (empieza por «nvapi-»)"
     TipoProveedor.OPENAI -> "Consigue una clave en platform.openai.com/api-keys"
-    TipoProveedor.PERSONALIZADO -> "Sirve cualquier servicio compatible con OpenAI (Groq, DeepSeek, Ollama en tu red…). La clave es opcional."
+    TipoProveedor.PERSONALIZADO -> "Sirve cualquier servicio compatible con OpenAI (Groq, DeepSeek…). Debe empezar por https:// (http solo para localhost, p. ej. Ollama en este teléfono). La clave es opcional."
 }
 
 /** Elegir proveedor, guardar su clave (cifrada en el teléfono) y fijar el límite de tokens por consulta. */

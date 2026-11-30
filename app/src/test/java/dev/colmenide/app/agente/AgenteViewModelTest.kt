@@ -82,6 +82,7 @@ class AgenteViewModelTest {
     private var seleccion: Seleccionado? = null
     private var abiertos = listOf<String>()
     private var gitignore: ReglasGitignore? = null
+    private var bloqueoLectura: CompletableDeferred<Unit>? = null
 
     @Before fun preparar() {
         principal = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -108,7 +109,7 @@ class AgenteViewModelTest {
             sesiones = sesiones,
             fabrica = { _, _ -> cliente },
             indice = { archivos.keys.toList() },
-            leerArchivo = { r -> leidos += r; archivos[r] },
+            leerArchivo = { r -> leidos += r; bloqueoLectura?.await(); archivos[r] },
             gitignore = { gitignore },
             enlace = EnlaceEditor().apply { seleccion = { this@AgenteViewModelTest.seleccion }; abiertos = { this@AgenteViewModelTest.abiertos } },
         ),
@@ -444,5 +445,85 @@ class AgenteViewModelTest {
         assertNotNull(vm.indice.value.firstOrNull { it == "main.py" })
         abiertos = listOf("main.py")
         assertEquals("main.py", (vm.sugerir("").first() as Sugerencia.Ruta).ruta)
+    }
+
+    @Test fun test_enviar_dice_si_acepto_el_texto() = runBlocking<Unit> {
+        val sinModelo = crear()
+        esperar("modelos") { sinModelo.ui.value.modelos.isNotEmpty() }
+        assertFalse(sinModelo.enviar("hola"))                 // falta elegir modelo: la pregunta no debe borrarse
+        assertFalse(sinModelo.enviar("   "))
+        sinModelo.elegirModelo("m-chat")
+        assertTrue(sinModelo.enviar("hola"))
+        assertFalse(sinModelo.enviar("otra a la vez"))        // ya está respondiendo
+        claves.borrar("openrouter")
+        val sinClave = crear()
+        assertFalse(sinClave.enviar("hola"))
+    }
+
+    @Test fun test_cancelar_la_confirmacion_devuelve_la_pregunta() = runBlocking<Unit> {
+        listOf("a", "b", "c", "d").forEach { archivos["$it.py"] = "x = 1" }
+        val vm = crear()
+        listo(vm)
+        assertTrue(vm.enviar("mira @a.py @b.py @c.py @d.py"))
+        esperar("pendiente") { vm.ui.value.confirmar != null }
+        assertEquals("mira @a.py @b.py @c.py @d.py", vm.cancelarEnvio())
+        assertNull(vm.cancelarEnvio())
+    }
+
+    @Test fun test_reintentar_y_cancelar_la_confirmacion_no_pierde_la_pregunta() = runBlocking<Unit> {
+        listOf("a", "b", "c", "d").forEach { archivos["$it.py"] = "x = 1" }
+        cliente.errorAlFinal = ErrorIA(TipoError.RED, "Sin conexión")
+        cliente.respuesta = emptyList()
+        val vm = crear()
+        listo(vm)
+        vm.enviar("mira @a.py @b.py @c.py @d.py")
+        esperar("pendiente") { vm.ui.value.confirmar != null }
+        vm.confirmarEnvio()
+        esperar("error") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.lastOrNull()?.error == true }
+        vm.reintentar()
+        esperar("pendiente otra vez") { vm.ui.value.confirmar != null }
+        vm.cancelarEnvio()
+        assertEquals(listOf("user", "assistant"), vm.ui.value.sesion.mensajes.map { it.rol })
+        assertEquals("mira @a.py @b.py @c.py @d.py", vm.ui.value.sesion.mensajes.first().texto)
+    }
+
+    @Test fun test_si_el_proveedor_cambia_mientras_se_confirma_el_chat_no_se_bloquea() = runBlocking<Unit> {
+        listOf("a", "b", "c", "d").forEach { archivos["$it.py"] = "x = 1" }
+        val vm = crear()
+        listo(vm)
+        vm.enviar("mira @a.py @b.py @c.py @d.py")
+        esperar("pendiente") { vm.ui.value.confirmar != null }
+        vm.cambiarProveedor("personalizado")                  // sin dirección: ya no hay proveedor
+        vm.confirmarEnvio()
+        esperar("libre") { !vm.ui.value.enCurso }
+        assertNotNull(vm.ui.value.aviso)
+        assertTrue(cliente.llamadas.isEmpty())
+    }
+
+    @Test fun test_detener_mientras_se_leen_los_archivos_cancela_el_envio() = runBlocking<Unit> {
+        bloqueoLectura = CompletableDeferred()
+        val vm = crear()
+        listo(vm)
+        vm.enviar("mira @main.py")
+        esperar("leyendo") { vm.ui.value.enCurso && leidos.isNotEmpty() }
+        vm.detener()
+        esperar("libre") { !vm.ui.value.enCurso }
+        bloqueoLectura!!.complete(Unit)
+        delay(200)
+        assertTrue(cliente.llamadas.isEmpty())
+        assertTrue(vm.ui.value.sesion.mensajes.isEmpty())
+    }
+
+    @Test fun test_renombrar_mientras_responde_no_se_pierde() = runBlocking<Unit> {
+        cliente.esperar = CompletableDeferred()
+        val vm = crear()
+        listo(vm)
+        vm.enviar("hola")
+        esperar("parcial") { vm.ui.value.respuesta == "Hola" }
+        vm.renombrarSesion(vm.ui.value.sesion.id, "Mi título")
+        cliente.esperar!!.complete(Unit)
+        esperar("fin") { !vm.ui.value.enCurso }
+        assertEquals("Mi título", vm.ui.value.sesion.titulo)
+        assertEquals("Mi título", sesiones.leer("demo", vm.ui.value.sesion.id)!!.titulo)
     }
 }

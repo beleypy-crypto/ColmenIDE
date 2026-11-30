@@ -3,6 +3,7 @@ package dev.colmenide.app.agente
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,7 +59,7 @@ data class UiAgente(
 
 /** El chat de ColmenAgent de un proyecto: modelos, conversaciones, archivos que se adjuntan y la respuesta en streaming. */
 class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
-    private class Pendiente(val texto: String, val menciones: List<Mencion>, val plan: PlanContexto)
+    private class Pendiente(val texto: String, val menciones: List<Mencion>, val plan: PlanContexto, val recortarDesde: Int?)
 
     private val _ui = MutableStateFlow(inicial())
     val ui: StateFlow<UiAgente> = _ui.asStateFlow()
@@ -240,52 +241,61 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
 
     // ---------- Enviar ----------
 
-    fun enviar(texto: String) {
-        val t = texto.trim()
-        val u = _ui.value
-        if (t.isEmpty() || u.enCurso || u.confirmar != null) return
-        viewModelScope.launch { preparar(t) }
+    /** Lo que impide enviar ahora, o `null` si se puede. */
+    private fun problemaParaEnviar(u: UiAgente): String? {
+        val proveedor = u.proveedor ?: return "Escribe la dirección del proveedor en la configuración de ColmenAgent."
+        if (!puedeUsarse(u)) return "Falta la clave de ${proveedor.nombre}. Añádela en la configuración de ColmenAgent."
+        if (u.modeloId == null) return "Elige un modelo antes de preguntar."
+        return null
     }
 
-    private suspend fun preparar(texto: String) {
+    /** `true` si se aceptó la pregunta (la pantalla puede vaciar la caja); `false` si no se pudo y el texto debe quedarse. */
+    fun enviar(texto: String): Boolean {
+        val t = texto.trim()
         val u = _ui.value
-        val proveedor = u.proveedor
-        if (proveedor == null) return avisar("Escribe la dirección del proveedor en la configuración de ColmenAgent.")
-        if (!puedeUsarse(u)) return avisar("Falta la clave de ${proveedor.nombre}. Añádela en la configuración de ColmenAgent.")
-        if (u.modeloId == null) return avisar("Elige un modelo antes de preguntar.")
+        if (t.isEmpty() || u.enCurso || u.confirmar != null) return false
+        problemaParaEnviar(u)?.let { avisar(it); return false }
         _ui.update { it.copy(enCurso = true, aviso = null) } // se marca ya: leer archivos tarda y no debe poder enviarse otra a la vez
-        val plan: PlanContexto
-        val menciones: List<Mencion>
+        trabajo = viewModelScope.launch { preparar(t, recortarDesde = null) }
+        return true
+    }
+
+    private suspend fun preparar(texto: String, recortarDesde: Int?) {
+        val u = _ui.value
         try {
             val indice = runCatching { entorno.indice() }.getOrNull()?.also { _indice.value = it } ?: _indice.value
-            menciones = extraerMenciones(texto, indice)
-            plan = if (menciones.isEmpty()) PlanContexto(emptyList(), emptyList(), 0, false)
-            else planificarContexto(menciones, indice, u.topeTokens, runCatching { entorno.gitignore() }.getOrNull(), entorno.enlace.seleccion(), entorno.leerArchivo)
+            val menciones = extraerMenciones(texto, indice)
+            val plan = if (menciones.isEmpty()) PlanContexto(emptyList(), emptyList(), 0, false)
+            else withContext(Dispatchers.Default) {
+                planificarContexto(menciones, indice, u.topeTokens, runCatching { entorno.gitignore() }.getOrNull(), entorno.enlace.seleccion(), entorno.leerArchivo)
+            }
+            if (plan.requiereConfirmacion) {
+                pendiente = Pendiente(texto, menciones, plan, recortarDesde)
+                _ui.update { it.copy(enCurso = false, confirmar = plan) }
+                return
+            }
+            lanzar(texto, menciones, plan, recortarDesde)
         } catch (e: CancellationException) {
             _ui.update { it.copy(enCurso = false) }
             throw e
         } catch (e: Exception) {
             _ui.update { it.copy(enCurso = false, aviso = "No se pudieron leer los archivos del proyecto.") }
-            return
         }
-        if (plan.requiereConfirmacion) {
-            pendiente = Pendiente(texto, menciones, plan)
-            _ui.update { it.copy(enCurso = false, confirmar = plan) }
-            return
-        }
-        lanzar(texto, menciones, plan)
     }
 
     fun confirmarEnvio() {
         val p = pendiente ?: return
         pendiente = null
         _ui.update { it.copy(confirmar = null, enCurso = true) }
-        lanzar(p.texto, p.menciones, p.plan)
+        lanzar(p.texto, p.menciones, p.plan, p.recortarDesde)
     }
 
-    fun cancelarEnvio() {
+    /** Descarta el envío pendiente y devuelve la pregunta para que no se pierda. */
+    fun cancelarEnvio(): String? {
+        val p = pendiente
         pendiente = null
         _ui.update { it.copy(confirmar = null) }
+        return p?.texto
     }
 
     private fun nombresDe(menciones: List<Mencion>) = menciones.map {
@@ -296,11 +306,15 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         }
     }
 
-    private fun lanzar(texto: String, menciones: List<Mencion>, plan: PlanContexto) {
+    private fun lanzar(texto: String, menciones: List<Mencion>, plan: PlanContexto, recortarDesde: Int? = null) {
         val u = _ui.value
-        val proveedor = u.proveedor ?: return
-        val modelo = u.modelo ?: return
-        val antes = u.sesion
+        val proveedor = u.proveedor
+        val modelo = u.modelo
+        if (proveedor == null || modelo == null || !puedeUsarse(u)) { // pudo cambiar la configuración mientras se confirmaba
+            _ui.update { it.copy(enCurso = false, aviso = problemaParaEnviar(u) ?: "Revisa la configuración de ColmenAgent.") }
+            return
+        }
+        val antes = if (recortarDesde != null) u.sesion.copy(mensajes = u.sesion.mensajes.take(recortarDesde)) else u.sesion
         val titulo = if (antes.mensajes.isEmpty()) tituloDe(texto) else antes.titulo
         val conPregunta = antes.copy(
             titulo = titulo,
@@ -339,7 +353,8 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
             if (texto.isNotBlank()) add(MensajeChat("assistant", texto, archivosLeidos = plan.archivos.size.takeIf { it > 0 }))
             if (error != null) add(MensajeChat("assistant", error, error = true))
         }
-        val s = base.copy(mensajes = base.mensajes + nuevos, actualizada = System.currentTimeMillis())
+        val titulo = entorno.sesiones.leer(entorno.proyecto, base.id)?.titulo ?: base.titulo // por si se renombró mientras respondía
+        val s = base.copy(titulo = titulo, mensajes = base.mensajes + nuevos, actualizada = System.currentTimeMillis())
         guardarSesion(s)
         _ui.update { it.copy(respuesta = null, enCurso = false) }
     }
@@ -349,7 +364,7 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         trabajo?.cancel()
     }
 
-    /** Repite la última pregunta (tras un error o una respuesta que no gustó). */
+    /** Repite la última pregunta (tras un error o una respuesta que no gustó); el historial solo cambia al enviarla. */
     fun reintentar() {
         val u = _ui.value
         if (u.enCurso || u.confirmar != null) return
@@ -357,7 +372,8 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         val idx = mensajes.indexOfLast { it.rol == "user" }
         if (idx < 0) return
         val texto = mensajes[idx].texto
-        guardarSesion(u.sesion.copy(mensajes = mensajes.take(idx)))
-        viewModelScope.launch { preparar(texto) }
+        problemaParaEnviar(u)?.let { avisar(it); return }
+        _ui.update { it.copy(enCurso = true, aviso = null) }
+        trabajo = viewModelScope.launch { preparar(texto, recortarDesde = idx) }
     }
 }

@@ -32,9 +32,9 @@ object Exclusiones {
 
     private val nombresGenerados = setOf("package-lock.json", "pnpm-lock.yaml", "yarn.lock", "poetry.lock", "uv.lock", "cargo.lock", "gradle.lockfile")
 
-    private val extensionesSecretas = setOf("pem", "key", "p12", "pfx", "jks", "keystore", "secret", "gpg", "asc", "ppk")
+    private val extensionesSecretas = setOf("pem", "key", "p12", "pfx", "jks", "keystore", "secret", "gpg", "asc", "ppk", "env", "tfvars", "tfstate", "kdbx", "mobileprovision")
 
-    private val nombresSecretos = setOf(".npmrc", ".pypirc", ".netrc", ".git-credentials", ".htpasswd")
+    private val nombresSecretos = setOf(".npmrc", ".pypirc", ".netrc", ".git-credentials", ".htpasswd", ".envrc", "google-services.json", "googleservice-info.plist", "local.properties", "keystore.properties", "signing.properties")
 
     /** `.env` y variantes (`.env.local`, `.env.production`), pero no las plantillas públicas. */
     private fun esEnv(nombre: String): Boolean {
@@ -47,7 +47,7 @@ object Exclusiones {
         val nombre = ruta.substringAfterLast('/').lowercase()
         if (esEnv(nombre) || nombre in nombresSecretos) return true
         if (nombre.startsWith("id_rsa") || nombre.startsWith("id_ed25519") || nombre.startsWith("id_ecdsa") || nombre.startsWith("id_dsa")) return true
-        if (nombre.startsWith("credentials") || nombre.startsWith("secrets") || nombre.startsWith("service-account")) return true
+        if (nombre.startsWith("credentials") || nombre.startsWith("secret") || nombre.startsWith("client_secret") || nombre.startsWith("service-account")) return true
         if ('.' in nombre && nombre.substringAfterLast('.') in extensionesSecretas) return true
         // Archivos dentro de una carpeta «secrets/» o «.ssh/», «.aws/»
         return ruta.lowercase().split('/').dropLast(1).any { it == "secrets" || it == ".ssh" || it == ".aws" || it == ".gnupg" }
@@ -118,7 +118,9 @@ class ReglasGitignore private constructor(private val reglas: List<Regla>) {
             return runCatching { Regla(Regex(completo), negada, soloCarpeta) }.getOrNull()
         }
 
-        private fun aRegex(glob: String): String {
+        private fun aRegex(entrada: String): String {
+            var glob = entrada
+            while ("**/**/" in glob) glob = glob.replace("**/**/", "**/") // varios seguidos solo hacen lento el casado
             val sb = StringBuilder()
             var i = 0
             while (i < glob.length) {
@@ -130,7 +132,11 @@ class ReglasGitignore private constructor(private val reglas: List<Regla>) {
                     c == '?' -> sb.append("[^/]")
                     c == '[' -> {
                         val fin = glob.indexOf(']', i + 1)
-                        if (fin < 0) sb.append("\\[") else { sb.append(glob.substring(i, fin + 1).replace("\\", "\\\\")); i = fin }
+                        if (fin < 0) sb.append("\\[") else {
+                            val clase = glob.substring(i + 1, fin).replace("\\", "\\\\").replace("[", "\\[")
+                            sb.append("[").append(if (clase.startsWith("!")) "^" + clase.drop(1) else clase).append("]")
+                            i = fin
+                        }
                     }
                     c == '\\' && i + 1 < glob.length -> { sb.append(Regex.escape(glob[i + 1].toString())); i++ }
                     else -> sb.append(Regex.escape(c.toString()))

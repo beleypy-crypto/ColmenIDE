@@ -58,7 +58,9 @@ class AjustesIA(private val almacen: Almacen) {
 
     private fun urlValida(texto: String): String {
         val t = texto.trim().trimEnd('/')
-        return if (t.startsWith("http://") || t.startsWith("https://")) t else ""
+        // El tráfico sin cifrar solo se permite dentro del teléfono (lo bloquea Android hacia la red).
+        val local = t.startsWith("http://localhost") || t.startsWith("http://127.0.0.1")
+        return if (t.startsWith("https://") || local) t else ""
     }
 
     companion object {

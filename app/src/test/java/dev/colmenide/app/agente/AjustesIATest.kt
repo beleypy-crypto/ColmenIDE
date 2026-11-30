@@ -80,14 +80,14 @@ class AjustesIATest {
         a.cambiarModelo("nvidia", "meta/llama-3.1-70b-instruct")
         a.cambiarModelo("openai", "gpt-5")
         a.cambiarEsfuerzo(Esfuerzo.ALTO)
-        a.cambiarUrlPersonalizada("http://192.168.1.5:11434/v1/")
+        a.cambiarUrlPersonalizada("https://mi-servidor.ejemplo.com/v1/")
         a.cambiarTope(60_000)
         val b = AjustesIA(almacen)
         assertEquals("nvidia", b.proveedorId.value)
         assertEquals("meta/llama-3.1-70b-instruct", b.modeloDe("nvidia"))
         assertEquals("gpt-5", b.modeloDe("openai"))
         assertEquals(Esfuerzo.ALTO, b.esfuerzo.value)
-        assertEquals("http://192.168.1.5:11434/v1", b.urlPersonalizada.value)
+        assertEquals("https://mi-servidor.ejemplo.com/v1", b.urlPersonalizada.value)
         assertEquals(60_000, b.topeTokens.value)
     }
 
@@ -126,5 +126,15 @@ class AjustesIATest {
         assertEquals("", a.urlPersonalizada.value)
         a.cambiarUrlPersonalizada("https://api.groq.com/openai/v1")
         assertEquals("https://api.groq.com/openai/v1", a.urlPersonalizada.value)
+    }
+
+    @Test fun test_http_sin_cifrar_solo_en_este_telefono() {
+        val a = AjustesIA(almacen)
+        a.cambiarUrlPersonalizada("http://192.168.1.5:11434/v1")
+        assertEquals("", a.urlPersonalizada.value)           // Android bloquea el tráfico sin cifrar hacia la red
+        a.cambiarUrlPersonalizada("http://localhost:11434/v1/")
+        assertEquals("http://localhost:11434/v1", a.urlPersonalizada.value)
+        a.cambiarUrlPersonalizada("http://127.0.0.1:8080/v1")
+        assertEquals("http://127.0.0.1:8080/v1", a.urlPersonalizada.value)
     }
 }

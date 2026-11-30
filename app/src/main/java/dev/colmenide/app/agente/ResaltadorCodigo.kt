@@ -186,6 +186,8 @@ private fun unir(trozos: List<TrozoCodigo>): List<TrozoCodigo> {
 
 /** Tokeniza con las gramáticas TextMate que ya usa el editor (Sora/tm4e). */
 class TokenizadorTextMate(private val contexto: Context) : Tokenizador {
+    // Una sola tokenización a la vez: así no se acumulan en el grupo de hilos cuando llegan trozos rápido.
+    @Synchronized
     override fun lineas(codigo: String, lenguaje: String?): List<List<Token>>? {
         val alcance = alcanceDeLenguaje(lenguaje) ?: return null
         RegistroTextMate.asegurar(contexto)

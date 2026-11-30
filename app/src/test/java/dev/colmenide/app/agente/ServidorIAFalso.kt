@@ -57,5 +57,14 @@ class ServidorIAFalso : AutoCloseable {
         }
     }
 
+    /** Abre el streaming y se queda callado [ms] milisegundos (un modelo que «piensa» sin mandar nada). */
+    fun silencioso(ruta: String, ms: Long) = responder(ruta) { e, _ ->
+        e.responseHeaders.add("Content-Type", "text/event-stream")
+        e.sendResponseHeaders(200, 0)
+        e.responseBody.write(": PROCESSING\n\n".toByteArray())
+        e.responseBody.flush()
+        Thread.sleep(ms)
+    }
+
     override fun close() = servidor.stop(0)
 }

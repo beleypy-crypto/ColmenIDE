@@ -230,9 +230,9 @@ fun PantallaEspacio(
                             claves = app.clavesIA,
                             sesiones = app.sesionesIA,
                             fabrica = { p, clave -> ClienteIAHttp(p, p.urlBase, clave) },
-                            indice = { vm.indiceRelativo() },
-                            leerArchivo = { vm.leerParaAgente(it) },
-                            gitignore = { vm.gitignoreDelProyecto() },
+                            indice = { if (vm.proyecto.value == proyecto) vm.indiceRelativo() else emptyList() },
+                            leerArchivo = { if (vm.proyecto.value == proyecto) vm.leerParaAgente(it) else null },
+                            gitignore = { if (vm.proyecto.value == proyecto) vm.gitignoreDelProyecto() else null },
                         ),
                     )
                 }

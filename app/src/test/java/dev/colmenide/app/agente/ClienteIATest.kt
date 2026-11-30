@@ -8,6 +8,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -171,5 +174,38 @@ class ClienteIATest {
         val limite = System.currentTimeMillis() + 5_000
         while (!servidor.clienteSeFue.get() && System.currentTimeMillis() < limite) Thread.sleep(50)
         assertTrue("el servidor debía notar que el cliente se fue", servidor.clienteSeFue.get())
+    }
+
+    @Test fun test_detener_corta_enseguida_aunque_el_servidor_este_callado() = runBlocking<Unit> {
+        servidor.silencioso("/chat/completions", 6_000)
+        val c = cliente(TipoProveedor.OPENROUTER)
+        val trabajo = launch(Dispatchers.Default) { c.conversar("m", listOf(MensajeIA("user", "hola")), null).collect { } }
+        delay(400)
+        val t0 = System.currentTimeMillis()
+        trabajo.cancel()
+        withTimeout(2_000) { trabajo.join() }
+        assertTrue("tardó ${System.currentTimeMillis() - t0} ms", System.currentTimeMillis() - t0 < 1_500)
+    }
+
+    @Test fun test_trozos_raros_del_streaming_no_rompen() = runBlocking<Unit> {
+        servidor.sse(
+            "/chat/completions",
+            listOf(
+                "data: {\"error\":null,\"choices\":[{\"delta\":{\"content\":\"a\"}}]}",
+                "data: {\"choices\":null}",
+                "data: {\"choices\":[{\"delta\":{\"content\":null,\"role\":\"assistant\"}}]}",
+                "data: {\"choices\":[{\"delta\":{\"content\":[1,2]}}]}",
+                "data:{\"choices\":[{\"delta\":{\"content\":\"b\"}}]}",
+                "data: [DONE]",
+            ),
+        )
+        val texto = cliente(TipoProveedor.OPENAI).conversar("m", listOf(MensajeIA("user", "x")), null).toList().filterIsInstance<EventoIA.Texto>().joinToString("") { it.trozo }
+        assertEquals("ab", texto)
+    }
+
+    @Test fun test_respuesta_json_con_error_y_http_200_da_error_claro() = runBlocking<Unit> {
+        servidor.json("/chat/completions", """{"error":{"message":"modelo sin cupo"}}""")
+        val e = runCatching { cliente(TipoProveedor.OPENAI).conversar("m", listOf(MensajeIA("user", "x")), null).toList() }.exceptionOrNull() as ErrorIA
+        assertTrue(e.message!!.contains("modelo sin cupo"))
     }
 }

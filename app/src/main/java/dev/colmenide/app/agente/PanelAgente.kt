@@ -129,17 +129,16 @@ fun PanelAgente(
     val puedeUsarse = ui.proveedor != null && (ui.hayClave || ui.proveedor?.tipo == TipoProveedor.PERSONALIZADO)
 
     val total = ui.sesion.mensajes.size + if (ui.respuesta != null) 1 else 0
-    LaunchedEffect(total, ui.sesion.id) { if (total > 0) lista.scrollToItem(total - 1) }
+    LaunchedEffect(total, ui.sesion.id) { if (total > 0) lista.scrollToItem(total - 1, 100_000) }
     LaunchedEffect(ui.respuesta?.length) {
-        if (ui.respuesta != null && !lista.canScrollForward) lista.scrollToItem(total.coerceAtLeast(1) - 1)
+        if (ui.respuesta != null && !lista.canScrollForward) lista.scrollToItem(total.coerceAtLeast(1) - 1, 100_000)
     }
     LaunchedEffect(Unit) { vm.refrescarIndice() }
 
     fun enviar() {
         val t = entrada.text
         if (t.isBlank()) return
-        vm.enviar(t)
-        entrada = TextFieldValue("")
+        if (vm.enviar(t)) entrada = TextFieldValue("") // si no se pudo enviar, la pregunta se queda en la caja
     }
 
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -348,7 +347,7 @@ fun PanelAgente(
 
     if (verConfig) DialogoConfigurarAgente(vm, alCerrar = { verConfig = false })
     if (verModelos) SelectorModelos(vm, alCerrar = { verModelos = false })
-    ui.confirmar?.let { plan -> DialogoConfirmarEnvio(plan, ui.proveedor?.nombre ?: "el proveedor", alEnviar = vm::confirmarEnvio, alCancelar = vm::cancelarEnvio) }
+    ui.confirmar?.let { plan -> DialogoConfirmarEnvio(plan, ui.proveedor?.nombre ?: "el proveedor", alEnviar = vm::confirmarEnvio, alCancelar = { vm.cancelarEnvio()?.let { t -> if (entrada.text.isBlank()) entrada = TextFieldValue(t, TextRange(t.length)) } }) }
 }
 
 @Composable
