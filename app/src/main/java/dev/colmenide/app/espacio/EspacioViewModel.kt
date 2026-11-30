@@ -1,5 +1,7 @@
 package dev.colmenide.app.espacio
 
+import kotlinx.coroutines.flow.drop
+import dev.colmenide.app.lsp.OpcionesPython
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -45,6 +47,8 @@ class EspacioViewModel(
     private val borradores: Borradores,
     retardoGuardado: Duration = 1500.milliseconds,
     io: CoroutineContext = Dispatchers.IO,
+    /** Ajustes de Python (Ajustes → Python); al cambiar se aplican sin reabrir el proyecto. */
+    private val opcionesPython: StateFlow<OpcionesPython> = MutableStateFlow(OpcionesPython()),
 ) : ViewModel() {
     private val archivos = ArchivosRemotos(canal)
     private val sesiones = SesionesRemotas(canal)
@@ -87,7 +91,7 @@ class EspacioViewModel(
         _proyecto.value = nombre
         val arbol = ArbolArchivos(nombre, archivos::listar)
         arbolActual = arbol
-        val ayuda = AyudaPython(canal, nombre, viewModelScope)
+        val ayuda = AyudaPython(canal, nombre, viewModelScope, opciones = { opcionesPython.value })
         _ayuda.value = ayuda
         trabajos = listOf(
             viewModelScope.launch { seguirDocumentos(nombre, ayuda) },
@@ -96,7 +100,7 @@ class EspacioViewModel(
                 ayuda.estado.collect {
                     val texto = when (it) {
                         is EstadoAyuda.NoInstalada -> "Para tener sugerencias y errores al escribir Python, instala " +
-                            "«Ayuda para Python» en Ajustes → Lenguajes."
+                            "Pyright y Ruff en Ajustes → Lenguajes → Python."
                         is EstadoAyuda.Fallo -> "La ayuda para Python no funciona ahora: ${it.mensaje} " +
                             "Se volverá a intentar al volver a este proyecto."
                         else -> null
@@ -107,6 +111,7 @@ class EspacioViewModel(
                     }
                 }
             },
+            viewModelScope.launch { opcionesPython.drop(1).collect { ayuda.reconfigurar() } },
             viewModelScope.launch { arbol.nodos.collect { _arbol.value = it } },
             viewModelScope.launch { arbol.cargado.collect { _arbolCargado.value = it } },
             // Con cada conexión nueva: vigilar de nuevo, recargar el árbol, comprobar los archivos
@@ -443,7 +448,7 @@ class EspacioViewModel(
 
     companion object {
         fun fabrica(app: Aplicacion) = viewModelFactory {
-            initializer { EspacioViewModel(app.canal, app.borradores) }
+            initializer { EspacioViewModel(app.canal, app.borradores, opcionesPython = app.ajustes.python) }
         }
     }
 }

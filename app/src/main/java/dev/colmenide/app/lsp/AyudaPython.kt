@@ -94,10 +94,28 @@ sealed interface EstadoAyuda {
     data class Fallo(val mensaje: String) : EstadoAyuda
 }
 
-private val SERVIDORES = listOf("pyrefly", "ruff")
-/** El que sabe de tipos y paquetes: hay que reiniciarlo cuando cambia el `.venv`. */
-private const val SERVIDOR_DE_TIPOS = "pyrefly"
+/** Los que saben de tipos y paquetes (uno a la vez): hay que reiniciarlo cuando cambia el `.venv`. */
+private val TIPOS = setOf("pyright", "pyrefly")
+private const val ESTILO = "ruff"
 private const val MAX_REINTENTOS = 3
+
+/** Qué motor de tipos se prefiere: Pyright (el estándar) o Pyrefly (más ligero, sin Node). */
+enum class MotorTipos { PYRIGHT, PYREFLY }
+
+/**
+ * Ajustes de Python del editor. [nivel] es el `typeCheckingMode` de Pyright (`off`, `basic`,
+ * `standard`, `strict`); con [todoElProyecto] Pyright revisa todos los archivos, no solo los abiertos.
+ */
+data class OpcionesPython(
+    val motor: MotorTipos = MotorTipos.PYRIGHT,
+    val nivel: String = "standard",
+    val todoElProyecto: Boolean = true,
+)
+
+/** Carpetas cuyos problemas no son del proyecto (entornos y cosas generadas). */
+private val CARPETAS_AJENAS = setOf(".venv", "venv", "env", ".env", "node_modules", "__pycache__", ".git", "build", "dist", "target")
+
+private fun esAjena(ruta: String): Boolean = ruta.split('/').drop(1).dropLast(1).any { it in CARPETAS_AJENAS }
 
 /**
  * Ayuda para Python de un proyecto: Pyrefly (sugerencias, tipos y paquetes) y Ruff (errores, arreglos
@@ -112,6 +130,8 @@ class AyudaPython(
     private val retardoCambios: Duration = 150.milliseconds,
     /** Cada cuánto se mira si el `.venv` cambió aunque no haya terminado ningún proceso. */
     private val intervaloEntorno: Duration = 8.seconds,
+    /** Los ajustes de Python (se leen al arrancar y en cada `workspace/configuration`). */
+    private val opciones: () -> OpcionesPython = { OpcionesPython() },
 ) {
     private class Doc(var texto: String, var version: Int = 1)
 
@@ -139,6 +159,9 @@ class AyudaPython(
 
     private val _estado = MutableStateFlow<EstadoAyuda>(EstadoAyuda.Inactiva)
     val estado: StateFlow<EstadoAyuda> = _estado.asStateFlow()
+    private val _motor = MutableStateFlow<String?>(null)
+    /** El motor de tipos en marcha («pyright» o «pyrefly»), o `null`. */
+    val motor: StateFlow<String?> = _motor.asStateFlow()
     private val _diagnosticos = MutableStateFlow<Map<String, List<Diagnostico>>>(emptyMap())
     val diagnosticos: StateFlow<Map<String, List<Diagnostico>>> = _diagnosticos.asStateFlow()
 
@@ -164,7 +187,7 @@ class AyudaPython(
         trabajos += alcance.launch {
             while (true) {
                 delay(intervaloEntorno)
-                if (cerrojo.withLock { docs.isNotEmpty() && SERVIDOR_DE_TIPOS in clientes }) runCatching { comprobarEntorno() }
+                if (cerrojo.withLock { docs.isNotEmpty() && tiposEnMarcha() != null }) runCatching { comprobarEntorno() }
             }
         }
         // Al terminar un proceso (▶, uv) puede haber paquetes nuevos en .venv: Pyrefly en marcha no los ve.
@@ -208,7 +231,8 @@ class AyudaPython(
             lista.forEach { c ->
                 runCatching { c.avisar("textDocument/didClose", buildJsonObject { putJsonObject("textDocument") { put("uri", uri(c, ruta)) } }) }
             }
-            cerrojo.withLock { porServidor.replaceAll { _, m -> m - ruta } }
+            val todo = opciones().todoElProyecto
+            cerrojo.withLock { porServidor.replaceAll { servidor, m -> if (servidor == "pyright" && todo) m else m - ruta } }
             publicarDiagnosticos()
         }
     }
@@ -255,7 +279,7 @@ class AyudaPython(
     ): List<Sugerencia>? {
         if (!esPython(ruta)) return null
         if (texto != null) cambiar(ruta, texto)
-        val tipos = cerrojo.withLock { clientes[SERVIDOR_DE_TIPOS] }?.takeIf { !it.terminado.value } ?: return null
+        val tipos = tipos() ?: return null
         vaciar()
         val resultado = try {
             tipos.pedir("textDocument/completion", buildJsonObject {
@@ -278,6 +302,36 @@ class AyudaPython(
     /** Cliente vivo de [nombre], o `null`. */
     private suspend fun vivo(nombre: String): ClienteLsp? =
         cerrojo.withLock { clientes[nombre] }?.takeIf { !it.terminado.value }
+
+    /** El motor de tipos en marcha (con [cerrojo] tomado). */
+    private fun tiposEnMarcha(): String? = clientes.keys.firstOrNull { it in TIPOS }
+
+    /** Cliente vivo del motor de tipos (Pyright o Pyrefly), o `null`. */
+    private suspend fun tipos(): ClienteLsp? = cerrojo.withLock { tiposEnMarcha()?.let { clientes[it] } }?.takeIf { !it.terminado.value }
+
+    /** En qué orden se prueban los motores de tipos según el ajuste. */
+    private fun candidatosTipos(): List<String> =
+        if (opciones().motor == MotorTipos.PYRIGHT) listOf("pyright", "pyrefly") else listOf("pyrefly", "pyright")
+
+    /**
+     * Los ajustes cambiaron: Pyright vuelve a pedir su configuración (`didChangeConfiguration`).
+     * Si cambió el motor elegido, se reinicia todo para arrancar el nuevo.
+     */
+    suspend fun reconfigurar() {
+        val enMarcha = cerrojo.withLock { tiposEnMarcha() }
+        val preferido = candidatosTipos().first()
+        if (enMarcha != null && enMarcha != preferido) {
+            reiniciar()
+            return
+        }
+        val c = tipos() ?: return
+        runCatching { c.avisar("workspace/didChangeConfiguration", buildJsonObject { putJsonObject("settings") {} }) }
+        if (!opciones().todoElProyecto) {
+            // Ya no se quieren los problemas de los archivos cerrados.
+            cerrojo.withLock { porServidor.replaceAll { _, m -> m.filterKeys { it in docs } } }
+            publicarDiagnosticos()
+        }
+    }
 
     /** Como [ClienteLsp.pedir] pero devuelve `null` si falla o tarda (nunca cuelga a quien llama). */
     private suspend fun preguntar(c: ClienteLsp, metodo: String, params: JsonObject, tiempo: Duration): JsonElement? =
@@ -306,7 +360,7 @@ class AyudaPython(
      */
     suspend fun acciones(ruta: String, d: Diagnostico, texto: String? = null, tiempo: Duration = 4.seconds): List<Accion>? {
         if (!esPython(ruta)) return emptyList()
-        val servidor = d.fuente?.lowercase()?.takeIf { it in SERVIDORES } ?: return emptyList()
+        val servidor = d.fuente?.lowercase()?.takeIf { it in TIPOS || it == ESTILO } ?: return emptyList()
         val c = vivo(servidor) ?: return null
         sincronizar(ruta, texto)
         val respuesta = preguntar(c, "textDocument/codeAction", buildJsonObject {
@@ -333,7 +387,7 @@ class AyudaPython(
     /** La documentación y el tipo del símbolo en ([linea], [columna]) (Pyrefly), en texto llano. */
     suspend fun informacion(ruta: String, linea: Int, columna: Int, texto: String? = null, tiempo: Duration = 4.seconds): String? {
         if (!esPython(ruta)) return null
-        val tipos = vivo(SERVIDOR_DE_TIPOS) ?: return null
+        val tipos = tipos() ?: return null
         sincronizar(ruta, texto)
         return textoDeHover(preguntar(tipos, "textDocument/hover", posicion(tipos, ruta, linea, columna), tiempo))
     }
@@ -341,7 +395,7 @@ class AyudaPython(
     /** Dónde está definido el símbolo en ([linea], [columna]) (Pyrefly); `null` si no se sabe. */
     suspend fun definicion(ruta: String, linea: Int, columna: Int, texto: String? = null, tiempo: Duration = 4.seconds): Ubicacion? {
         if (!esPython(ruta)) return null
-        val tipos = vivo(SERVIDOR_DE_TIPOS) ?: return null
+        val tipos = tipos() ?: return null
         sincronizar(ruta, texto)
         val (uri, l, c) = primeraUbicacion(preguntar(tipos, "textDocument/definition", posicion(tipos, ruta, linea, columna), tiempo)) ?: return null
         val absoluta = rutaDeUri(uri) ?: return null
@@ -356,7 +410,7 @@ class AyudaPython(
     /** Funciones y clases del archivo según Pyrefly (`textDocument/documentSymbol`); `null` si no está. */
     suspend fun simbolos(ruta: String, texto: String? = null, tiempo: Duration = 4.seconds): List<Simbolo>? {
         if (!esPython(ruta)) return null
-        val tipos = vivo(SERVIDOR_DE_TIPOS) ?: return null
+        val tipos = tipos() ?: return null
         sincronizar(ruta, texto)
         val r = preguntar(tipos, "textDocument/documentSymbol", buildJsonObject {
             putJsonObject("textDocument") { put("uri", uri(tipos, ruta)) }
@@ -459,11 +513,11 @@ class AyudaPython(
     private suspend fun comprobarEntorno() {
         val actual = huella()
         val cambio = cerrojo.withLock {
-            if (SERVIDOR_DE_TIPOS !in clientes || actual == huellaEntorno) return@withLock false
+            if (tiposEnMarcha() == null || actual == huellaEntorno) return@withLock false
             huellaEntorno = actual
             true
         }
-        if (cambio) reiniciarServidor(SERVIDOR_DE_TIPOS)
+        if (cambio) cerrojo.withLock { tiposEnMarcha() }?.let { reiniciarServidor(it) }
     }
 
     /** Resumen barato del `.venv`: cuándo cambiaron `pyvenv.cfg` y `site-packages`, y cuántas entradas tiene. */
@@ -524,7 +578,11 @@ class AyudaPython(
 
     // --- Arranque ---------------------------------------------------------
 
-    private fun faltan(): List<String> = SERVIDORES.filter { it !in clientes && it !in noInstalados }
+    /** Lo que hay que arrancar: el primer motor de tipos instalado (si no hay ninguno en marcha) y Ruff. */
+    private fun faltan(): List<String> = buildList {
+        if (tiposEnMarcha() == null) candidatosTipos().firstOrNull { it !in noInstalados }?.let(::add)
+        if (ESTILO !in clientes && ESTILO !in noInstalados) add(ESTILO)
+    }
 
     /** Arranca los servidores que falten (cada uno por su cuenta: si muere uno, el otro sigue). */
     private suspend fun asegurarArranque() {
@@ -542,6 +600,7 @@ class AyudaPython(
     private suspend fun reiniciar() {
         val viejos = cerrojo.withLock {
             noInstalados.clear()
+            _motor.value = null
             clientes.values.toList().also { clientes.clear(); porServidor.clear() }
         }
         viejos.forEach { dejar(it) }
@@ -551,47 +610,58 @@ class AyudaPython(
     }
 
     private suspend fun arrancar() {
-        val (lista, ninguno) = cerrojo.withLock { faltan() to clientes.isEmpty() }
-        if (ninguno) _estado.value = EstadoAyuda.Arrancando
+        if (cerrojo.withLock { clientes.isEmpty() }) _estado.value = EstadoAyuda.Arrancando
         var fallo: String? = null
-        for (nombre in lista) {
-            if (nombre == SERVIDOR_DE_TIPOS) {
-                val h = huella()
-                cerrojo.withLock { huellaEntorno = h }
-            }
-            val c = ClienteLsp(canal, nombre, proyecto, alcance) { metodo, params -> responder(nombre, metodo, params) }
-            try {
-                c.iniciar(inicializar = { ruta -> parametrosDeInicio(ruta, nombre) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ErrorPuente) {
-                if (e.codigo == "NO_INSTALADO") {
-                    cerrojo.withLock {
-                        noInstalados += nombre
-                        mensajeNoInstalado = e.message
-                    }
-                } else {
-                    fallo = e.message
+        val intentados = mutableSetOf<String>()
+        // Si Pyright no está instalado se prueba Pyrefly en la misma vuelta.
+        while (true) {
+            // De uno en uno: si Pyright no está, el siguiente en salir es Pyrefly (antes que Ruff).
+            val nombre = cerrojo.withLock { faltan() }.firstOrNull { it !in intentados } ?: break
+            run {
+                intentados += nombre
+                if (nombre in TIPOS) {
+                    val h = huella()
+                    cerrojo.withLock { huellaEntorno = h }
                 }
-                runCatching { c.detener() }
-                continue
-            } catch (e: Exception) {
-                fallo = "$nombre no arrancó: ${e.message}"
-                runCatching { c.detener() }
-                continue
+                val c = ClienteLsp(canal, nombre, proyecto, alcance) { metodo, params -> responder(nombre, metodo, params) }
+                try {
+                    c.iniciar(inicializar = { ruta -> parametrosDeInicio(ruta, nombre) })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ErrorPuente) {
+                    if (e.codigo == "NO_INSTALADO") {
+                        cerrojo.withLock {
+                            noInstalados += nombre
+                            mensajeNoInstalado = e.message
+                        }
+                    } else {
+                        fallo = e.message
+                    }
+                    runCatching { c.detener() }
+                    return@run
+                } catch (e: Exception) {
+                    fallo = "$nombre no arrancó: ${e.message}"
+                    runCatching { c.detener() }
+                    return@run
+                }
+                escuchar(c)
+                val abiertos = cerrojo.withLock {
+                    clientes[nombre] = c
+                    inicios[nombre] = System.currentTimeMillis()
+                    docs.keys.toList()
+                }
+                abiertos.forEach { ruta -> runCatching { abrirEn(c, ruta) } }
             }
-            escuchar(c)
-            val abiertos = cerrojo.withLock {
-                clientes[nombre] = c
-                inicios[nombre] = System.currentTimeMillis()
-                docs.keys.toList()
-            }
-            abiertos.forEach { ruta -> runCatching { abrirEn(c, ruta) } }
         }
-        val (hay, todosFaltan, mensaje) = cerrojo.withLock { Triple(clientes.isNotEmpty(), noInstalados.size == SERVIDORES.size, mensajeNoInstalado) }
+        val (hay, todosFaltan, mensaje) = cerrojo.withLock {
+            _motor.value = tiposEnMarcha()
+            Triple(clientes.isNotEmpty(), noInstalados.containsAll(TIPOS + ESTILO), mensajeNoInstalado)
+        }
         _estado.value = when {
             hay -> EstadoAyuda.Lista
-            todosFaltan -> EstadoAyuda.NoInstalada(mensaje ?: "No está instalada la ayuda para Python.")
+            todosFaltan -> EstadoAyuda.NoInstalada(
+                "Para tener sugerencias y errores en Python instala Pyright y Ruff en Ajustes → Lenguajes → Python.",
+            )
             else -> EstadoAyuda.Fallo(fallo ?: "No se pudo iniciar la ayuda para Python.")
         }
     }
@@ -617,6 +687,7 @@ class AyudaPython(
             if (clientes[c.servidor] === c) {
                 clientes.remove(c.servidor)
                 porServidor.remove(c.servidor)
+                _motor.value = tiposEnMarcha()
                 true
             } else {
                 false
@@ -663,7 +734,7 @@ class AyudaPython(
     }
 
     private suspend fun parametrosDeInicio(ruta: String, servidor: String): JsonObject {
-        val python = if (servidor == SERVIDOR_DE_TIPOS) {
+        val python = if (servidor in TIPOS) {
             val hay = runCatching { archivos.listar("$proyecto/.venv/bin").any { it.nombre == "python" } }.getOrDefault(false)
             if (hay) "$ruta/.venv/bin/python" else null
         } else {
@@ -676,7 +747,7 @@ class AyudaPython(
         val raiz = uriDeArchivo(ruta)
         put("processId", JsonNull)
         put("rootUri", raiz)
-        if (servidor == SERVIDOR_DE_TIPOS) {
+        if (servidor == "pyrefly") {
             putJsonObject("initializationOptions") {
                 // Sin «force-on» Pyrefly calla los errores de tipos si el proyecto no tiene pyrefly.toml.
                 putJsonObject("pyrefly") { put("displayTypeErrors", "force-on") }
@@ -708,6 +779,14 @@ class AyudaPython(
                     }
                 }
                 putJsonObject("publishDiagnostics") { put("relatedInformation", false) }
+                putJsonObject("signatureHelp") {
+                    putJsonObject("signatureInformation") {
+                        putJsonArray("documentationFormat") { add("plaintext") }
+                        putJsonObject("parameterInformation") { put("labelOffsets", true) }
+                        put("activeParameterSupport", true)
+                    }
+                }
+                putJsonObject("rename") { put("prepareSupport", true) }
                 // Sin esto Pyrefly no contesta a documentSymbol (devuelve null).
                 putJsonObject("documentSymbol") { put("hierarchicalDocumentSymbolSupport", true) }
             }
@@ -718,13 +797,22 @@ class AyudaPython(
     private suspend fun responder(servidor: String, metodo: String, params: JsonElement?): JsonElement = when (metodo) {
         "workspace/configuration" -> {
             val items = (params as? JsonObject)?.get("items")?.jsonArray.orEmpty()
-            val python = if (items.any { it.jsonObject["section"]?.jsonPrimitive?.contentOrNull == "python" }) pythonDelVenv(servidor) else null
+            val secciones = items.map { it.jsonObject["section"]?.jsonPrimitive?.contentOrNull }
+            val python = if ("python" in secciones) pythonDelVenv(servidor) else null
+            val o = opciones()
             buildJsonArray {
-                items.forEach { item ->
-                    if (item.jsonObject["section"]?.jsonPrimitive?.contentOrNull == "python" && python != null) {
-                        addJsonObject { put("pythonPath", python) }
-                    } else {
-                        add(JsonNull)
+                secciones.forEach { seccion ->
+                    when {
+                        // Pyright pide «python» y lee de ahí `python.analysis.*` (no pide esa sección aparte).
+                        seccion == "python" && servidor == "pyright" -> addJsonObject {
+                            if (python != null) put("pythonPath", python)
+                            putJsonObject("analysis") { analisis(o) }
+                        }
+                        seccion == "python" && python != null -> addJsonObject { put("pythonPath", python) }
+                        seccion == "python.analysis" && servidor == "pyright" -> addJsonObject { analisis(o) }
+                        // Ordenar imports lo hace Ruff: así no salen dos acciones iguales.
+                        seccion == "pyright" && servidor == "pyright" -> addJsonObject { put("disableOrganizeImports", true) }
+                        else -> add(JsonNull)
                     }
                 }
             }
@@ -743,6 +831,15 @@ class AyudaPython(
         else -> JsonNull
     }
 
+    /** La configuración «pro» de Pyright que sale de los ajustes. */
+    private fun kotlinx.serialization.json.JsonObjectBuilder.analisis(o: OpcionesPython) {
+        put("typeCheckingMode", o.nivel)
+        put("diagnosticMode", if (o.todoElProyecto) "workspace" else "openFilesOnly")
+        put("autoImportCompletions", true)
+        put("autoSearchPaths", true)
+        put("useLibraryCodeForTypes", true)
+    }
+
     private suspend fun pythonDelVenv(servidor: String): String? {
         val hay = runCatching { archivos.listar("$proyecto/.venv/bin").any { it.nombre == "python" } }.getOrDefault(false)
         if (!hay) return null
@@ -756,7 +853,9 @@ class AyudaPython(
         val ruta = params["uri"]?.jsonPrimitive?.contentOrNull?.let { rutaRelativa(c, it) } ?: return
         val lista = (params["diagnostics"] as? JsonArray).orEmpty().mapNotNull { diagnostico(it) }
         cerrojo.withLock {
-            if (ruta !in docs) return
+            // Con «revisar todo el proyecto», Pyright avisa también de archivos cerrados.
+            val deProyecto = c.servidor == "pyright" && opciones().todoElProyecto && !esAjena(ruta)
+            if (ruta !in docs && !deProyecto) return
             val actual = porServidor[c.servidor].orEmpty()
             porServidor[c.servidor] = if (lista.isEmpty()) actual - ruta else actual + (ruta to lista)
         }

@@ -118,9 +118,10 @@ object PuenteDePrueba {
         |            json.dump(p.get("initializationOptions"), f)
         |        jerarquia = (((p.get("capabilities") or {}).get("textDocument") or {}).get("documentSymbol") or {}).get("hierarchicalDocumentSymbolSupport")
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"capabilities": {"textDocumentSync": 1, "completionProvider": {}}}})
-        |    elif m == "initialized" and nombre == "pyrefly":
+        |    elif (m == "initialized" and nombre == "pyrefly") or (m in ("initialized", "workspace/didChangeConfiguration") and nombre == "pyright"):
+        |        secciones = ["python"] if nombre == "pyrefly" else ["python", "pyright"]  # como el real: «python.analysis» va dentro de «python»
         |        enviar({"jsonrpc": "2.0", "id": "cfg", "method": "workspace/configuration",
-        |                "params": {"items": [{"section": "python"}]}})
+        |                "params": {"items": [{"section": s} for s in secciones]}})
         |    elif m is None and msg.get("id") == "cfg":
         |        with open(os.path.join(casa, "config-" + nombre + ".json"), "w") as f:
         |            json.dump(msg.get("result"), f)
@@ -129,6 +130,13 @@ object PuenteDePrueba {
         |        textos[d["uri"]] = d["text"]
         |        anotar(nombre + " abrir " + d["uri"])
         |        publicar(d["uri"])
+        |        if nombre == "pyright" and "PROYECTO" in d["text"]:
+        |            # Como Pyright en modo «workspace»: problemas de archivos que no están abiertos.
+        |            base = d["uri"].rsplit("/", 1)[0]
+        |            for otro in ("/otro.py", "/.venv/lib/python3.13/site-packages/x.py", "/venv/lib/y.py"):
+        |                enviar({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": base + otro, "diagnostics": [
+        |                    {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}},
+        |                     "severity": 1, "source": "Pyright", "code": "reportUndefinedVariable", "message": "en otro archivo"}]}})
         |    elif m == "textDocument/didChange":
         |        uri = p["textDocument"]["uri"]
         |        textos[uri] = p["contentChanges"][-1]["text"]
@@ -203,12 +211,20 @@ object PuenteDePrueba {
      * Prefijo de Termux falso: `pyrefly` y `ruff` lanzan [LSP_FALSO]; así el puente los encuentra
      * por el PATH como en Termux.
      */
-    fun lspFalso(home: File): File {
+    fun lspFalso(home: File, conPyright: Boolean = false): File {
         val prefijo = File(home, "prefijo")
         val bin = File(prefijo, "bin").apply { mkdirs() }
         val guion = File(home, "lsp_falso.py").apply { writeText(LSP_FALSO) }
         File(bin, "pyrefly").apply { writeText("#!/bin/bash\nexec python3 ${guion.path} pyrefly\n"); setExecutable(true) }
         File(bin, "ruff").apply { writeText("#!/bin/bash\nexec python3 ${guion.path} ruff\n"); setExecutable(true) }
+        if (conPyright) {
+            // Como `uv tool install pyright` + Node de Termux: el puente lanza «node <js> --stdio».
+            File(prefijo, "uv-tools/pyright/lib/python3.13/site-packages/pyright/dist").apply { mkdirs() }.let { dist ->
+                File(dist, "langserver.index.js").writeText("// pyright de prueba")
+                File(dist, "package.json").writeText("""{"version": "1.1.414"}""")
+            }
+            File(bin, "node").apply { writeText("#!/bin/bash\nexec python3 ${guion.path} pyright\n"); setExecutable(true) }
+        }
         File(bin, "bash").let { if (!it.exists()) Files.createSymbolicLink(it.toPath(), File("/bin/bash").toPath()) }
         return prefijo
     }
@@ -218,6 +234,8 @@ object PuenteDePrueba {
         conPkgFalso: Double? = null,
         guiones: Map<String, String> = emptyMap(),
         conLspFalso: Boolean = false,
+        /** Con [conLspFalso], también un Pyright falso (con su `node` y su carpeta de `uv tool`). */
+        conPyright: Boolean = false,
         /** Prefijo de Termux de verdad (con bin/pyrefly, bin/ruff y bin/bash). */
         prefijoReal: File? = null,
     ): EnMarcha {
@@ -243,16 +261,18 @@ object PuenteDePrueba {
             rutas += bin.path
         }
         if (conLspFalso) {
-            val prefijo = lspFalso(home)
+            val prefijo = lspFalso(home, conPyright)
             pb.environment()["PREFIX"] = prefijo.path
+            pb.environment()["UV_TOOL_DIR"] = File(prefijo, "uv-tools").path
             rutas += File(prefijo, "bin").path
         }
         if (prefijoReal != null) {
             pb.environment()["PREFIX"] = prefijoReal.path
+            pb.environment()["UV_TOOL_DIR"] = File(prefijoReal, "uv-tools").path
             rutas += File(prefijoReal, "bin").path
         }
         // Sin el LSP falso, que el puente no encuentre un Pyrefly o un Ruff reales del sistema.
-        val base = (System.getenv("PATH") ?: "/usr/bin:/bin").split(":").filterNot { File(it, "ruff").exists() }
+        val base = (System.getenv("PATH") ?: "/usr/bin:/bin").split(":").filterNot { File(it, "ruff").exists() || File(it, "node").exists() }
         pb.environment()["PATH"] = (rutas + base).joinToString(":")
         val proceso = pb.start()
         val linea = proceso.inputStream.bufferedReader().readLine()

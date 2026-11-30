@@ -1,5 +1,8 @@
 package dev.colmenide.app.ajustes
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import dev.colmenide.app.lsp.MotorTipos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +65,7 @@ fun PantallaAjustes(
     val contexto = LocalContext.current
     val tamano by ajustes.tamanoLetra.collectAsStateWithLifecycle()
     val tema by ajustes.tema.collectAsStateWithLifecycle()
+    val python by ajustes.python.collectAsStateWithLifecycle()
     val estadoPuente by puente.estado.collectAsStateWithLifecycle()
     var cuenta by remember { mutableStateOf(credenciales()) }
     var verCuenta by remember { mutableStateOf(false) }
@@ -98,6 +102,45 @@ fun PantallaAjustes(
                             Text(nombre)
                         }
                     }
+                }
+                Seccion("Python") {
+                    Text("Motor de tipos y sugerencias", fontWeight = FontWeight.Bold)
+                    listOf(
+                        MotorTipos.PYRIGHT to "Pyright (recomendado: el estándar, el de VS Code)",
+                        MotorTipos.PYREFLY to "Pyrefly (más ligero, sin Node)",
+                    ).forEach { (motor, nombre) ->
+                        Opcion(nombre, python.motor == motor) { ajustes.cambiarPython(python.copy(motor = motor)) }
+                    }
+                    Text("Si el elegido no está instalado se usa el otro.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Nivel de comprobación de tipos (Pyright)", fontWeight = FontWeight.Bold)
+                    listOf(
+                        "off" to "Desactivado: solo errores de sintaxis y nombres",
+                        "basic" to "Básico",
+                        "standard" to "Estándar (recomendado)",
+                        "strict" to "Estricto: avisa de todo lo que no tenga tipos",
+                    ).forEach { (nivel, nombre) ->
+                        Opcion(nombre, python.nivel == nivel) { ajustes.cambiarPython(python.copy(nivel = nivel)) }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(value = python.todoElProyecto, role = Role.Switch) { ajustes.cambiarPython(python.copy(todoElProyecto = it)) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Revisar todo el proyecto")
+                            Text(
+                                "Pyright lee todos los archivos y avisa de problemas aunque no estén abiertos. Gasta algo más de batería.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = python.todoElProyecto, onCheckedChange = null)
+                    }
+                    Text(
+                        "Un pyrightconfig.json o [tool.pyright] en pyproject.toml del proyecto manda sobre esto.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Seccion("Cuenta de Git") {
                     Fila(
@@ -150,6 +193,18 @@ fun PantallaAjustes(
             alCancelar = { repetir = false },
             alConfirmar = { repetir = false; alRepetirConfiguracion() },
         )
+    }
+}
+
+@Composable
+private fun Opcion(texto: String, elegida: Boolean, alElegir: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = elegida, role = Role.RadioButton, onClick = alElegir),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = elegida, onClick = null)
+        Spacer(Modifier.width(8.dp))
+        Text(texto)
     }
 }
 

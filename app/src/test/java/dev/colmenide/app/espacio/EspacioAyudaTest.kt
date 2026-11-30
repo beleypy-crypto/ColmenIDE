@@ -30,10 +30,10 @@ class EspacioAyudaTest {
     private lateinit var puente: PuenteDePrueba.EnMarcha
     private lateinit var canal: CanalCambiable
 
-    private fun arrancar(conLsp: Boolean, guiones: Map<String, String> = emptyMap()) = runBlocking {
+    private fun arrancar(conLsp: Boolean, guiones: Map<String, String> = emptyMap(), conPyright: Boolean = false) = runBlocking {
         principal = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         Dispatchers.setMain(principal)
-        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp, guiones = guiones)
+        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp, guiones = guiones, conPyright = conPyright)
         File(puente.raiz, "p").mkdirs()
         File(puente.raiz, "p/a.py").writeText("x = 1\nERROR\n")
         File(puente.raiz, "p/notas.txt").writeText("ERROR\n")
@@ -79,7 +79,7 @@ class EspacioAyudaTest {
         val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
         vm.abrirProyecto("p")
         vm.abrirArchivo("p/a.py")
-        esperar("aviso de instalar la ayuda") { vm.aviso.value.orEmpty().contains("Ayuda para Python") }
+        esperar("aviso de instalar la ayuda") { vm.aviso.value.orEmpty().contains("Pyright") }
         vm.descartarAviso()
         vm.abrirArchivo("p/b.py".also { File(puente.raiz, it).writeText("y = 2\n") })
         delay(800)
@@ -143,5 +143,22 @@ class EspacioAyudaTest {
         delay(1500)
         assertTrue(!File(puente.raiz, "p/.venv").exists())
         assertTrue(vm.pestanas.value.activa == "p/a.py") // el editor sigue en pie
+    }
+
+    @Test fun test_cambiar_los_ajustes_de_python_se_aplica_sin_reabrir() = runBlocking<Unit> {
+        arrancar(conLsp = true, conPyright = true)
+        val opciones = kotlinx.coroutines.flow.MutableStateFlow(dev.colmenide.app.lsp.OpcionesPython())
+        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()), opcionesPython = opciones)
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("Pyright en marcha") { vm.ayuda.value?.motor?.value == "pyright" }
+        val config = File(puente.home, "config-pyright.json")
+        esperar("configuración inicial") { config.exists() }
+        config.delete()
+        opciones.value = dev.colmenide.app.lsp.OpcionesPython(nivel = "strict")
+        esperar("Pyright recibió «strict»") { config.exists() && config.readText().contains("strict") }
+        // Elegir Pyrefly cambia de motor.
+        opciones.value = dev.colmenide.app.lsp.OpcionesPython(motor = dev.colmenide.app.lsp.MotorTipos.PYREFLY)
+        esperar("ahora con Pyrefly") { vm.ayuda.value?.motor?.value == "pyrefly" }
     }
 }

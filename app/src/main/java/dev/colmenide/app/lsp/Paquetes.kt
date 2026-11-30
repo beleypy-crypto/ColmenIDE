@@ -6,9 +6,14 @@ import dev.colmenide.app.ejecucion.comillas
 import dev.colmenide.app.ejecucion.conUv
 import dev.colmenide.app.ejecucion.esProyectoUv
 
-/** Pyrefly avisa de un paquete que falta con estos códigos (el segundo: tiene stubs pero no el código). */
-private val CODIGOS_DE_PAQUETE_FALTANTE = setOf("missing-import", "missing-source-for-stubs")
-private val ENTRE_COMILLAS = Regex("`([^`]+)`")
+/**
+ * Códigos de «falta un paquete»: de Pyrefly (`missing-import`, `missing-source-for-stubs`) y de
+ * Pyright (`reportMissingImports`, `reportMissingModuleSource`: hay stubs pero no el código).
+ */
+private val CODIGOS_DE_PAQUETE_FALTANTE =
+    setOf("missing-import", "missing-source-for-stubs", "reportMissingImports", "reportMissingModuleSource")
+/** Pyrefly pone el módulo entre `acentos graves`; Pyright, entre "comillas". */
+private val ENTRE_COMILLAS = Regex("`([^`]+)`|\"([^\"]+)\"")
 
 /**
  * El módulo de nivel superior que falta según [d] («Cannot find module `langchain.chains`» →
@@ -17,7 +22,8 @@ private val ENTRE_COMILLAS = Regex("`([^`]+)`")
  */
 fun moduloFaltante(d: Diagnostico): String? {
     if (d.codigo !in CODIGOS_DE_PAQUETE_FALTANTE) return null
-    val modulo = ENTRE_COMILLAS.find(d.mensaje)?.groupValues?.get(1) ?: return null
+    val m = ENTRE_COMILLAS.find(d.mensaje) ?: return null
+    val modulo = m.groupValues[1].ifEmpty { m.groupValues[2] }
     if (modulo.startsWith(".")) return null
     return modulo.substringBefore('.').takeIf { it.isNotEmpty() }
 }

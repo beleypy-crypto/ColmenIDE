@@ -34,4 +34,15 @@ class AjustesTest {
         assertEquals(15f, b.tamanoLetra.value)
         assertEquals(ModoTema.OSCURO, b.tema.value)
     }
+
+    @Test fun test_ajustes_de_python() {
+        val almacen = AlmacenMemoria()
+        val a = Ajustes(almacen)
+        assertEquals(dev.colmenide.app.lsp.OpcionesPython(), a.python.value) // Pyright, «standard», todo el proyecto
+        a.cambiarPython(dev.colmenide.app.lsp.OpcionesPython(dev.colmenide.app.lsp.MotorTipos.PYREFLY, "strict", false))
+        assertEquals(dev.colmenide.app.lsp.OpcionesPython(dev.colmenide.app.lsp.MotorTipos.PYREFLY, "strict", false), Ajustes(almacen).python.value)
+        almacen.escribir("python_motor", "OTRO")
+        almacen.escribir("python_nivel", "extremo")
+        assertEquals(dev.colmenide.app.lsp.OpcionesPython(todoElProyecto = false), Ajustes(almacen).python.value)
+    }
 }

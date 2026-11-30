@@ -86,4 +86,12 @@ class PaquetesTest {
         assertEquals(listOf("add langchain"), ejecutar(planInstalarPaquete(setOf("pyproject.toml"), proyectoUv, "langchain")))
         assertEquals(listOf("venv", "pip install langchain"), ejecutar(planInstalarPaquete(setOf("main.py"), null, "langchain")))
     }
+
+    @Test fun test_modulo_que_falta_segun_pyright() {
+        fun py(codigo: String, mensaje: String) = Diagnostico(0, 0, 0, 5, Severidad.ERROR, mensaje, "Pyright", codigo)
+        assertEquals("langchain", moduloFaltante(py("reportMissingImports", "Import \"langchain.chains\" could not be resolved")))
+        assertEquals("yaml", moduloFaltante(py("reportMissingModuleSource", "Import \"yaml\" could not be resolved from source")))
+        assertNull(moduloFaltante(py("reportMissingImports", "Import \".hermano\" could not be resolved")))
+        assertNull(moduloFaltante(py("reportAttributeAccessIssue", "Import \"x\" could not be resolved")))
+    }
 }

@@ -1,5 +1,7 @@
 package dev.colmenide.app
 
+import dev.colmenide.app.lsp.MotorTipos
+import dev.colmenide.app.lsp.OpcionesPython
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,26 @@ class Ajustes(private val almacen: Almacen) {
 
     private val _tema = MutableStateFlow(almacen.leer(CLAVE_TEMA)?.let { v -> ModoTema.entries.firstOrNull { it.name == v } } ?: ModoTema.OSCURO)
     val tema: StateFlow<ModoTema> = _tema.asStateFlow()
+
+    private val _python = MutableStateFlow(leerPython())
+    /** Motor de tipos de Python, nivel de comprobación y si se revisa todo el proyecto. */
+    val python: StateFlow<OpcionesPython> = _python.asStateFlow()
+
+    fun cambiarPython(o: OpcionesPython) {
+        _python.value = o
+        almacen.escribir(CLAVE_MOTOR, o.motor.name)
+        almacen.escribir(CLAVE_NIVEL, o.nivel)
+        almacen.escribir(CLAVE_TODO, o.todoElProyecto.toString())
+    }
+
+    private fun leerPython(): OpcionesPython {
+        val defecto = OpcionesPython()
+        return OpcionesPython(
+            motor = almacen.leer(CLAVE_MOTOR)?.let { v -> MotorTipos.entries.firstOrNull { it.name == v } } ?: defecto.motor,
+            nivel = almacen.leer(CLAVE_NIVEL)?.takeIf { it in NIVELES } ?: defecto.nivel,
+            todoElProyecto = almacen.leer(CLAVE_TODO)?.toBooleanStrictOrNull() ?: defecto.todoElProyecto,
+        )
+    }
 
     fun cambiarTamano(sp: Float) {
         val valor = limitar(sp)
@@ -36,5 +58,10 @@ class Ajustes(private val almacen: Almacen) {
         const val POR_DEFECTO = 15f
         private const val CLAVE_TAMANO = "tamano_letra"
         private const val CLAVE_TEMA = "tema"
+        private const val CLAVE_MOTOR = "python_motor"
+        private const val CLAVE_NIVEL = "python_nivel"
+        private const val CLAVE_TODO = "python_todo"
+        /** Los `typeCheckingMode` de Pyright. */
+        val NIVELES = listOf("off", "basic", "standard", "strict")
     }
 }

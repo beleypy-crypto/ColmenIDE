@@ -109,8 +109,8 @@ class HumoTest {
                 val m = params["mensaje"]!!.jsonObject
                 when (m["method"]?.jsonPrimitive?.content) {
                     "initialize" -> lspEventos.tryEmit(Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":{"capabilities":{}}}}""")))
-                    "textDocument/didOpen" -> if (id == "pyrefly") lspEventos.tryEmit(
-                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyrefly","message":"«print» falla aquí"},{"range":{"start":{"line":0,"character":7},"end":{"line":0,"character":16}},"severity":1,"source":"Pyrefly","code":"missing-import","message":"Cannot find module `langchain`\n  Looked in these locations"}]}}}""")),
+                    "textDocument/didOpen" -> if (id != "ruff") lspEventos.tryEmit(
+                        Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/demo/main.py","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}},"severity":1,"source":"Pyright","message":"«print» falla aquí"},{"range":{"start":{"line":0,"character":7},"end":{"line":0,"character":16}},"severity":1,"source":"Pyright","code":"missing-import","message":"Cannot find module `langchain`\n  Looked in these locations"}]}}}""")),
                     )
                     "textDocument/hover" -> lspEventos.tryEmit(
                         Evento("lsp.mensaje", j("""{"lsp_id":"$id","mensaje":{"jsonrpc":"2.0","id":${m["id"]},"result":{"contents":{"kind":"markdown","value":"```python\n(function) print: int\n```\n---\nEscribe en pantalla"}}}}""")),

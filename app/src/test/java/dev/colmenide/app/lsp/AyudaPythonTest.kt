@@ -1,5 +1,10 @@
 package dev.colmenide.app.lsp
 
+import org.junit.Assert.assertFalse
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.Json
+import kotlinx.coroutines.flow.MutableStateFlow
 import dev.colmenide.app.editor.Simbolo
 import dev.colmenide.app.CanalCambiable
 import dev.colmenide.app.PuenteDePrueba
@@ -31,10 +36,10 @@ class AyudaPythonTest {
     private lateinit var puente: PuenteDePrueba.EnMarcha
     private lateinit var canal: CanalCambiable
 
-    private fun arrancar(conLsp: Boolean = true) = runBlocking {
+    private fun arrancar(conLsp: Boolean = true, conPyright: Boolean = false) = runBlocking {
         hilo = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         alcance = CoroutineScope(SupervisorJob() + hilo)
-        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp)
+        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp, conPyright = conPyright)
         File(puente.raiz, "p").mkdirs()
         canal = CanalCambiable(puente)
         canal.reconectar()
@@ -370,5 +375,70 @@ class AyudaPythonTest {
         // Nada termina ningún proceso (una pestaña de terminal sigue abierta), pero el .venv cambia.
         cambiarElEntorno()
         esperar("Pyrefly se reinició solo") { registro().count { it.startsWith("pyrefly abrir") } == 2 }
+    }
+
+    // --- Pyright -----------------------------------------------------------------------------
+
+    @Test fun test_pyright_primero_con_su_configuracion_pro() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        File(puente.raiz, "p/.venv/bin").mkdirs()
+        File(puente.raiz, "p/.venv/bin/python").writeText("")
+        val opciones = MutableStateFlow(OpcionesPython(nivel = "strict", todoElProyecto = true))
+        val ayuda = AyudaPython(canal, "p", alcance, opciones = { opciones.value })
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        assertEquals("pyright", ayuda.motor.value)
+        val config = File(puente.home, "config-pyright.json")
+        esperar("Pyright pidió su configuración") { config.exists() }
+        val c = Json.parseToJsonElement(config.readText()).jsonArray
+        assertEquals("${File(puente.raiz, "p").canonicalPath}/.venv/bin/python", c[0].jsonObject["pythonPath"]!!.jsonPrimitive.content)
+        val analisis = c[0].jsonObject["analysis"]!!.jsonObject
+        assertEquals("strict", analisis["typeCheckingMode"]!!.jsonPrimitive.content)
+        assertEquals("workspace", analisis["diagnosticMode"]!!.jsonPrimitive.content)
+        for (clave in listOf("autoImportCompletions", "autoSearchPaths", "useLibraryCodeForTypes")) {
+            assertEquals(clave, true, analisis[clave]!!.jsonPrimitive.boolean)
+        }
+        assertEquals(true, c[1].jsonObject["disableOrganizeImports"]!!.jsonPrimitive.boolean) // eso lo hace Ruff
+        // Cambiar un ajuste: Pyright vuelve a pedir la configuración y le llega la nueva.
+        config.delete()
+        opciones.value = OpcionesPython(nivel = "basic", todoElProyecto = false)
+        ayuda.reconfigurar()
+        esperar("configuración nueva") { config.exists() && config.readText().contains("basic") }
+        assertTrue(config.readText().contains("openFilesOnly"))
+    }
+
+    @Test fun test_sin_pyright_se_usa_pyrefly() = runBlocking<Unit> {
+        arrancar(conPyright = false)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        assertEquals("pyrefly", ayuda.motor.value)
+    }
+
+    @Test fun test_con_motor_pyrefly_elegido_no_se_usa_pyright() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        val ayuda = AyudaPython(canal, "p", alcance, opciones = { OpcionesPython(motor = MotorTipos.PYREFLY) })
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        assertEquals("pyrefly", ayuda.motor.value)
+    }
+
+    @Test fun test_problemas_de_todo_el_proyecto_sin_entornos() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "PROYECTO = 1\n")
+        esperar("problema de un archivo cerrado") { "p/otro.py" in ayuda.diagnosticos.value }
+        assertEquals("en otro archivo", ayuda.diagnosticos.value.getValue("p/otro.py").single().mensaje)
+        // Lo de los entornos virtuales no es del proyecto.
+        assertTrue(ayuda.diagnosticos.value.keys.none { "venv" in it })
+    }
+
+    @Test fun test_solo_archivos_abiertos_si_no_se_revisa_todo() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        val ayuda = AyudaPython(canal, "p", alcance, opciones = { OpcionesPython(todoElProyecto = false) })
+        ayuda.abrir("p/a.py", "PROYECTO = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        delay(800)
+        assertFalse("p/otro.py" in ayuda.diagnosticos.value)
     }
 }
