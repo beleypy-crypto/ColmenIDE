@@ -53,6 +53,15 @@ class EditoresAbiertos(
             editores.values.forEach { it.setTextSize(valor) }
         }
 
+    /** La letra del código (la del sistema o Fira Code con sus ligaduras). */
+    var tipografia: android.graphics.Typeface = android.graphics.Typeface.MONOSPACE
+    var ligaduras: Boolean = false
+    fun ponerTipografia(t: android.graphics.Typeface, conLigaduras: Boolean) {
+        tipografia = t
+        ligaduras = conLigaduras
+        editores.values.forEach { it.typefaceText = t; it.isLigatureEnabled = conLigaduras }
+    }
+
     /** El editor ya creado de [ruta] (el de una pestaña que se ha visto), o `null`. */
     fun editorDe(ruta: String): EditorCodigo? = editores[ruta]
 
@@ -92,6 +101,8 @@ class EditoresAbiertos(
             },
         )
         e.setTextSize(tamanoLetra)
+        e.typefaceText = tipografia
+        e.isLigatureEnabled = ligaduras
         cargando = true
         e.setText(doc.texto)
         cargando = false

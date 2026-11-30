@@ -9,6 +9,7 @@ val LICENCIAS: List<Licencia> = listOf(
     Licencia("Material Symbols (iconos)", "Apache-2.0", "https://github.com/google/material-design-icons"),
     Licencia("tm-grammars y tm-themes (resaltado y temas de color)", "MIT", "https://github.com/shikijs/textmate-grammars-themes"),
     Licencia("Temas: VS Code Dark+/Light+, Monokai, Dracula, One Dark Pro, GitHub, Tokyo Night, Nord, Solarized, Catppuccin, Gruvbox, Night Owl, Ayu, Rosé Pine, Synthwave '84, Vesper, Min", "MIT", "https://github.com/shikijs/textmate-grammars-themes/blob/main/packages/tm-themes/README.md"),
+    Licencia("Fira Code (letra)", "SIL OFL 1.1", "https://github.com/tonsky/FiraCode"),
     Licencia("Tema Material Ocean", "Apache-2.0", "https://github.com/material-theme/vsc-material-theme"),
     Licencia("OkHttp", "Apache-2.0", "https://github.com/square/okhttp"),
     Licencia("kotlinx.coroutines y kotlinx.serialization", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),

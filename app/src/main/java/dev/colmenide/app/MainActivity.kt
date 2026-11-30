@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val modo by app.ajustes.tema.collectAsStateWithLifecycle()
             val tamanoLetra by app.ajustes.tamanoLetra.collectAsStateWithLifecycle()
+            val fuente by app.ajustes.fuente.collectAsStateWithLifecycle()
             val oscuro = when (modo) {
                 ModoTema.OSCURO -> true
                 ModoTema.CLARO -> false
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
                                 alVistaPrevia = { navegacion.ir(Pantalla.VistaPrevia(it)) },
                                 alGit = { navegacion.ir(Pantalla.Git(pantalla.proyecto)) },
                                 tamanoLetra = tamanoLetra,
+                                fuente = fuente,
                             )
                             is Pantalla.Git -> PantallaGit(
                                 git,

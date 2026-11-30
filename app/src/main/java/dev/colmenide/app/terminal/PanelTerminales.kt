@@ -43,6 +43,7 @@ fun PanelTerminales(
     vm: TerminalesViewModel,
     teclas: EstadoTeclas,
     tamanoLetra: Float,
+    tipografia: android.graphics.Typeface = android.graphics.Typeface.MONOSPACE,
     alVista: (VistaTerminal?) -> Unit,
     alEnfocar: (Boolean) -> Unit,
     alOcultar: () -> Unit,
@@ -121,6 +122,7 @@ fun PanelTerminales(
                         vista.alRedimensionar = { c, f -> vm.redimensionar(id, c, f) }
                         vista.modificadores = { teclas.modificadores }
                         vista.alConsumirModificadores = { teclas.modificadores = Modificadores() }
+                        vista.tipografia(tipografia)
                         vista.tamanoLetra(tamanoLetra)
                         val motor = vm.motor(id)
                         if (vista.motor !== motor) vista.motor = motor

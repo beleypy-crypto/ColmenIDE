@@ -93,6 +93,8 @@ import dev.colmenide.app.teclas.BarraTeclas
 import dev.colmenide.app.teclas.Modificadores
 import dev.colmenide.app.teclas.Tecla
 import dev.colmenide.app.teclas.atajoEditor
+import dev.colmenide.app.FuenteCodigo
+import dev.colmenide.app.ui.Fuentes
 import dev.colmenide.app.teclas.AtajoGlobal
 import dev.colmenide.app.teclas.ReceptorAtajos
 import dev.colmenide.app.editor.alternarComentario
@@ -127,6 +129,7 @@ fun PantallaEspacio(
     alVistaPrevia: (String) -> Unit,
     alGit: () -> Unit = {},
     tamanoLetra: Float = 15f,
+    fuente: FuenteCodigo = FuenteCodigo.SISTEMA,
 ) {
     val contexto = LocalContext.current
     LaunchedEffect(proyecto) {
@@ -170,6 +173,8 @@ fun PantallaEspacio(
     }
     LaunchedEffect(pestanas.abiertas) { editores.retener(pestanas.abiertas) }
     LaunchedEffect(tamanoLetra) { editores.tamanoLetra = tamanoLetra }
+    val tipografia = remember(fuente) { Fuentes.tipografia(contexto, fuente) }
+    LaunchedEffect(tipografia) { editores.ponerTipografia(tipografia, Fuentes.conLigaduras(fuente)) }
     val ayuda by vm.ayuda.collectAsStateWithLifecycle()
     val motorPython by remember(ayuda) { ayuda?.motor ?: MutableStateFlow<String?>(null) }.collectAsStateWithLifecycle()
     val diagnosticos by remember(ayuda) { ayuda?.diagnosticos ?: MutableStateFlow(emptyMap()) }.collectAsStateWithLifecycle()
@@ -542,6 +547,7 @@ fun PantallaEspacio(
                         vm = terminales,
                         teclas = teclas,
                         tamanoLetra = tamanoLetra - 1,
+                        tipografia = tipografia,
                         alVista = { v ->
                             vistaTerminal = v
                             v?.alTocarLinea = ::abrirDesdeTerminal

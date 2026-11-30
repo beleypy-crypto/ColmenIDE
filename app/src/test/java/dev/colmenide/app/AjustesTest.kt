@@ -63,4 +63,14 @@ class AjustesTest {
         assertEquals(dev.colmenide.app.ui.TEMA_OSCURO_POR_DEFECTO, c.temaOscuro.value)
         assertEquals(dev.colmenide.app.ui.TEMA_CLARO_POR_DEFECTO, c.temaClaro.value)
     }
+
+    @Test fun test_fuente_del_editor() {
+        val almacen = AlmacenMemoria()
+        val a = Ajustes(almacen)
+        assertEquals(FuenteCodigo.SISTEMA, a.fuente.value)
+        a.cambiarFuente(FuenteCodigo.FIRA_CODE)
+        assertEquals(FuenteCodigo.FIRA_CODE, Ajustes(almacen).fuente.value)
+        almacen.escribir("fuente", "COMIC")
+        assertEquals(FuenteCodigo.SISTEMA, Ajustes(almacen).fuente.value)
+    }
 }

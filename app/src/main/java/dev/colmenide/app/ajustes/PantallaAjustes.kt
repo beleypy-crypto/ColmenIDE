@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.colmenide.app.Ajustes
+import dev.colmenide.app.FuenteCodigo
 import dev.colmenide.app.ModoTema
+import dev.colmenide.app.ui.Fuentes
 import dev.colmenide.app.R
 import dev.colmenide.app.git.Credenciales
 import dev.colmenide.app.git.DialogoCredenciales
@@ -75,6 +77,7 @@ fun PantallaAjustes(
     val tamano by ajustes.tamanoLetra.collectAsStateWithLifecycle()
     val tema by ajustes.tema.collectAsStateWithLifecycle()
     val python by ajustes.python.collectAsStateWithLifecycle()
+    val fuente by ajustes.fuente.collectAsStateWithLifecycle()
     val temaOscuro by ajustes.temaOscuro.collectAsStateWithLifecycle()
     val temaClaro by ajustes.temaClaro.collectAsStateWithLifecycle()
     val estadoPuente by puente.estado.collectAsStateWithLifecycle()
@@ -100,7 +103,16 @@ fun PantallaAjustes(
                         valueRange = Ajustes.MINIMO..Ajustes.MAXIMO,
                         steps = ((Ajustes.MAXIMO - Ajustes.MINIMO) * 2).toInt() - 1,
                     )
-                    Text("def hola():  # Así se verá el código", fontFamily = FontFamily.Monospace, fontSize = tamano.sp)
+                    Text("Letra del código", fontWeight = FontWeight.Bold)
+                    listOf(
+                        FuenteCodigo.SISTEMA to "La del teléfono",
+                        FuenteCodigo.FIRA_CODE to "Fira Code (con ligaduras: -> != >=)",
+                    ).forEach { (f, nombre) -> Opcion(nombre, fuente == f) { ajustes.cambiarFuente(f) } }
+                    val tipografia = remember(fuente) { Fuentes.tipografia(contexto, fuente) }
+                    Text(
+                        "def hola(a, b):  # a != b  ->  Así se verá",
+                        style = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily(tipografia), fontSize = tamano.sp),
+                    )
                 }
                 Seccion("Tema") {
                     listOf(ModoTema.OSCURO to "Oscuro", ModoTema.CLARO to "Claro", ModoTema.SISTEMA to "El del teléfono").forEach { (modo, nombre) ->

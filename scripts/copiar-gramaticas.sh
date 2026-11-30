@@ -17,10 +17,12 @@ TEMAS=(dark-plus light-plus monokai dracula one-dark-pro github-dark github-dark
 
 temporal="$(mktemp -d)"
 trap 'rm -rf "$temporal"' EXIT
-(cd "$temporal" && npm pack --silent tm-grammars@1.32.22 tm-themes@1.12.12 > /dev/null)
+(cd "$temporal" && npm pack --silent tm-grammars@1.32.22 tm-themes@1.12.12 firacode@6.2.0 > /dev/null)
 mkdir -p "$temporal/gramaticas" "$temporal/temas"
 tar xzf "$temporal/tm-grammars-1.32.22.tgz" -C "$temporal/gramaticas"
 tar xzf "$temporal/tm-themes-1.12.12.tgz" -C "$temporal/temas"
+mkdir -p "$temporal/fuentes"
+tar xzf "$temporal/firacode-6.2.0.tgz" -C "$temporal/fuentes"
 
 rm -rf "$DESTINO"
 mkdir -p "$DESTINO/grammars" "$DESTINO/themes"
@@ -30,6 +32,9 @@ done
 for t in "${TEMAS[@]}"; do
   cp "$temporal/temas/package/themes/$t.json" "$DESTINO/themes/"
 done
+# Fira Code (SIL OFL 1.1): letra con ligaduras para el editor y la terminal.
+mkdir -p "$DESTINO/fonts"
+cp "$temporal/fuentes/package/distr/ttf/FiraCode-Regular.ttf" "$DESTINO/fonts/"
 cp -r "$FUENTE/." "$DESTINO/"
 
 python3 - "$DESTINO" "${GRAMATICAS[@]}" <<'PY'

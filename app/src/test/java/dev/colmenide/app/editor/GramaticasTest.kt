@@ -30,4 +30,8 @@ class GramaticasTest {
         assertTrue(File(base, RegistroTextMate.TEMA_OSCURO).isFile)
         assertTrue(File(base, RegistroTextMate.TEMA_CLARO).isFile)
     }
+
+    @Test fun test_fuentes_incluidas() {
+        assertTrue(File(base, "textmate/fonts/FiraCode-Regular.ttf").length() > 100_000)
+    }
 }

@@ -12,6 +12,9 @@ import kotlin.math.roundToInt
 
 enum class ModoTema { OSCURO, CLARO, SISTEMA }
 
+/** La letra del editor y de la terminal. */
+enum class FuenteCodigo { SISTEMA, FIRA_CODE }
+
 /** Preferencias de la interfaz, guardadas y observables. Los valores raros se corrigen al leer. */
 class Ajustes(private val almacen: Almacen) {
     private val _tamanoLetra = MutableStateFlow(limitar(almacen.leer(CLAVE_TAMANO)?.toFloatOrNull() ?: POR_DEFECTO))
@@ -69,6 +72,15 @@ class Ajustes(private val almacen: Almacen) {
         almacen.escribir(CLAVE_TEMA_CLARO, t.id)
     }
 
+    private val _fuente = MutableStateFlow(almacen.leer(CLAVE_FUENTE)?.let { v -> FuenteCodigo.entries.firstOrNull { it.name == v } } ?: FuenteCodigo.SISTEMA)
+    /** Letra del editor y de la terminal. */
+    val fuente: StateFlow<FuenteCodigo> = _fuente.asStateFlow()
+
+    fun cambiarFuente(f: FuenteCodigo) {
+        _fuente.value = f
+        almacen.escribir(CLAVE_FUENTE, f.name)
+    }
+
     fun cambiarTema(t: ModoTema) {
         _tema.value = t
         almacen.escribir(CLAVE_TEMA, t.name)
@@ -83,6 +95,7 @@ class Ajustes(private val almacen: Almacen) {
         const val POR_DEFECTO = 15f
         private const val CLAVE_TAMANO = "tamano_letra"
         private const val CLAVE_TEMA = "tema"
+        private const val CLAVE_FUENTE = "fuente"
         private const val CLAVE_TEMA_OSCURO = "tema_oscuro"
         private const val CLAVE_TEMA_CLARO = "tema_claro"
         private const val CLAVE_MOTOR = "python_motor"

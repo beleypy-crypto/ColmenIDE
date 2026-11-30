@@ -97,11 +97,23 @@ class VistaTerminal(context: Context) : View(context) {
         setBackgroundColor(MotorTerminal.colorFondo)
     }
 
+    private var tipografia: Typeface = Typeface.MONOSPACE
+
+    /** La letra de la terminal (la del sistema o Fira Code). */
+    fun tipografia(t: Typeface) {
+        if (t === tipografia) return
+        tipografia = t
+        renderizador = TerminalRenderer(tamanoPx, tipografia)
+        ascensoYEspacio = calcularAscenso(tamanoPx)
+        ajustarTamano()
+        invalidate()
+    }
+
     fun tamanoLetra(sp: Float) {
         if (sp == tamanoSp) return
         tamanoSp = sp
         tamanoPx = sp(sp)
-        renderizador = TerminalRenderer(tamanoPx, Typeface.MONOSPACE)
+        renderizador = TerminalRenderer(tamanoPx, tipografia)
         ascensoYEspacio = calcularAscenso(tamanoPx)
         ajustarTamano()
         invalidate()
