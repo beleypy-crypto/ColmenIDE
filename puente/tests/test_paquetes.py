@@ -212,3 +212,63 @@ async def test_complemento_desconocido(cliente):
     with pytest.raises(ErrorRemoto) as e:
         await cliente.llamar("paquetes.instalar", complemento="pylance")
     assert e.value.codigo == "COMPLEMENTO_DESCONOCIDO"
+
+
+def _herramientas_falsas(tmp_path, monkeypatch, *, node=True, ruff=True, pyrefly=True, uv=True, colgado=None):
+    """Programas de mentira en el PATH: node (también lanza «pyright»), ruff, pyrefly."""
+    bin_ = tmp_path / "bin-diag"
+    bin_.mkdir(exist_ok=True)
+    if node:
+        _guion(bin_ / "node", '#!/bin/sh\ncase "$1" in *.js) echo "pyright 1.1.414";; *) echo "v24.1.0";; esac\n')
+    if ruff:
+        _guion(bin_ / "ruff", "#!/bin/sh\necho 'ruff 0.17.6'\n")
+    if pyrefly:
+        _guion(bin_ / "pyrefly", "#!/bin/sh\necho 'pyrefly 1.5.0'\n")
+    if colgado:
+        _guion(bin_ / colgado, "#!/bin/sh\nsleep 30\n")
+    monkeypatch.setenv("PATH", f"{bin_}:/usr/bin:/bin")
+    return bin_
+
+
+async def _diagnostico(cliente) -> dict:
+    r = await cliente.llamar("paquetes.diagnostico")
+    return {c["id"]: c for c in r["comprobaciones"]}
+
+
+async def test_diagnostico_todo_instalado(cliente, tmp_path, monkeypatch):
+    _pyright_falso(tmp_path, monkeypatch)
+    _herramientas_falsas(tmp_path, monkeypatch)
+    d = await _diagnostico(cliente)
+    assert list(d) == ["node", "uv", "pyright", "ruff", "pyrefly"]
+    assert all(c["ok"] for c in d.values()), d
+    assert d["node"]["detalle"] == "v24.1.0"
+    assert d["pyright"]["detalle"] == "pyright 1.1.414"
+    assert d["ruff"]["detalle"] == "ruff 0.17.6"
+
+
+async def test_diagnostico_sin_node_explica_que_hace_falta(cliente, tmp_path, monkeypatch):
+    _pyright_falso(tmp_path, monkeypatch, con_node=False)
+    _herramientas_falsas(tmp_path, monkeypatch, node=False)
+    d = await _diagnostico(cliente)
+    assert d["node"]["ok"] is False and "pkg install nodejs-lts" in d["node"]["detalle"]
+    # Pyright está en disco pero sin Node no puede correr.
+    assert d["pyright"]["ok"] is False and "Node" in d["pyright"]["detalle"]
+    assert d["ruff"]["ok"] is True
+
+
+async def test_diagnostico_pyright_sin_instalar(cliente, tmp_path, monkeypatch):
+    monkeypatch.setenv("UV_TOOL_DIR", str(tmp_path / "vacio"))
+    _herramientas_falsas(tmp_path, monkeypatch, ruff=False, pyrefly=False)
+    d = await _diagnostico(cliente)
+    assert d["pyright"]["ok"] is False and "uv tool install" in d["pyright"]["detalle"]
+    assert d["ruff"]["ok"] is False and "pkg install ruff" in d["ruff"]["detalle"]
+    assert d["pyrefly"]["ok"] is False and "pkg install pyrefly" in d["pyrefly"]["detalle"]
+
+
+async def test_diagnostico_no_se_cuelga_con_un_programa_lento(cliente, tmp_path, monkeypatch):
+    from puente import paquetes
+
+    monkeypatch.setattr(paquetes, "TIEMPO_COMPROBACION", 0.4)
+    _herramientas_falsas(tmp_path, monkeypatch, ruff=False, colgado="ruff")
+    d = await _diagnostico(cliente)
+    assert d["ruff"]["ok"] is False and "tardó" in d["ruff"]["detalle"]

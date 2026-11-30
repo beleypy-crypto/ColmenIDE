@@ -40,6 +40,7 @@ OPCIONES_DPKG = [
     "-o", "Dpkg::Options::=--force-confold",
 ]
 TIEMPO_DPKG = 15.0
+TIEMPO_COMPROBACION = 10.0
 FORMATO_DPKG = "${Package}\t${db:Status-Status}\t${Version}\t${Installed-Size}\n"
 
 
@@ -86,6 +87,7 @@ class ModuloPaquetes:
         r("paquetes.catalogo", self._catalogo)
         r("paquetes.instalar", self._instalar)
         r("paquetes.quitar", self._quitar)
+        r("paquetes.diagnostico", self._diagnostico)
 
     async def _consultar(self) -> dict[str, tuple[str, int]]:
         todos = sorted(
@@ -153,6 +155,60 @@ class ModuloPaquetes:
         if id_ not in CATALOGO:
             raise ErrorPuente("LENGUAJE_DESCONOCIDO", f"Lenguaje desconocido: {id_}.")
         return id_
+
+    async def _version(self, argv: list[str]) -> tuple[bool, str]:
+        """Ejecuta un programa de comprobación (con tope de tiempo) y devuelve (ok, primera línea)."""
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError as e:
+            return False, f"No se pudo ejecutar {os.path.basename(argv[0])}: {e.strerror or e}."
+        try:
+            salida, _ = await asyncio.wait_for(proc.communicate(), TIEMPO_COMPROBACION)
+        except TimeoutError:
+            await self._matar(proc)
+            return False, f"{os.path.basename(argv[0])} tardó más de {TIEMPO_COMPROBACION:.0f} s en contestar."
+        except BaseException:
+            await self._matar(proc)
+            raise
+        texto = salida.decode("utf-8", "replace").strip()
+        linea = next((x.strip() for x in texto.splitlines() if x.strip()), "")
+        if proc.returncode != 0:
+            return False, linea or f"Terminó con el código {proc.returncode}."
+        return True, linea or "Instalado."
+
+    async def _diagnostico(self, params: dict, conexion: "Conexion") -> dict:
+        """Qué hace falta para la ayuda de Python y si cada pieza responde (Node, uv, Pyright, Ruff, Pyrefly)."""
+        node = shutil.which("node")
+        js = ruta_pyright()
+        uv = self._servidor.config.comando_uv
+        resultados: list[dict] = []
+
+        async def anadir(id_: str, nombre: str, argv: list[str] | None, falta: str) -> None:
+            if argv is None:
+                resultados.append({"id": id_, "nombre": nombre, "ok": False, "detalle": falta})
+            else:
+                ok, detalle = await self._version(argv)
+                resultados.append({"id": id_, "nombre": nombre, "ok": ok, "detalle": detalle})
+
+        await anadir("node", "Node", [node, "--version"] if node else None, "No está instalado: pkg install nodejs-lts")
+        uv_ruta = shutil.which(uv)
+        await anadir("uv", "uv", [uv_ruta, "--version"] if uv_ruta else None, "No está instalado: pkg install uv")
+        if js is None:
+            await anadir("pyright", "Pyright", None, "No está instalado: uv tool install pyright (o Ajustes → Lenguajes → Python)")
+        elif node is None:
+            await anadir("pyright", "Pyright", None, "Está instalado, pero necesita Node para funcionar: pkg install nodejs-lts")
+        else:
+            await anadir("pyright", "Pyright", [node, str(js.parent / "index.js"), "--version"], "")
+        for id_, nombre in (("ruff", "Ruff"), ("pyrefly", "Pyrefly")):
+            ruta = shutil.which(id_)
+            await anadir(id_, nombre, [ruta, "--version"] if ruta else None, f"No está instalado: pkg install {id_}")
+        return {"comprobaciones": resultados}
 
     @staticmethod
     def _complemento(params: dict) -> str:
