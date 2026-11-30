@@ -71,6 +71,18 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private val enlaceTermux by lazy { dev.colmenide.app.termux.EnlaceTermux(this) { dev.colmenide.app.Aplicacion.de(this).termux.instalado() } }
+
+    override fun onStart() {
+        super.onStart()
+        enlaceTermux.enlazar() // mientras la app está a la vista, Termux (y el puente) no se aparcan
+    }
+
+    override fun onStop() {
+        enlaceTermux.desenlazar()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))

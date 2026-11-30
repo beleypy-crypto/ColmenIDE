@@ -335,6 +335,16 @@ Instala `ColmenIDE-1.5.2.apk` encima (puente 0.1.8). El puente se actualiza solo
 | 16.3 | Si el puente se queda dormido de nuevo | La app espera y lo reconecta sin reinstalarlo; el registro dice «Resultado de arrancar: …» | |
 | 16.4 | Si aun así se corta: **Puente → Copiar registro** y pégalo | El registro del puente ahora dice «El puente estuvo parado N s» y «Wake lock: … código N»: con eso se ve si lo duerme el teléfono | |
 
+## 17. Arreglo de la 1.5.3 (que el teléfono no aparque Termux)
+
+Tu registro de la 1.5.2 lo confirmó: el puente corre unos 5 segundos tras cada arranque y luego **se queda parado entre 28 y 46 segundos** («El puente estuvo parado N s»), hasta que algo lo despierta. Es el teléfono aparcando Termux, no un fallo del puente. La 1.5.3 mantiene ColmenIDE enlazada a Termux mientras la app está a la vista para que no lo considere aparcado. **Es un arreglo experimental**: depende de cómo gestione tu teléfono la batería.
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 17.1 | Instala encima, abre un proyecto y trabaja 5 minutos (editor, terminal y chat) con la pantalla encendida | **Puente → Ver registro** no muestra «No se pudo conectar» ni «Conectando» repetidos; el puente sigue «Conectado» | |
+| 17.2 | **Puente → Probar** | Todos los pasos en ✅ | |
+| 17.3 | Si sigue parándose, copia el registro (el del puente ahora dice «El puente estuvo parado N s») y dime la **marca y modelo** del teléfono | Con eso se ve qué ajuste de batería de tu teléfono lo aparca | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*
