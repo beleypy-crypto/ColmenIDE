@@ -28,6 +28,17 @@ class PuenteCompartido(private val gestor: GestorPuente) : CanalPuente {
     override val clientes: Flow<ClientePuente> = gestor.clienteActual.filterNotNull()
 
     override suspend fun llamar(metodo: String, params: JsonObject): JsonObject {
+        try {
+            return llamarUnaVez(metodo, params)
+        } catch (e: ErrorPuente) {
+            // La conexión se cayó justo en esta llamada (el teléfono durmió el puente, p. ej.). Si es una lectura
+            // se repite una vez con la conexión nueva; lo que cambia cosas no, porque quizá sí llegó a hacerse.
+            if (e.codigo != "DESCONECTADO" || metodo !in LECTURAS) throw e
+            return llamarUnaVez(metodo, params)
+        }
+    }
+
+    private suspend fun llamarUnaVez(metodo: String, params: JsonObject): JsonObject {
         val cliente = conectado() ?: run {
             val estado = gestor.asegurar()
             conectado() ?: throw ErrorPuente(
@@ -40,6 +51,15 @@ class PuenteCompartido(private val gestor: GestorPuente) : CanalPuente {
 
     private fun conectado(): ClientePuente? =
         gestor.clienteActual.value?.takeIf { it.estado.value == EstadoConexion.Conectado }
+
+    private companion object {
+        /** Llamadas que no cambian nada: repetirlas es seguro. */
+        val LECTURAS = setOf(
+            "archivos.listar", "archivos.leer", "archivos.buscar", "archivos.indice",
+            "git.estado", "git.ramas", "git.diff",
+            "paquetes.catalogo", "paquetes.diagnostico", "puente.info", "sesiones.listar",
+        )
+    }
 }
 
 /** Canal sobre un cliente ya conectado (pruebas y usos sencillos). */

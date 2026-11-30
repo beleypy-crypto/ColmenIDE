@@ -161,6 +161,9 @@ class AyudaPython(
     private val senal = Channel<Unit>(Channel.CONFLATED)
     private var arranque: Job? = null
     private var clienteDelPuente: ClientePuente? = null
+
+    /** Identifica a esta ayuda ante el puente para reanudar sus servidores tras una caída de la conexión. */
+    private val clienteId = java.util.UUID.randomUUID().toString()
     /** Servidores que el puente dijo que no están instalados (hasta [reintentar]). */
     private val noInstalados = mutableSetOf<String>()
     /** Motores de tipos que arrancaron mal o se cayeron sin parar: se pasa al siguiente (hasta [reintentar]). */
@@ -202,7 +205,7 @@ class AyudaPython(
             canal.clientes.collect { c ->
                 val anterior = clienteDelPuente
                 clienteDelPuente = c
-                if (anterior != null && anterior !== c && _estado.value != EstadoAyuda.Inactiva) reiniciar()
+                if (anterior != null && anterior !== c && _estado.value != EstadoAyuda.Inactiva) recuperarTrasCaida()
             }
         }
         // Un paquete instalado desde una terminal (que sigue abierta) no termina ningún proceso:
@@ -730,6 +733,48 @@ class AyudaPython(
         }
     }
 
+    /**
+     * La conexión con el puente se cayó y volvió. Si el puente conservó los servidores (Pyright, Ruff…) se
+     * reanudan sin arrancar nada (arrancarlos de nuevo es justo lo que más carga al teléfono); a los que ya
+     * no existen se los da de baja y se arrancan de nuevo. Se reenvían los textos para refrescar los problemas.
+     */
+    private suspend fun recuperarTrasCaida() {
+        val vivos = runCatching {
+            canal.llamar("lsp.reanudar", buildJsonObject { put("cliente_id", clienteId) })["servidores"]!!.jsonArray
+                .mapNotNull { it.jsonObject["lsp_id"]?.jsonPrimitive?.contentOrNull }.toSet()
+        }.getOrNull()
+        if (vivos == null || vivos.isEmpty()) { // puente sin «reanudar», fallo o servidores ya apagados: como siempre
+            reiniciar()
+            return
+        }
+        val (conservados, perdidos) = cerrojo.withLock { clientes.values.toList().partition { it.lspId in vivos } }
+        if (perdidos.isNotEmpty()) {
+            cerrojo.withLock { perdidos.forEach { clientes.remove(it.servidor); porServidor.remove(it.servidor) } }
+            perdidos.forEach { dejar(it) }
+            cerrojo.withLock { _motor.value = tiposEnMarcha() }
+            publicarDiagnosticos()
+        }
+        conservados.forEach { c -> runCatching { refrescar(c) } }
+        if (cerrojo.withLock { docs.isNotEmpty() }) asegurarArranque()
+    }
+
+    /** Vuelve a mandar la configuración y el texto de cada documento a un servidor reanudado (se pudo perder algo en la caída). */
+    private suspend fun refrescar(c: ClienteLsp) {
+        runCatching { c.avisar("workspace/didChangeConfiguration", buildJsonObject { putJsonObject("settings") {} }) }
+        val textos = cerrojo.withLock { docs.map { (ruta, d) -> d.version++; Triple(ruta, d.texto, d.version) } }
+        for ((ruta, texto, version) in textos) {
+            runCatching {
+                c.avisar("textDocument/didChange", buildJsonObject {
+                    putJsonObject("textDocument") {
+                        put("uri", uri(c, ruta))
+                        put("version", version)
+                    }
+                    putJsonArray("contentChanges") { addJsonObject { put("text", texto) } }
+                })
+            }
+        }
+    }
+
     private suspend fun reiniciar() {
         val viejos = cerrojo.withLock {
             noInstalados.clear()
@@ -757,7 +802,7 @@ class AyudaPython(
                     val h = huella()
                     cerrojo.withLock { huellaEntorno = h }
                 }
-                val c = ClienteLsp(canal, nombre, proyecto, alcance) { metodo, params -> responder(nombre, metodo, params) }
+                val c = ClienteLsp(canal, nombre, proyecto, alcance, clienteId) { metodo, params -> responder(nombre, metodo, params) }
                 try {
                     c.iniciar(inicializar = { ruta -> parametrosDeInicio(ruta, nombre) })
                 } catch (e: CancellationException) {

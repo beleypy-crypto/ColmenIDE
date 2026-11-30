@@ -38,6 +38,8 @@ class Config:
         default_factory=lambda: ["termux-wake-unlock"]
     )
     gracia_lsp: float = 90.0
+    # >0: el puente se apaga solo tras estos segundos sin conexiones ni procesos vivos (puente «por demanda»).
+    reposo: float = 0.0
     vigilancia_intervalo: float = 1.0
     vigilancia_umbral: float = 5.0
     shell: str = field(default_factory=_shell_por_defecto)

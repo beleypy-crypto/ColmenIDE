@@ -46,6 +46,8 @@ class ClienteLsp(
     val servidor: String,
     private val proyecto: String,
     private val alcance: CoroutineScope,
+    /** Identifica a la app ante el puente: si la conexión se cae, el puente conserva el servidor un rato para reanudarlo. */
+    private val clienteId: String? = null,
     /** Contesta las peticiones del servidor (p. ej. `workspace/configuration`). */
     private val responder: suspend (metodo: String, params: JsonElement?) -> JsonElement = { _, _ -> JsonNull },
 ) {
@@ -74,6 +76,7 @@ class ClienteLsp(
         val r = canal.llamar("lsp.iniciar", buildJsonObject {
             put("servidor", servidor)
             put("proyecto", proyecto)
+            if (clienteId != null) put("cliente_id", clienteId)
         })
         val id = r["lsp_id"]!!.jsonPrimitive.content
         val carpeta = r["ruta"]!!.jsonPrimitive.content

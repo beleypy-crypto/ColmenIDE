@@ -152,6 +152,7 @@ object PuenteDePrueba {
         |    elif m == "textDocument/didChange":
         |        uri = p["textDocument"]["uri"]
         |        textos[uri] = p["contentChanges"][-1]["text"]
+        |        anotar(nombre + " cambio " + uri.rsplit("/", 1)[-1])
         |        if "MORIR_PYREFLY" in textos[uri] and nombre == "pyrefly":
         |            sys.exit(1)
         |        publicar(uri)
@@ -273,6 +274,10 @@ object PuenteDePrueba {
         conPyright: Boolean = false,
         /** Prefijo de Termux de verdad (con bin/pyrefly, bin/ruff y bin/bash). */
         prefijoReal: File? = null,
+        /** Segundos que el puente conserva un servidor de lenguaje tras caerse la conexión. */
+        graciaLsp: Double? = null,
+        /** Segundos de reposo tras los que el puente se apaga solo. */
+        reposo: Double? = null,
     ): EnMarcha {
         val home = Files.createTempDirectory("home-puente").toFile()
         val estado = File(home, ".puente").apply { mkdirs() }
@@ -286,6 +291,8 @@ object PuenteDePrueba {
         val pb = ProcessBuilder(
             "python3", pyz.path, "--token-archivo", archivoToken.path, "--puerto", puerto.toString(),
             "--raiz", File(home, "proyectos").path, "--dir-estado", estado.path,
+            *(if (graciaLsp != null) arrayOf("--gracia-lsp", graciaLsp.toString()) else emptyArray()),
+            *(if (reposo != null) arrayOf("--reposo", reposo.toString()) else emptyArray()),
         ).redirectError(ProcessBuilder.Redirect.to(File("/dev/null")))
         pb.environment()["HOME"] = home.path
         val rutas = mutableListOf<String>()

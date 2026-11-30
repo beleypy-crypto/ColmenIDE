@@ -38,10 +38,10 @@ class AyudaPythonTest {
     private lateinit var puente: PuenteDePrueba.EnMarcha
     private lateinit var canal: CanalCambiable
 
-    private fun arrancar(conLsp: Boolean = true, conPyright: Boolean = false) = runBlocking {
+    private fun arrancar(conLsp: Boolean = true, conPyright: Boolean = false, graciaLsp: Double? = null) = runBlocking {
         hilo = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         alcance = CoroutineScope(SupervisorJob() + hilo)
-        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp, conPyright = conPyright)
+        puente = PuenteDePrueba.arrancar(conLspFalso = conLsp, conPyright = conPyright, graciaLsp = graciaLsp)
         File(puente.raiz, "p").mkdirs()
         canal = CanalCambiable(puente)
         canal.reconectar()
@@ -211,16 +211,33 @@ class AyudaPythonTest {
         assertTrue(ayuda.diagnosticos.value.isEmpty())
     }
 
-    @Test fun test_reconexion_reabre_los_documentos() = runBlocking<Unit> {
+    @Test fun test_reconexion_conserva_los_servidores_y_refresca_los_problemas() = runBlocking<Unit> {
+        // Reiniciar Pyright/Ruff en cada caída de la conexión es lo que más carga al teléfono: se reanudan.
         arrancar()
         val ayuda = AyudaPython(canal, "p", alcance)
         ayuda.abrir("p/a.py", "ERROR\n")
         esperar("diagnósticos") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
         ayuda.cambiar("p/a.py", "ERROR\nERROR\n")
         esperar("cambio aplicado") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 4 }
+        val cambiosAntes = registro().count { "cambio" in it }
         canal.reconectar()
-        esperar("se reabrió en los servidores nuevos") { registro().count { "abrir" in it } == 4 }
-        esperar("con el último texto") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 4 }
+        esperar("se vuelven a enviar los textos a los servidores que siguen vivos") { registro().count { "cambio" in it } >= cambiosAntes + 2 }
+        delay(500)
+        assertEquals("no se reabrió nada: los servidores son los mismos", 2, registro().count { "abrir" in it })
+        assertEquals(4, ayuda.diagnosticos.value["p/a.py"].orEmpty().size)
+        assertEquals(EstadoAyuda.Lista, ayuda.estado.value)
+        // Y siguen contestando.
+        assertTrue(ayuda.completar("p/a.py", 0, 2, texto = "ab") != null)
+    }
+
+    @Test fun test_si_el_puente_ya_olvido_los_servidores_se_arrancan_de_nuevo() = runBlocking<Unit> {
+        arrancar(graciaLsp = 0.3)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "ERROR\n")
+        esperar("diagnósticos") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
+        canal.reconectar(pausaMs = 1500) // pasa más tiempo que la gracia: el puente los apagó
+        esperar("se reabrió en servidores nuevos") { registro().count { "abrir" in it } == 4 }
+        esperar("con problemas otra vez") { ayuda.diagnosticos.value["p/a.py"].orEmpty().size == 2 }
         assertEquals(EstadoAyuda.Lista, ayuda.estado.value)
     }
 

@@ -27,8 +27,9 @@ class CanalCambiable(private val puente: PuenteDePrueba.EnMarcha) : CanalPuente 
     override val clientes: Flow<ClientePuente> = actual.filterNotNull()
 
     /** Cierra el cliente actual (si hay) y conecta uno nuevo. */
-    suspend fun reconectar() {
+    suspend fun reconectar(pausaMs: Long = 0) {
         actual.value?.cerrar()
+        if (pausaMs > 0) kotlinx.coroutines.delay(pausaMs)
         val c = ClientePuenteOkHttp(puente.puerto, puente.token)
         assertTrue(c.conectar())
         creados += c

@@ -93,6 +93,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--puerto", type=int, default=48765)
     parser.add_argument("--raiz", type=Path, default=Path("~/proyectos"))
     parser.add_argument("--dir-estado", type=Path, default=Path("~/.puente"))
+    parser.add_argument(
+        "--gracia-lsp", type=float, default=90.0,
+        help="segundos que se conserva un servidor de lenguaje tras caerse la conexión de la app",
+    )
+    parser.add_argument(
+        "--reposo", type=float, default=0.0,
+        help="si es mayor que 0, el puente se apaga solo tras estos segundos sin clientes ni procesos",
+    )
     parser.add_argument("--version", action="version", version=f"puente {VERSION}")
     try:
         args = parser.parse_args(argv)
@@ -112,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         raiz=args.raiz.expanduser(),
         dir_estado=args.dir_estado.expanduser(),
         puerto=args.puerto,
+        gracia_lsp=max(0.0, args.gracia_lsp),
+        reposo=max(0.0, args.reposo),
     )
     return asyncio.run(_servir(config))
 
