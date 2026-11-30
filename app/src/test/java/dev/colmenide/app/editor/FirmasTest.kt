@@ -17,6 +17,10 @@ class FirmasTest {
         assertFalse(llamadaAbierta("# f("))
         assertFalse(llamadaAbierta("x = [1, 2"))
         assertFalse(llamadaAbierta(""))
+        // Un docstring con «(» no es una llamada (varias líneas, comillas dobles o simples).
+        assertFalse(llamadaAbierta("def f():\n    \"\"\"Hace algo (como x\n    y más\n    "))
+        assertFalse(llamadaAbierta("def f():\n    \'\'\'Devuelve (a, b\n    "))
+        assertTrue(llamadaAbierta("def f():\n    \"\"\"doc (cerrado)\"\"\"\n    g("))
     }
 
     @Test fun test_firma_con_posiciones() {

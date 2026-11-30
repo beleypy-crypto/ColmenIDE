@@ -86,6 +86,15 @@ class EspacioAyudaTest {
         assertTrue(vm.aviso.value == null)
     }
 
+    @Test fun test_solo_ruff_avisa_de_que_faltan_los_tipos() = runBlocking<Unit> {
+        arrancar(conLsp = true)
+        File(puente.home, "prefijo/bin/pyrefly").delete() // sin Pyright ni Pyrefly: solo Ruff
+        val vm = EspacioViewModel(canal, Borradores(temporal.newFolder()))
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("aviso de que faltan los tipos") { vm.aviso.value.orEmpty().contains("Pyright o Pyrefly") }
+    }
+
     private fun servidoresVivos(): Int {
         val p = ProcessBuilder("pgrep", "-f", File(puente.home, "lsp_falso.py").path).start()
         return p.inputStream.bufferedReader().readLines().count { it.isNotBlank() }.also { p.waitFor() }

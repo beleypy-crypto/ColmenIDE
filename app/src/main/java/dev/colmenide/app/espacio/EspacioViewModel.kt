@@ -101,6 +101,11 @@ class EspacioViewModel(
                     val texto = when (it) {
                         is EstadoAyuda.NoInstalada -> "Para tener sugerencias y errores al escribir Python, instala " +
                             "Pyright y Ruff en Ajustes → Lenguajes → Python."
+                        is EstadoAyuda.Lista -> if (ayuda.motor.value == null) {
+                            "Solo está Ruff: faltan las sugerencias y los tipos. Instala Pyright o Pyrefly en Ajustes → Lenguajes → Python."
+                        } else {
+                            null
+                        }
                         is EstadoAyuda.Fallo -> "La ayuda para Python no funciona ahora: ${it.mensaje} " +
                             "Se volverá a intentar al volver a este proyecto."
                         else -> null

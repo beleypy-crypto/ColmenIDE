@@ -463,7 +463,8 @@ class AyudaPythonTest {
         // Los usos fuera del proyecto (la librería) no se ofrecen.
         assertEquals(listOf(Ubicacion.EnProyecto("p/a.py", 0, 0), Ubicacion.EnProyecto("p/otro.py", 2, 4)), ayuda.usos("p/a.py", 0, 0))
         val cambios = ayuda.renombrar("p/a.py", 0, 0, "total")!!
-        assertEquals(setOf("p/a.py", "p/otro.py"), cambios.keys)
+        // Los entornos virtuales no se tocan, pero «build» y similares sí (puede ser código del usuario).
+        assertEquals(setOf("p/a.py", "p/otro.py", "p/build/gen.py"), cambios.keys)
         assertEquals(listOf(EdicionTexto(0, 0, 0, 1, "total")), cambios.getValue("p/a.py"))
         assertEquals(listOf(EdicionTexto(2, 4, 2, 5, "total")), cambios.getValue("p/otro.py"))
         assertEquals(
@@ -528,5 +529,30 @@ class AyudaPythonTest {
         // Antes se juntaba y ordenaba todo con cada aviso (200 veces, en el hilo principal).
         assertTrue("emisiones=$emisiones", emisiones < 100)
         assertEquals("problema 7", ayuda.diagnosticos.value.getValue("p/m7.py").single().mensaje)
+    }
+
+    @Test fun test_cambiar_un_ajuste_no_reinicia_si_el_preferido_no_esta_instalado() = runBlocking<Unit> {
+        arrancar(conPyright = false) // solo Pyrefly y Ruff
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("Pyrefly en marcha") { ayuda.motor.value == "pyrefly" && ayuda.estado.value == EstadoAyuda.Lista }
+        ayuda.reconfigurar()
+        delay(800)
+        // Antes se reiniciaba todo (Pyrefly y Ruff) con cada ajuste, porque Pyright «no era» el motor en marcha.
+        assertEquals(1, registro().count { it.startsWith("pyrefly abrir") })
+    }
+
+    @Test fun test_cambiar_de_motor_mientras_arranca_deja_el_elegido() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        File(puente.home, "pyright-lento").writeText("") // Pyright tarda 2 s en contestar a initialize
+        val opciones = MutableStateFlow(OpcionesPython())
+        val ayuda = AyudaPython(canal, "p", alcance, opciones = { opciones.value })
+        ayuda.abrir("p/a.py", "x = 1\n")
+        delay(500) // Pyright está arrancando
+        opciones.value = OpcionesPython(motor = MotorTipos.PYREFLY)
+        ayuda.reconfigurar()
+        esperar("Pyrefly, que es el elegido") { ayuda.motor.value == "pyrefly" && ayuda.estado.value == EstadoAyuda.Lista }
+        delay(2500) // y Pyright, al terminar de arrancar, no se queda como segundo motor
+        assertEquals("pyrefly", ayuda.motor.value)
     }
 }

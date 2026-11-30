@@ -26,15 +26,23 @@ fun llamadaAbierta(textoHastaCursor: String): Boolean {
     val t = textoHastaCursor.takeLast(4000)
     var abiertos = 0
     var comilla: Char? = null
+    var triple = false
     var i = 0
     while (i < t.length) {
         val c = t[i]
         when {
+            // Un docstring o cadena de tres comillas sigue por varias líneas hasta que se cierra.
+            comilla != null && triple -> {
+                if (c == '\\') i++ else if (c == comilla && t.startsWith("$c$c$c", i)) { comilla = null; triple = false; i += 2 }
+            }
             comilla != null -> {
                 if (c == '\\') i++ else if (c == comilla || c == '\n') comilla = null
             }
             c == '#' -> while (i < t.length && t[i] != '\n') i++
-            c == '"' || c == '\'' -> comilla = c
+            c == '"' || c == '\'' -> {
+                comilla = c
+                if (t.startsWith("$c$c$c", i)) { triple = true; i += 2 }
+            }
             c == '(' -> abiertos++
             c == ')' -> if (abiertos > 0) abiertos--
         }

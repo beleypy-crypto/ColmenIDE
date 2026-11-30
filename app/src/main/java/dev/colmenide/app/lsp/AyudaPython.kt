@@ -116,14 +116,19 @@ data class OpcionesPython(
     val todoElProyecto: Boolean = true,
 )
 
+/** Entornos virtuales y cosas de herramientas: nunca se renombra ni se listan usos ahí. */
+private val CARPETAS_DE_ENTORNO = setOf(".venv", "venv", "node_modules", "__pycache__", ".git", "site-packages")
+
+private fun esEntorno(ruta: String): Boolean = ruta.split('/').drop(1).dropLast(1).any { it in CARPETAS_DE_ENTORNO }
+
 /** Carpetas cuyos problemas no son del proyecto (entornos y cosas generadas). */
 private val CARPETAS_AJENAS = setOf(".venv", "venv", "env", ".env", "node_modules", "__pycache__", ".git", "build", "dist", "target")
 
 private fun esAjena(ruta: String): Boolean = ruta.split('/').drop(1).dropLast(1).any { it in CARPETAS_AJENAS }
 
 /**
- * Ayuda para Python de un proyecto: Pyrefly (sugerencias, tipos y paquetes) y Ruff (errores, arreglos
- * y formato), los dos nativos de Termux.
+ * Ayuda para Python de un proyecto: Pyright o Pyrefly (el motor de tipos: sugerencias, errores, paquetes) y Ruff (estilo, arreglos
+ * y formato); corren en Termux.
  * Los `.py` abiertos se mantienen sincronizados con los servidores; los diagnósticos de ambos se
  * juntan por archivo. Las rutas son relativas a la raíz del puente («proyecto/carpeta/a.py»).
  */
@@ -335,9 +340,11 @@ class AyudaPython(
      * Si cambió el motor elegido, se reinicia todo para arrancar el nuevo.
      */
     suspend fun reconfigurar() {
-        val enMarcha = cerrojo.withLock { tiposEnMarcha() }
-        val preferido = candidatosTipos().first()
-        if (enMarcha != null && enMarcha != preferido) {
+        val (enMarcha, preferido) = cerrojo.withLock {
+            // El preferido que se puede usar: si Pyright no está instalado, el que cuenta es Pyrefly.
+            tiposEnMarcha() to candidatosTipos().firstOrNull { it !in noInstalados && it !in fallidos }
+        }
+        if (enMarcha != null && preferido != null && enMarcha != preferido) {
             reiniciar()
             return
         }
@@ -462,7 +469,7 @@ class AyudaPython(
             val o = l as? JsonObject ?: return@mapNotNull null
             val destino = rutaRelativa(tipos, o["uri"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null) ?: return@mapNotNull null
             val inicio = o["range"]?.jsonObject?.get("start")?.jsonObject ?: return@mapNotNull null
-            if (esAjena(destino)) null else Ubicacion.EnProyecto(destino, inicio["line"]!!.jsonPrimitive.int, inicio["character"]!!.jsonPrimitive.int)
+            if (esEntorno(destino)) null else Ubicacion.EnProyecto(destino, inicio["line"]!!.jsonPrimitive.int, inicio["character"]!!.jsonPrimitive.int)
         }
     }
 
@@ -483,13 +490,13 @@ class AyudaPython(
         val resultado = linkedMapOf<String, MutableList<EdicionTexto>>()
         (edit["changes"] as? JsonObject)?.forEach { (u, lista) ->
             val destino = rutaRelativa(tipos, u) ?: return@forEach
-            if (!esAjena(destino)) resultado.getOrPut(destino) { mutableListOf() } += edicionesDe(lista)
+            if (!esEntorno(destino)) resultado.getOrPut(destino) { mutableListOf() } += edicionesDe(lista)
         }
         (edit["documentChanges"] as? JsonArray)?.forEach { cambio ->
             val x = cambio as? JsonObject ?: return@forEach
             val u = x["textDocument"]?.jsonObject?.get("uri")?.jsonPrimitive?.contentOrNull ?: return@forEach
             val destino = rutaRelativa(tipos, u) ?: return@forEach
-            if (!esAjena(destino)) resultado.getOrPut(destino) { mutableListOf() } += edicionesDe(x["edits"])
+            if (!esEntorno(destino)) resultado.getOrPut(destino) { mutableListOf() } += edicionesDe(x["edits"])
         }
         return resultado.filterValues { it.isNotEmpty() }.takeIf { it.isNotEmpty() }
     }
@@ -503,7 +510,7 @@ class AyudaPython(
             val o = e as? JsonObject ?: return@mapNotNull null
             val loc = o["location"] as? JsonObject ?: return@mapNotNull null
             val destino = rutaRelativa(tipos, loc["uri"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null) ?: return@mapNotNull null
-            if (esAjena(destino)) return@mapNotNull null
+            if (esEntorno(destino)) return@mapNotNull null
             val inicio = loc["range"]?.jsonObject?.get("start")?.jsonObject ?: return@mapNotNull null
             SimboloProyecto(
                 nombre = o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null,
@@ -769,6 +776,14 @@ class AyudaPython(
                 } catch (e: Exception) {
                     fallo = "$nombre no arrancó: ${e.message}"
                     if (nombre in TIPOS) cerrojo.withLock { fallidos += nombre }
+                    runCatching { c.detener() }
+                    return@run
+                }
+                // Si mientras arrancaba se eligió otro motor (o ya hay uno), este sobra.
+                val sobra = cerrojo.withLock {
+                    nombre in TIPOS && (tiposEnMarcha() != null || candidatosTipos().firstOrNull { it !in noInstalados && it !in fallidos } != nombre)
+                }
+                if (sobra) {
                     runCatching { c.detener() }
                     return@run
                 }

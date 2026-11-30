@@ -353,11 +353,23 @@ fun PantallaEspacio(
                 Toast.makeText(contexto, "No se puede renombrar aquí.", Toast.LENGTH_LONG).show()
                 return@conSimbolo
             }
+            // Las posiciones valen para el texto que se envió: si se siguió escribiendo, no se aplican.
+            if (editor?.text?.toString() != t) {
+                Toast.makeText(contexto, "Seguiste escribiendo mientras tanto. Vuelve a intentarlo.", Toast.LENGTH_LONG).show()
+                return@conSimbolo
+            }
             // Los archivos con editor se cambian en el editor (se puede deshacer); el resto, en el disco.
-            cambios.forEach { (r, ediciones) -> editores.editorDe(r)?.let { aplicarEdiciones(it.text, ediciones) } }
+            var enEditor = 0
+            cambios.forEach { (r, ediciones) -> editores.editorDe(r)?.let { aplicarEdiciones(it.text, ediciones); enEditor++ } }
             vm.aplicarCambiosProyecto(cambios, abierto = { editores.editorDe(it) != null })
-                .onSuccess { Toast.makeText(contexto, "Renombrado en ${cambios.size} archivos.", Toast.LENGTH_SHORT).show() }
-                .onFailure { Toast.makeText(contexto, it.message ?: "No se pudo renombrar.", Toast.LENGTH_LONG).show() }
+                .onSuccess { n -> Toast.makeText(contexto, "Renombrado en ${enEditor + n} archivos.", Toast.LENGTH_SHORT).show() }
+                .onFailure {
+                    Toast.makeText(
+                        contexto,
+                        "Se cambió en $enEditor archivos abiertos, pero no se pudo en todos los demás: ${it.message ?: "error al escribir"}. Revisa con Git.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
         }
     }
 

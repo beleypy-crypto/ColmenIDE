@@ -114,6 +114,8 @@ object PuenteDePrueba {
         |    if m == "initialize":
         |        if nombre == "pyright" and os.path.exists(os.path.join(casa, "pyright-roto")):
         |            sys.exit(3)
+        |        if nombre == "pyright" and os.path.exists(os.path.join(casa, "pyright-lento")):
+        |            time.sleep(2)
         |        if nombre == "ruff" and os.path.exists(os.path.join(casa, "ruff-lento")):
         |            time.sleep(2)
         |        with open(os.path.join(casa, "init-" + nombre + ".json"), "w") as f:
@@ -190,7 +192,8 @@ object PuenteDePrueba {
         |        uri = p["textDocument"]["uri"]
         |        base = uri.rsplit("/", 1)[0]
         |        def re(l, c): return {"range": {"start": {"line": l, "character": c}, "end": {"line": l, "character": c + 1}}, "newText": p["newName"]}
-        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"changes": {uri: [re(0, 0)], base + "/otro.py": [re(2, 4)]}}})
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"changes": {uri: [re(0, 0)], base + "/otro.py": [re(2, 4)],
+        |            base + "/build/gen.py": [re(1, 1)], base + "/.venv/lib/y.py": [re(1, 1)]}}})
         |    elif m == "workspace/symbol":
         |        base = next(iter(textos)).rsplit("/", 1)[0]
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [{"name": "saludar", "kind": 12, "containerName": "modulo",
