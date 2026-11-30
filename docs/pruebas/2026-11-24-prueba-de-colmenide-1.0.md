@@ -324,6 +324,17 @@ Instala `ColmenIDE-1.5.1.apk` encima. Trae el **puente 0.1.7**: la app lo actual
 | 15.6 | Escribe `@` | Lista de archivos. Si no se pudo leer (puente caído) lo dice y hay botón **Reintentar**; si nada coincide dice «Ningún archivo coincide» | |
 | 15.7 | Pregunta con `@archivo` con el puente caído | Se envía la pregunta y avisa que las menciones no se adjuntaron | |
 
+## 16. Arreglos de la 1.5.2 (el puente ya no se mata a sí mismo)
+
+Instala `ColmenIDE-1.5.2.apk` encima (puente 0.1.8). El puente se actualiza solo la primera vez. Lo que se vio en tu registro: el puente se quedaba parado unos 50 segundos (casi siempre después de que arrancaba Pyright), la app lo daba por muerto, lo **reinstalaba** (cerrando terminales y servidores de lenguaje) y vuelta a empezar.
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 16.1 | Abre un proyecto de Python (el mismo de antes) y trabaja 5 minutos con el editor y el chat | El puente no se reinstala solo; en **Puente → Ver registro** no se repite «Instalando el puente» | |
+| 16.2 | **Ajustes → Python** | «Revisar todo el proyecto» viene **apagado** (menos CPU y memoria). Actívalo solo si tu teléfono lo aguanta | |
+| 16.3 | Si el puente se queda dormido de nuevo | La app espera y lo reconecta sin reinstalarlo; el registro dice «Resultado de arrancar: …» | |
+| 16.4 | Si aun así se corta: **Puente → Copiar registro** y pégalo | El registro del puente ahora dice «El puente estuvo parado N s» y «Wake lock: … código N»: con eso se ve si lo duerme el teléfono | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

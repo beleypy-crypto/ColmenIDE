@@ -72,8 +72,12 @@ class GestorPuente(
     private suspend fun arrancarSinReinstalar(token: String, version: String): EstadoPuente? {
         paso("Arrancando el puente")
         val arranque = termux.ejecutar(PeticionTermux(GuionesTermux.arrancarPuente(), etiqueta = "ColmenIDE: puente"), 3.seconds)
+        registro("Resultado de arrancar: ${describir(arranque)}")
         val enMarcha = arranque == ResultadoTermux.TiempoAgotado || (arranque is ResultadoTermux.Terminado && arranque.codigo == 3)
-        if (!enMarcha) return null
+        // Solo si Python no encuentra el puente instalado se reinstala ya. Cualquier otro resultado raro no
+        // prueba que el puente esté muerto (el teléfono puede tenerlo dormido): se le da tiempo a responder.
+        val noInstalado = arranque is ResultadoTermux.Terminado && arranque.codigo == 2
+        if (!enMarcha && noInstalado) return null
         paso("Conectando con el puente")
         repeat(INTENTOS) {
             val nuevo = conectar(token)
@@ -159,6 +163,12 @@ class GestorPuente(
             "No se pudo conectar con el puente.$final",
             "Pulsa «Copiar registro» y envíalo. También puedes probar «Reinstalar el puente».",
         )
+    }
+
+    private fun describir(r: ResultadoTermux): String = when (r) {
+        ResultadoTermux.TiempoAgotado -> "sigue en marcha (sin respuesta inmediata)"
+        is ResultadoTermux.Terminado -> "terminó con el código ${r.codigo}${r.stderr.trim().lines().lastOrNull()?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""}"
+        is ResultadoTermux.FalloTermux -> "Termux falló (${r.err}): ${r.mensaje}"
     }
 
     private suspend fun ultimasLineasDelPuente(): String {

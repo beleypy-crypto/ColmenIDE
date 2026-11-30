@@ -113,7 +113,8 @@ enum class MotorTipos { PYRIGHT, PYREFLY }
 data class OpcionesPython(
     val motor: MotorTipos = MotorTipos.PYRIGHT,
     val nivel: String = "standard",
-    val todoElProyecto: Boolean = true,
+    /** Por defecto solo los archivos abiertos: revisar todo el proyecto gasta mucha CPU y memoria en un teléfono. */
+    val todoElProyecto: Boolean = false,
 )
 
 /** Entornos virtuales y cosas de herramientas: nunca se renombra ni se listan usos ahí. */

@@ -302,3 +302,35 @@ async def test_registra_conexiones_y_rechazos_sin_filtrar_el_token(
     assert any("desconect" in m for m in mensajes)
     assert "tok-ultra-secreto-xyz" not in caplog.text
     assert "otro-token-erroneo" not in caplog.text
+
+
+async def test_avisa_en_el_registro_si_el_bucle_se_queda_parado(crear_puente, caplog):
+    # Así se distingue «el teléfono congeló el puente» de «el puente iba bien»: queda escrito en puente.log.
+    import logging
+    import time
+
+    caplog.set_level(logging.WARNING)
+    await crear_puente(vigilancia_intervalo=0.05, vigilancia_umbral=0.3)
+    await asyncio.sleep(0.2)
+    time.sleep(0.7)  # bloquea el bucle a propósito
+    await asyncio.sleep(0.2)
+    assert any("estuvo parado" in r.getMessage() for r in caplog.records)
+
+
+async def test_no_avisa_si_todo_va_bien(crear_puente, caplog):
+    import logging
+
+    caplog.set_level(logging.WARNING)
+    await crear_puente(vigilancia_intervalo=0.05, vigilancia_umbral=0.3)
+    await asyncio.sleep(0.5)
+    assert not any("estuvo parado" in r.getMessage() for r in caplog.records)
+
+
+async def test_el_registro_dice_si_el_wake_lock_funcionó(puente, tmp_path, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO)
+    puente.cambiar_procesos_vivos(1)
+    await _esperar_lineas(tmp_path / "wakelock.log", 1)
+    await asyncio.sleep(0.2)
+    assert any("wake lock" in r.getMessage().lower() and "0" in r.getMessage() for r in caplog.records)

@@ -258,3 +258,20 @@ async def test_volver_a_iniciar_para_el_anterior(entorno):
     await cliente.esperar_evento("lsp.terminado", lambda p: p["lsp_id"] == primero)
     await cliente.llamar("lsp.enviar", lsp_id=segundo, mensaje={"jsonrpc": "2.0", "id": 3, "method": "eco", "params": {}})
     await cliente.esperar_evento("lsp.mensaje", lambda p: p["mensaje"].get("id") == 3)
+
+
+async def test_los_servidores_de_lenguaje_corren_con_prioridad_baja_y_memoria_limitada(tmp_path, crear_puente, crear_cliente):
+    # En un teléfono, un servidor de lenguaje a pleno rendimiento deja sin CPU y sin memoria al propio puente.
+    salida = tmp_path / "prioridad.txt"
+    codigo = "import os, sys, time; open(sys.argv[1], 'w').write(f\"{os.nice(0)}|{os.environ.get('NODE_OPTIONS', '')}\"); time.sleep(5)"
+    servidor = await crear_puente(comandos_lsp={"vigilado": [sys.executable, "-c", codigo, str(salida)]})
+    (servidor.config.raiz / "demo").mkdir(parents=True)
+    cliente = await crear_cliente(servidor)
+    await cliente.llamar("lsp.iniciar", servidor="vigilado", proyecto="demo")
+    for _ in range(100):
+        if salida.exists() and salida.read_text():
+            break
+        await asyncio.sleep(0.05)
+    nice, _, node = salida.read_text().partition("|")
+    assert int(nice) >= 10
+    assert "--max-old-space-size=" in node

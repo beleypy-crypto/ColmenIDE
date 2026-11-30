@@ -72,6 +72,29 @@ def _no_instalado(nombre: str) -> ErrorPuente:
     return ErrorPuente("NO_INSTALADO", f"{NOMBRES.get(nombre, nombre)}: {NO_INSTALADO}")
 
 
+MEMORIA_NODE_MB = 1024
+
+
+def _entorno_acotado() -> dict[str, str]:
+    """El entorno del servidor de lenguaje, con un tope de memoria para Node (Pyright).
+
+    En un teléfono, un Pyright que crece sin límite acaba congelando todo, también al puente.
+    """
+    entorno = dict(os.environ)
+    actual = entorno.get("NODE_OPTIONS", "")
+    if "--max-old-space-size" not in actual:
+        entorno["NODE_OPTIONS"] = f"{actual} --max-old-space-size={MEMORIA_NODE_MB}".strip()
+    return entorno
+
+
+def _bajar_prioridad() -> None:
+    """Corre antes de ejecutar el servidor de lenguaje: que no le quite la CPU al puente."""
+    try:
+        os.nice(10)
+    except OSError:
+        pass
+
+
 @dataclass(eq=False)
 class ServidorLsp:
     id: str
@@ -128,6 +151,8 @@ class ModuloLsp:
                 stderr=asyncio.subprocess.DEVNULL,
                 cwd=cwd,
                 start_new_session=True,
+                env=_entorno_acotado(),
+                preexec_fn=_bajar_prioridad,
             )
         except FileNotFoundError:
             raise _no_instalado(nombre)

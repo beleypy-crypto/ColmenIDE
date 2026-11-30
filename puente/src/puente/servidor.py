@@ -37,6 +37,8 @@ class Config:
     comando_wake_unlock: list[str] = field(
         default_factory=lambda: ["termux-wake-unlock"]
     )
+    vigilancia_intervalo: float = 1.0
+    vigilancia_umbral: float = 5.0
     shell: str = field(default_factory=_shell_por_defecto)
     comando_pkg: str = "pkg"
     comando_dpkg_query: str = "dpkg-query"
@@ -116,6 +118,7 @@ class Servidor:
         self._procesos_vivos = 0
         self._wake_activo = False
         self._detenido = False
+        self._vigilante: asyncio.Task | None = None
         self._ejecutor: concurrent.futures.ThreadPoolExecutor | None = None
         self.enrutador.registrar("puente.info", self._info)
         archivos.registrar(self)
@@ -144,11 +147,28 @@ class Servidor:
             self._atender, "127.0.0.1", self.config.puerto
         )
         self.puerto = self._servidor.sockets[0].getsockname()[1]
+        self._vigilante = asyncio.get_running_loop().create_task(self._latido())
         return self.puerto
+
+    async def _latido(self) -> None:
+        """Deja escrito en el registro si el bucle se queda parado (el teléfono congeló el proceso o la CPU iba saturada)."""
+        intervalo = self.config.vigilancia_intervalo
+        reloj = asyncio.get_running_loop().time
+        antes = reloj()
+        while True:
+            await asyncio.sleep(intervalo)
+            ahora = reloj()
+            parado = ahora - antes - intervalo
+            if parado >= self.config.vigilancia_umbral:
+                log.warning("El puente estuvo parado %.0f s (el teléfono lo durmió o la CPU iba saturada)", parado)
+            antes = ahora
 
     async def detener(self) -> None:
         if self._servidor is None:
             return
+        if self._vigilante is not None:
+            self._vigilante.cancel()
+            self._vigilante = None
         await self.sesiones.cerrar_todas()
         await self.lsp.cerrar_todos()
         await git.terminar_mutantes()
@@ -235,7 +255,7 @@ class Servidor:
 
 def _ejecutar_comando(comando: list[str]) -> None:
     try:
-        subprocess.run(
+        r = subprocess.run(
             comando,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -244,6 +264,7 @@ def _ejecutar_comando(comando: list[str]) -> None:
             check=False,
             start_new_session=True,
         )
+        log.info("Wake lock: %s terminó con el código %s", os.path.basename(comando[0]), getattr(r, "returncode", "?"))
     except FileNotFoundError:
         pass
     except subprocess.TimeoutExpired:

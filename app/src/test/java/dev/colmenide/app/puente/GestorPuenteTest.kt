@@ -102,6 +102,27 @@ class GestorPuenteTest {
         assertTrue(termux.llamadas.toString(), "detener" !in termux.llamadas)
     }
 
+    @Test fun test_arranque_con_resultado_raro_no_mata_un_puente_que_responde_despues() = runTest {
+        // Antes, cualquier resultado que no fuera «en marcha» llevaba a reinstalar, y reinstalar detiene el
+        // puente (y cierra terminales y servidores de lenguaje). Un puente dormido por el teléfono despierta
+        // al recibir el aviso: se le da tiempo antes de tocarlo.
+        val termux = TermuxFalso { if (it == "arrancar") ResultadoTermux.FalloTermux(1, "no se pudo contactar") else ok }
+        val clientes = listOf(ClienteFalso(false, ""), ClienteFalso(false, ""), ClienteFalso(true, "0.1.0"))
+        assertEquals(EstadoPuente.Listo("0.1.0"), gestor(termux, clientes).asegurar())
+        assertTrue(termux.llamadas.toString(), "instalar" !in termux.llamadas && "detener" !in termux.llamadas)
+        assertTrue(registro.toString(), registro.any { it.contains("Resultado de arrancar") })
+    }
+
+    @Test fun test_si_tras_el_aviso_sigue_sin_responder_se_reinstala() = runTest {
+        var arranques = 0
+        val termux = TermuxFalso {
+            if (it == "arrancar") { if (arranques++ == 0) ResultadoTermux.FalloTermux(1, "x") else ResultadoTermux.TiempoAgotado } else ok
+        }
+        val clientes = List(12) { ClienteFalso(false, "") } + ClienteFalso(true, "0.1.0")
+        assertEquals(EstadoPuente.Listo("0.1.0"), gestor(termux, clientes).asegurar())
+        assertTrue(termux.llamadas.toString(), "instalar" in termux.llamadas)
+    }
+
     @Test fun test_sin_instalar_instala_y_arranca() = runTest {
         var arranques = 0
         val termux = TermuxFalso {

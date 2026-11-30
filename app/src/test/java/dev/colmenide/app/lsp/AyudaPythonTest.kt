@@ -427,7 +427,7 @@ class AyudaPythonTest {
 
     @Test fun test_problemas_de_todo_el_proyecto_sin_entornos() = runBlocking<Unit> {
         arrancar(conPyright = true)
-        val ayuda = AyudaPython(canal, "p", alcance)
+        val ayuda = AyudaPython(canal, "p", alcance, opciones = { OpcionesPython(todoElProyecto = true) })
         ayuda.abrir("p/a.py", "PROYECTO = 1\n")
         esperar("problema de un archivo cerrado") { "p/otro.py" in ayuda.diagnosticos.value }
         assertEquals("en otro archivo", ayuda.diagnosticos.value.getValue("p/otro.py").single().mensaje)
@@ -520,7 +520,7 @@ class AyudaPythonTest {
 
     @Test fun test_muchos_archivos_con_problemas_se_publican_agrupados() = runBlocking<Unit> {
         arrancar(conPyright = true)
-        val ayuda = AyudaPython(canal, "p", alcance)
+        val ayuda = AyudaPython(canal, "p", alcance, opciones = { OpcionesPython(todoElProyecto = true) })
         var emisiones = 0
         val recolector = launch(Dispatchers.Unconfined) { ayuda.diagnosticos.collect { emisiones++ } }
         ayuda.abrir("p/a.py", "GRANDE\n")
