@@ -7,6 +7,8 @@ import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ClientePuente
 import dev.colmenide.app.puente.ErrorPuente
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -146,12 +148,17 @@ class AyudaPython(
     /** Textos por enviar; se protege con synchronized: [cambiar] lo llama cualquier hilo y al momento. */
     private val pendientes = mutableMapOf<String, String>()
     private val clientes = mutableMapOf<String, ClienteLsp>()
-    private val porServidor = mutableMapOf<String, Map<String, List<Diagnostico>>>()
+    /** Problemas de cada servidor por archivo; cada mapa se modifica en sitio (con [cerrojo]) para no copiarlo con cada aviso. */
+    private val porServidor = mutableMapOf<String, MutableMap<String, List<Diagnostico>>>()
+    /** Pide juntar y publicar los problemas (se agrupan los avisos que llegan de golpe). */
+    private val senalDiagnosticos = Channel<Unit>(Channel.CONFLATED)
     private val senal = Channel<Unit>(Channel.CONFLATED)
     private var arranque: Job? = null
     private var clienteDelPuente: ClientePuente? = null
     /** Servidores que el puente dijo que no están instalados (hasta [reintentar]). */
     private val noInstalados = mutableSetOf<String>()
+    /** Motores de tipos que arrancaron mal o se cayeron sin parar: se pasa al siguiente (hasta [reintentar]). */
+    private val fallidos = mutableSetOf<String>()
     private var mensajeNoInstalado: String? = null
     private val reintentos = mutableMapOf<String, Int>()
     private val inicios = mutableMapOf<String, Long>()
@@ -170,6 +177,14 @@ class AyudaPython(
     private val trabajos = mutableListOf<Job>()
 
     init {
+        // Un solo trabajo junta y publica los problemas: el primer aviso sale al momento y los que
+        // llegan de golpe después (Pyright manda uno por archivo) se agrupan, uno cada 120 ms.
+        trabajos += alcance.launch {
+            for (s in senalDiagnosticos) {
+                runCatching { juntarDiagnosticos() }
+                delay(120.milliseconds)
+            }
+        }
         trabajos += alcance.launch {
             for (s in senal) {
                 delay(retardoCambios)
@@ -234,7 +249,7 @@ class AyudaPython(
                 runCatching { c.avisar("textDocument/didClose", buildJsonObject { putJsonObject("textDocument") { put("uri", uri(c, ruta)) } }) }
             }
             val todo = opciones().todoElProyecto
-            cerrojo.withLock { porServidor.replaceAll { servidor, m -> if (servidor == "pyright" && todo) m else m - ruta } }
+            cerrojo.withLock { porServidor.forEach { (servidor, m) -> if (!(servidor == "pyright" && todo)) m.remove(ruta) } }
             publicarDiagnosticos()
         }
     }
@@ -330,7 +345,7 @@ class AyudaPython(
         runCatching { c.avisar("workspace/didChangeConfiguration", buildJsonObject { putJsonObject("settings") {} }) }
         if (!opciones().todoElProyecto) {
             // Ya no se quieren los problemas de los archivos cerrados.
-            cerrojo.withLock { porServidor.replaceAll { _, m -> m.filterKeys { it in docs } } }
+            cerrojo.withLock { porServidor.values.forEach { m -> m.keys.retainAll(docs.keys) } }
             publicarDiagnosticos()
         }
     }
@@ -415,6 +430,21 @@ class AyudaPython(
         val tipos = tipos() ?: return null
         sincronizar(ruta, texto)
         return firmaDeRespuesta(preguntar(tipos, "textDocument/signatureHelp", posicion(tipos, ruta, linea, columna), tiempo))
+    }
+
+    /**
+     * Avisa al motor de tipos de que estos archivos (rutas del puente) cambiaron en el disco: un
+     * renombrado, `git pull`, la terminal… Sin esto Pyright sigue con lo que leyó la primera vez y
+     * da errores falsos, no ve usos y un segundo renombrado deja código roto.
+     */
+    suspend fun archivosCambiaron(rutas: List<String>) {
+        val py = rutas.filter { it.endsWith(".py") && it.startsWith("$proyecto/") && !esAjena(it) }
+        if (py.isEmpty()) return
+        val tipos = tipos() ?: return
+        val cambios = buildJsonArray {
+            py.forEach { r -> addJsonObject { put("uri", uri(tipos, r)); put("type", 2) } }
+        }
+        runCatching { tipos.avisar("workspace/didChangeWatchedFiles", buildJsonObject { put("changes", cambios) }) }
     }
 
     /** Dónde se usa el símbolo en ([linea], [columna]) dentro del proyecto (sin entornos ni librerías); `null` si no hay motor. */
@@ -628,14 +658,29 @@ class AyudaPython(
         alcance.launch {
             val hayDocs = cerrojo.withLock {
                 noInstalados.clear()
+                fallidos.clear()
                 reintentos.clear()
                 docs.isNotEmpty()
             }
             if (!hayDocs) return@launch
+            // Si se instaló Pyright con Pyrefly en marcha (el caso de quien venía de la 1.3), se cambia.
+            val enMarcha = cerrojo.withLock { tiposEnMarcha() }
+            val preferido = candidatosTipos().first()
+            if (enMarcha != null && enMarcha != preferido && complementoInstalado(preferido)) {
+                reiniciar()
+                return@launch
+            }
             if (_estado.value is EstadoAyuda.NoInstalada || _estado.value is EstadoAyuda.Fallo) _estado.value = EstadoAyuda.Inactiva
             asegurarArranque()
         }
     }
+
+    /** Si el complemento [id] (pyright, pyrefly, ruff) está instalado según el puente; `false` si no se sabe. */
+    private suspend fun complementoInstalado(id: String): Boolean = runCatching {
+        canal.llamar("paquetes.catalogo")["lenguajes"]!!.jsonArray
+            .flatMap { it.jsonObject["complementos"]?.jsonArray.orEmpty() }
+            .any { it.jsonObject["id"]?.jsonPrimitive?.contentOrNull == id && it.jsonObject["instalado"]?.jsonPrimitive?.booleanOrNull == true }
+    }.getOrDefault(false)
 
     /** Para los servidores (al salir del proyecto). */
     suspend fun detener() {
@@ -660,7 +705,7 @@ class AyudaPython(
 
     /** Lo que hay que arrancar: el primer motor de tipos instalado (si no hay ninguno en marcha) y Ruff. */
     private fun faltan(): List<String> = buildList {
-        if (tiposEnMarcha() == null) candidatosTipos().firstOrNull { it !in noInstalados }?.let(::add)
+        if (tiposEnMarcha() == null) candidatosTipos().firstOrNull { it !in noInstalados && it !in fallidos }?.let(::add)
         if (ESTILO !in clientes && ESTILO !in noInstalados) add(ESTILO)
     }
 
@@ -680,6 +725,7 @@ class AyudaPython(
     private suspend fun reiniciar() {
         val viejos = cerrojo.withLock {
             noInstalados.clear()
+            fallidos.clear()
             _motor.value = null
             clientes.values.toList().also { clientes.clear(); porServidor.clear() }
         }
@@ -716,11 +762,13 @@ class AyudaPython(
                         }
                     } else {
                         fallo = e.message
+                        if (nombre in TIPOS) cerrojo.withLock { fallidos += nombre }
                     }
                     runCatching { c.detener() }
                     return@run
                 } catch (e: Exception) {
                     fallo = "$nombre no arrancó: ${e.message}"
+                    if (nombre in TIPOS) cerrojo.withLock { fallidos += nombre }
                     runCatching { c.detener() }
                     return@run
                 }
@@ -786,8 +834,22 @@ class AyudaPython(
         if (otraVez && hayDocs) {
             delay(1.seconds)
             asegurarArranque()
-        } else if (!otraVez && cerrojo.withLock { clientes.isEmpty() }) {
-            _estado.value = EstadoAyuda.Fallo("La ayuda para Python se cerró varias veces seguidas.")
+        } else if (!otraVez) {
+            // Un motor de tipos que no se sostiene se deja y se prueba el otro (Pyright → Pyrefly).
+            val hayOtro = cerrojo.withLock {
+                if (c.servidor in TIPOS) {
+                    fallidos += c.servidor
+                    reintentos.remove(c.servidor)
+                    faltan().any { it in TIPOS }
+                } else {
+                    false
+                }
+            }
+            if (hayOtro && hayDocs) {
+                asegurarArranque()
+            } else if (cerrojo.withLock { clientes.isEmpty() }) {
+                _estado.value = EstadoAyuda.Fallo("La ayuda para Python se cerró varias veces seguidas.")
+            }
         }
     }
 
@@ -931,22 +993,30 @@ class AyudaPython(
 
     private suspend fun recibirDiagnosticos(c: ClienteLsp, params: JsonObject) {
         val ruta = params["uri"]?.jsonPrimitive?.contentOrNull?.let { rutaRelativa(c, it) } ?: return
-        val lista = (params["diagnostics"] as? JsonArray).orEmpty().mapNotNull { diagnostico(it) }
+        // Pyright manda un aviso por archivo del proyecto: se lee fuera del hilo principal.
+        val lista = withContext(Dispatchers.Default) { (params["diagnostics"] as? JsonArray).orEmpty().mapNotNull { diagnostico(it) } }
         cerrojo.withLock {
             // Con «revisar todo el proyecto», Pyright avisa también de archivos cerrados.
             val deProyecto = c.servidor == "pyright" && opciones().todoElProyecto && !esAjena(ruta)
             if (ruta !in docs && !deProyecto) return
-            val actual = porServidor[c.servidor].orEmpty()
-            porServidor[c.servidor] = if (lista.isEmpty()) actual - ruta else actual + (ruta to lista)
+            val actual = porServidor.getOrPut(c.servidor) { mutableMapOf() }
+            if (lista.isEmpty()) actual.remove(ruta) else actual[ruta] = lista
         }
         publicarDiagnosticos()
     }
 
-    private suspend fun publicarDiagnosticos() {
+    private fun publicarDiagnosticos() {
+        senalDiagnosticos.trySend(Unit)
+    }
+
+    /** Junta los problemas de todos los servidores (fuera del hilo principal) y los publica. */
+    private suspend fun juntarDiagnosticos() {
         val juntos = cerrojo.withLock {
-            val r = mutableMapOf<String, List<Diagnostico>>()
-            porServidor.values.forEach { m -> m.forEach { (ruta, l) -> r[ruta] = r[ruta].orEmpty() + l } }
-            r.mapValues { (_, l) -> l.sortedWith(compareBy({ it.linea }, { it.columna })) }
+            withContext(Dispatchers.Default) {
+                val r = mutableMapOf<String, List<Diagnostico>>()
+                porServidor.values.forEach { m -> m.forEach { (ruta, l) -> r[ruta] = r[ruta].orEmpty() + l } }
+                r.mapValues { (_, l) -> l.sortedWith(compareBy({ it.linea }, { it.columna })) }
+            }
         }
         _diagnosticos.update { juntos }
     }

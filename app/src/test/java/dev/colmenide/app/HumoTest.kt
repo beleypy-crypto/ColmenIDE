@@ -204,6 +204,27 @@ class HumoTest {
         compose.onAllNodesWithText("Ir a la línea").assertCountEquals(0)
     }
 
+    @Test fun problemas_de_todo_el_proyecto() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        vm.abrirArchivo("demo/main.py")
+        val limite = System.currentTimeMillis() + 5_000
+        while (vm.ayuda.value?.diagnosticos?.value.orEmpty().isEmpty()) {
+            check(System.currentTimeMillis() < limite)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Problemas: 2").performClick()
+        compose.onNodeWithText("Todo el proyecto (2)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Problemas del proyecto").assertExists()
+        compose.onNodeWithText("main.py (2)").assertExists() // agrupado por archivo
+        compose.onNodeWithText("Línea 2: «print» falla aquí", substring = true).assertExists()
+    }
+
     @Test fun informacion_y_definicion_desde_el_menu() {
         val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
         dibujar(oscuro = true) {

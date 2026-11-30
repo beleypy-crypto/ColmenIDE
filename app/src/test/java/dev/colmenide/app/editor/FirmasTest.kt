@@ -40,6 +40,28 @@ class FirmasTest {
         assertEquals("**Suma**", f.documentacion?.trim())
     }
 
+    @Test fun test_parametros_con_nombres_que_se_repiten_dentro_de_otros() {
+        // Respuesta real de Pyright y Pyrefly: etiquetas de texto, no posiciones.
+        val r = Json.parseToJsonElement(
+            """{"signatures":[{"label":"(xs: list[int], s: list[int]) -> None","parameters":[{"label":"xs: list[int]"},{"label":"s: list[int]"}]}],"activeParameter":1}""",
+        )
+        val f = firmaDeRespuesta(r)!!
+        assertEquals(listOf(1..13, 16..27), f.parametros)
+        assertEquals("s: list[int]", f.etiqueta.substring(f.parametros[1].first, f.parametros[1].last + 1))
+        val g = firmaDeRespuesta(Json.parseToJsonElement("""{"signatures":[{"label":"f(data, a)","parameters":[{"label":"data"},{"label":"a"}]}],"activeParameter":1}"""))!!
+        assertEquals(listOf(2..5, 8..8), g.parametros) // «a» no es la de «data»
+    }
+
+    @Test fun test_posiciones_que_se_cruzan_se_descartan() {
+        val r = Json.parseToJsonElement("""{"signatures":[{"label":"f(abc, b)","parameters":[{"label":[2,5]},{"label":[3,4]},{"label":[7,8]}]}],"activeParameter":2}""")
+        val f = firmaDeRespuesta(r)!!
+        val validos = f.parametros.filter { !it.isEmpty() }
+        assertTrue(validos.isNotEmpty())
+        assertTrue(validos.zipWithNext().all { (a, b) -> a.last < b.first })
+        assertTrue(f.parametros[1].isEmpty()) // la posición que se cruza con la anterior queda vacía
+        assertEquals(2, f.activo) // y el índice del activo sigue siendo el del servidor
+    }
+
     @Test fun test_sin_firma() {
         assertNull(firmaDeRespuesta(null))
         assertNull(firmaDeRespuesta(Json.parseToJsonElement("""{"signatures":[]}""")))

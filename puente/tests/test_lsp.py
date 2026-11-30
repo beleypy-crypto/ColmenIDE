@@ -228,6 +228,17 @@ def test_comandos_por_defecto(tmp_path, monkeypatch):
     }
 
 
+def test_ruta_pyright_prefiere_la_version_mas_nueva_de_python(tmp_path, monkeypatch):
+    from puente.lsp import ruta_pyright
+
+    monkeypatch.setenv("UV_TOOL_DIR", str(tmp_path / "t"))
+    for v in ("python3.9", "python3.13", "python3.12"):
+        js = tmp_path / "t" / "pyright" / "lib" / v / "site-packages" / "pyright" / "dist" / "langserver.index.js"
+        js.parent.mkdir(parents=True)
+        js.write_text("")
+    assert "python3.13" in str(ruta_pyright())  # y no python3.9, que ordena después como texto
+
+
 def test_ruta_pyright_por_xdg(tmp_path, monkeypatch):
     from puente.lsp import ruta_pyright
 

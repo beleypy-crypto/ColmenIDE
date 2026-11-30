@@ -249,6 +249,18 @@ class EspacioViewModelTest {
         assertTrue(vm.aplicarCambiosProyecto(mapOf("p/nada.py" to e("q")), abierto = { false }).isFailure)
     }
 
+    @Test fun test_cambios_en_un_documento_abierto_sin_editor_van_al_documento_y_no_al_disco() = runBlocking<Unit> {
+        val vm = vm(retardoGuardado = 60.seconds)
+        vm.abrirProyecto("p")
+        vm.abrirArchivo("p/a.py")
+        esperar("a.py abierto") { vm.documentos.value.containsKey("p/a.py") }
+        vm.editar("p/a.py", "a = 1  # borrador\n") // cambios sin guardar de una pestaña que no se ha visto (sin editor)
+        val r = vm.aplicarCambiosProyecto(mapOf("p/a.py" to listOf(dev.colmenide.app.lsp.EdicionTexto(0, 0, 0, 1, "z"))), abierto = { false })
+        assertEquals(1, r.getOrThrow())
+        assertEquals("z = 1  # borrador\n", vm.documentos.value.getValue("p/a.py").texto)
+        assertEquals("a = 1\n", File(puente.raiz, "p/a.py").readText()) // el disco no se toca
+    }
+
     @Test fun test_existe_archivo() = runBlocking<Unit> {
         val vm = vm()
         vm.abrirProyecto("p")

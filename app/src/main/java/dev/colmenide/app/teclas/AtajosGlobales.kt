@@ -43,6 +43,8 @@ fun atajoGlobal(codigo: Int, ctrl: Boolean, mayus: Boolean, alt: Boolean, enTerm
         }
     }
     if (atajo != null && enTerminal && ctrl && !mayus && atajo != AtajoGlobal.TERMINAL) return null
+    // F2 y Mayús+F12 son de programas como mc o htop: en la terminal siguen su camino.
+    if (enTerminal && (atajo == AtajoGlobal.RENOMBRAR || atajo == AtajoGlobal.USOS)) return null
     return atajo
 }
 

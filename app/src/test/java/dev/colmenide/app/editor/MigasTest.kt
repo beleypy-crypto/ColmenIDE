@@ -33,6 +33,18 @@ class MigasTest {
         assertEquals("Texto", nombreDeLenguaje("p/Makefile"))
     }
 
+    @Test fun test_nombre_nuevo_valido_para_renombrar() {
+        assertEquals(true, nombreDeSimboloValido("total", "suma"))
+        assertEquals(true, nombreDeSimboloValido("_privado2", "x"))
+        assertEquals(true, nombreDeSimboloValido("ñandú", "x"))
+        assertEquals(false, nombreDeSimboloValido("suma", "suma")) // igual
+        assertEquals(false, nombreDeSimboloValido("", "x"))
+        assertEquals(false, nombreDeSimboloValido("2x", "x"))
+        assertEquals(false, nombreDeSimboloValido("a b", "x"))
+        assertEquals(false, nombreDeSimboloValido("class", "x")) // palabra reservada
+        assertEquals(false, nombreDeSimboloValido("None", "x"))
+    }
+
     @Test fun test_palabra_bajo_el_cursor() {
         assertEquals("total", palabraEn("x = total + 1", 6))
         assertEquals("total", palabraEn("x = total + 1", 4)) // al principio

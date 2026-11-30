@@ -118,11 +118,13 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
     companion object {
         private val vivos: MutableSet<MotorTerminal> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
 
+        // Estado de Compose: el panel de terminales se repinta solo al cambiar de tema.
+        private val fondo = androidx.compose.runtime.mutableIntStateOf(0xFF1A1209.toInt())
+        private val texto = androidx.compose.runtime.mutableIntStateOf(0xFFFFF3D1.toInt())
+
         /** Fondo de las terminales (el del tema). */
-        @Volatile var colorFondo: Int = 0xFF1A1209.toInt()
-            private set
-        @Volatile var colorTexto: Int = 0xFFFFF3D1.toInt()
-            private set
+        val colorFondo: Int get() = fondo.intValue
+        val colorTexto: Int get() = texto.intValue
 
         init {
             aplicarEsquema(0xFF1A1209.toInt(), 0xFFFFF3D1.toInt(), 0xFFF5A800.toInt(), emptyList())
@@ -138,8 +140,8 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
             m[TextStyle.COLOR_INDEX_BACKGROUND] = fondo
             m[TextStyle.COLOR_INDEX_FOREGROUND] = texto
             m[TextStyle.COLOR_INDEX_CURSOR] = cursor
-            colorFondo = fondo
-            colorTexto = texto
+            this.fondo.intValue = fondo
+            this.texto.intValue = texto
             synchronized(vivos) { vivos.toList() }.forEach { it.actualizarColores() }
         }
 

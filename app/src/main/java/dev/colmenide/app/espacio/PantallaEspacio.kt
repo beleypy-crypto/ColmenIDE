@@ -11,6 +11,7 @@ import dev.colmenide.app.lsp.EdicionTexto
 import dev.colmenide.app.lsp.AyudaPython
 import dev.colmenide.app.lsp.Accion
 import dev.colmenide.app.lsp.Ubicacion
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import android.widget.Toast
@@ -605,7 +606,13 @@ fun PantallaEspacio(
         DialogoProblemas(
             archivo = activa?.substringAfterLast('/').orEmpty(),
             problemas = problemas,
+            proyecto = proyecto,
+            delProyecto = diagnosticos.filterValues { it.isNotEmpty() },
             alElegir = { d -> problemaElegido = d },
+            alElegirOtro = { ruta, d ->
+                verProblemas = false
+                if (ruta == activa) editor?.let { colocarCursor(it, d.linea, d.columna) } else irAUbicacion(Ubicacion.EnProyecto(ruta, d.linea, d.columna))
+            },
             alCerrar = { verProblemas = false },
         )
     }
@@ -1001,30 +1008,55 @@ private fun Mensaje(texto: String) {
 
 /** Lista de problemas del archivo activo; tocar uno lleva el cursor a su sitio. */
 @Composable
-private fun DialogoProblemas(archivo: String, problemas: List<Diagnostico>, alElegir: (Diagnostico) -> Unit, alCerrar: () -> Unit) {
+private fun DialogoProblemas(
+    archivo: String,
+    problemas: List<Diagnostico>,
+    proyecto: String,
+    delProyecto: Map<String, List<Diagnostico>>,
+    alElegir: (Diagnostico) -> Unit,
+    alElegirOtro: (String, Diagnostico) -> Unit,
+    alCerrar: () -> Unit,
+) {
+    var todo by remember { mutableStateOf(false) }
+    val total = delProyecto.values.sumOf { it.size }
+    @Composable
+    fun fila(d: Diagnostico, alPulsar: () -> Unit) {
+        Column(Modifier.fillMaxWidth().clickable(onClick = alPulsar).padding(vertical = 8.dp)) {
+            Text(
+                "Línea ${d.linea + 1}: ${d.mensaje}",
+                color = when (d.severidad) {
+                    Severidad.ERROR -> Colores.error
+                    Severidad.AVISO -> Colores.ambar
+                    Severidad.INFO -> MaterialTheme.colorScheme.onSurface
+                },
+            )
+            d.fuente?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
     AlertDialog(
         onDismissRequest = alCerrar,
-        title = { Text("Problemas en $archivo") },
+        title = { Text(if (todo) "Problemas del proyecto" else "Problemas en $archivo") },
         text = {
-            if (problemas.isEmpty()) {
-                Text("No hay problemas.")
-            } else {
-                LazyColumn {
-                    items(problemas) { d ->
-                        Column(
-                            Modifier.fillMaxWidth().clickable { alElegir(d) }.padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                "Línea ${d.linea + 1}: ${d.mensaje}",
-                                color = when (d.severidad) {
-                                    Severidad.ERROR -> Colores.error
-                                    Severidad.AVISO -> Colores.ambar
-                                    Severidad.INFO -> MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                            d.fuente?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !todo, onClick = { todo = false }, label = { Text("Este archivo (${problemas.size})") })
+                    FilterChip(selected = todo, onClick = { todo = true }, label = { Text("Todo el proyecto ($total)") })
+                }
+                when {
+                    !todo && problemas.isEmpty() -> Text("No hay problemas.", Modifier.padding(top = 8.dp))
+                    todo && total == 0 -> Text("No hay problemas en el proyecto.", Modifier.padding(top = 8.dp))
+                    !todo -> LazyColumn { items(problemas) { d -> fila(d) { alElegir(d) } } }
+                    else -> LazyColumn {
+                        delProyecto.toSortedMap().forEach { (ruta, lista) ->
+                            item(key = "archivo:$ruta") {
+                                Text(
+                                    ruta.removePrefix("$proyecto/") + " (${lista.size})",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Colores.miel,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
                             }
+                            items(lista) { d -> fila(d) { alElegirOtro(ruta, d) } }
                         }
                     }
                 }

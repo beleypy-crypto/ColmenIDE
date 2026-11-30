@@ -27,7 +27,8 @@ CATALOGO: dict[str, list[str]] = {
 # Complementos de cada lenguaje para el editor. «pkg»: paquetes de Termux; Pyright va con
 # uv (la rueda de PyPI trae Pyright entero) y solo necesita Node, sin npm.
 COMPLEMENTOS: dict[str, dict] = {
-    "pyright": {"lenguaje": "python", "uv": "pyright", "requiere": ["nodejs-lts"]},
+    # Se fija la versión probada: una rueda nueva podría cambiar su estructura o su comportamiento.
+    "pyright": {"lenguaje": "python", "uv": "pyright", "version": "1.1.414", "requiere": ["nodejs-lts"]},
     "ruff": {"lenguaje": "python", "pkg": ["ruff"]},
     "pyrefly": {"lenguaje": "python", "pkg": ["pyrefly"]},
 }
@@ -171,7 +172,7 @@ class ModuloPaquetes:
             return self._pkg(accion, c["pkg"])
         uv = self._servidor.config.comando_uv
         if accion == "install":
-            return self._pkg("install", c["requiere"]) + " && " + shlex.join([uv, "tool", "install", "--force", c["uv"]])
+            return self._pkg("install", c["requiere"]) + " && " + shlex.join([uv, "tool", "install", "--force", f'{c["uv"]}=={c["version"]}'])
         return shlex.join([uv, "tool", "uninstall", c["uv"]])
 
     def _lanzar(self, comando: str, conexion: "Conexion") -> dict:

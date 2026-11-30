@@ -112,6 +112,8 @@ object PuenteDePrueba {
         |    msg = json.loads(entrada.read(longitud))
         |    m, p = msg.get("method"), msg.get("params") or {}
         |    if m == "initialize":
+        |        if nombre == "pyright" and os.path.exists(os.path.join(casa, "pyright-roto")):
+        |            sys.exit(3)
         |        if nombre == "ruff" and os.path.exists(os.path.join(casa, "ruff-lento")):
         |            time.sleep(2)
         |        with open(os.path.join(casa, "init-" + nombre + ".json"), "w") as f:
@@ -128,8 +130,16 @@ object PuenteDePrueba {
         |    elif m == "textDocument/didOpen":
         |        d = p["textDocument"]
         |        textos[d["uri"]] = d["text"]
+        |        if "MORIR_PYRIGHT" in d["text"] and nombre == "pyright":
+        |            sys.exit(1)
         |        anotar(nombre + " abrir " + d["uri"])
         |        publicar(d["uri"])
+        |        if nombre == "pyright" and "GRANDE" in d["text"]:
+        |            base = d["uri"].rsplit("/", 1)[0]
+        |            for k in range(200):
+        |                enviar({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": base + "/m" + str(k) + ".py", "diagnostics": [
+        |                    {"range": {"start": {"line": 1, "character": 0}, "end": {"line": 1, "character": 1}},
+        |                     "severity": 1, "source": "Pyright", "code": "reportX", "message": "problema " + str(k)}]}})
         |        if nombre == "pyright" and "PROYECTO" in d["text"]:
         |            # Como Pyright en modo «workspace»: problemas de archivos que no están abiertos.
         |            base = d["uri"].rsplit("/", 1)[0]
@@ -185,6 +195,8 @@ object PuenteDePrueba {
         |        base = next(iter(textos)).rsplit("/", 1)[0]
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [{"name": "saludar", "kind": 12, "containerName": "modulo",
         |            "location": {"uri": base + "/otro.py", "range": {"start": {"line": 4, "character": 4}, "end": {"line": 4, "character": 11}}}}]})
+        |    elif m == "workspace/didChangeWatchedFiles":
+        |        anotar(nombre + " vigilados " + ",".join(c["uri"].rsplit("/", 1)[-1] for c in p["changes"]))
         |    elif m == "textDocument/signatureHelp":
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"signatures": [{"label": "f(a: int, b: str) -> None",
         |                "parameters": [{"label": [2, 8]}, {"label": [10, 16]}], "documentation": "Hace algo"}],

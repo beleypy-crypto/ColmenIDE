@@ -86,6 +86,8 @@ class AtajosGlobalesTest {
         assertEquals(AtajoGlobal.SIMBOLOS_PROYECTO, a(KeyEvent.KEYCODE_T, ctrl = true))
         assertEquals(AtajoGlobal.DEFINICION, a(KeyEvent.KEYCODE_F12))
         assertNull(a(KeyEvent.KEYCODE_T, ctrl = true, enTerminal = true)) // Ctrl+T es de bash (transponer)
-        assertEquals(AtajoGlobal.RENOMBRAR, a(KeyEvent.KEYCODE_F2, enTerminal = true))
+        // F2 y Mayús+F12 son de programas como mc o htop: en la terminal no se atienden.
+        assertNull(a(KeyEvent.KEYCODE_F2, enTerminal = true))
+        assertNull(a(KeyEvent.KEYCODE_F12, mayus = true, enTerminal = true))
     }
 }

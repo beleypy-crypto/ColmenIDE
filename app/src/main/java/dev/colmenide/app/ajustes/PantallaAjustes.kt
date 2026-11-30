@@ -169,7 +169,7 @@ fun PantallaAjustes(
                         Switch(checked = python.todoElProyecto, onCheckedChange = null)
                     }
                     Text(
-                        "Un pyrightconfig.json o [tool.pyright] en pyproject.toml del proyecto manda sobre esto.",
+                        "Un pyrightconfig.json o [tool.pyright] en pyproject.toml del proyecto manda sobre esto. Si ahí pones «exclude», acuérdate de incluir .venv.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

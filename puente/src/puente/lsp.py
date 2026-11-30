@@ -43,7 +43,12 @@ def _directorio_herramientas_uv() -> Path:
 def ruta_pyright() -> Path | None:
     """``langserver.index.js`` de ``uv tool install pyright`` (la rueda de PyPI trae Pyright entero)."""
     base = _directorio_herramientas_uv() / "pyright" / "lib"
-    for js in sorted(base.glob("python*/site-packages/pyright/dist/langserver.index.js"), reverse=True):
+    def version(js: Path) -> tuple[int, ...]:
+        # «python3.13» > «python3.9» (como números, no como texto).
+        nombre = js.parents[3].name.removeprefix("python")
+        return tuple(int(p) for p in nombre.split(".") if p.isdigit())
+
+    for js in sorted(base.glob("python*/site-packages/pyright/dist/langserver.index.js"), key=version, reverse=True):
         if js.is_file():
             return js
     return None

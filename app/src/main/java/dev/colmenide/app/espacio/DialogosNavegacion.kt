@@ -41,6 +41,7 @@ import dev.colmenide.app.lsp.SimboloProyecto
 import dev.colmenide.app.lsp.Ubicacion
 import dev.colmenide.app.editor.Interruptor
 import dev.colmenide.app.editor.Simbolo
+import dev.colmenide.app.editor.nombreDeSimboloValido
 import dev.colmenide.app.ui.Colores
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -340,7 +341,7 @@ fun DialogoUsos(simbolo: String, usos: List<Ubicacion.EnProyecto>, proyecto: Str
 @Composable
 fun DialogoRenombrar(actual: String, alAceptar: (String) -> Unit, alCerrar: () -> Unit) {
     var nuevo by rememberSaveable { mutableStateOf(actual) }
-    val valido = nuevo.isNotEmpty() && nuevo != actual && nuevo.all { it.isLetterOrDigit() || it == '_' } && !nuevo.first().isDigit()
+    val valido = nombreDeSimboloValido(nuevo, actual)
     AlertDialog(
         onDismissRequest = alCerrar,
         title = { Text("Renombrar «$actual»") },

@@ -50,28 +50,32 @@ fun firmaDeRespuesta(respuesta: JsonElement?): Firma? {
     val indice = (o["activeSignature"] as? JsonPrimitive)?.intOrNull ?: 0
     val f = (firmas.getOrNull(indice) ?: firmas.firstOrNull()) as? JsonObject ?: return null
     val etiqueta = f["label"]?.jsonPrimitive?.contentOrNull ?: return null
-    val parametros = f["parameters"]?.jsonArray.orEmpty().mapNotNull { p ->
-        val l = (p as? JsonObject)?.get("label") ?: return@mapNotNull null
-        when {
+    // Cada parámetro se busca después del anterior (Pyright y Pyrefly mandan texto, no posiciones):
+    // así «a» de «f(data, a)» no se confunde con la «a» de «data». Los que no se encuentran o se
+    // cruzan quedan como rango vacío, para que el índice del parámetro activo siga valiendo.
+    var desde = etiqueta.indexOf('(').takeIf { it >= 0 }?.plus(1) ?: 0
+    val parametros = f["parameters"]?.jsonArray.orEmpty().map { p ->
+        val l = (p as? JsonObject)?.get("label")
+        val rango: IntRange? = when {
             l is JsonArray && l.size == 2 -> {
                 val a = l[0].jsonPrimitive.intOrNull
                 val b = l[1].jsonPrimitive.intOrNull
                 if (a != null && b != null && a in 0 until b && b <= etiqueta.length) a until b else null
             }
             l is JsonPrimitive -> l.contentOrNull?.takeIf { it.isNotEmpty() }?.let { t ->
-                // Mejor dentro de los paréntesis: «x» también está en «max».
-                val dentro = etiqueta.indexOf('(').takeIf { it >= 0 } ?: 0
-                val i = etiqueta.indexOf(t, dentro + 1).takeIf { it >= 0 } ?: etiqueta.indexOf(t)
+                val i = etiqueta.indexOf(t, desde)
                 if (i >= 0) i until i + t.length else null
             }
             else -> null
-        }
+        }?.takeIf { it.first >= desde }
+        if (rango != null) desde = rango.last + 1
+        rango ?: IntRange.EMPTY
     }
     val activo = ((f["activeParameter"] ?: o["activeParameter"]) as? JsonPrimitive)?.intOrNull ?: -1
     return Firma(
         etiqueta = etiqueta,
         parametros = parametros,
-        activo = if (activo in parametros.indices) activo else -1,
+        activo = if (activo in parametros.indices && !parametros[activo].isEmpty()) activo else -1,
         documentacion = f["documentation"]?.let(::textoDeDocumentacion),
     )
 }

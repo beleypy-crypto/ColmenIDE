@@ -19,6 +19,11 @@ class OperacionDeTest {
             operacionDe("/data/pkg install $opciones nodejs-lts && uv tool install --force pyright", "s1", lenguajes),
         )
         assertEquals(Operacion("pyright", false, "s2", complemento = true), operacionDe("uv tool uninstall pyright", "s2", lenguajes))
+        // Con la versión fijada también se reconoce al volver a la pantalla.
+        assertEquals(
+            Operacion("pyright", true, "s3", complemento = true),
+            operacionDe("pkg install -y nodejs-lts && uv tool install --force pyright==1.1.414", "s3", lenguajes),
+        )
     }
 
     @Test fun test_complemento_y_lenguaje_con_pkg() {

@@ -138,8 +138,10 @@ class EditoresAbiertos(
 
     /** Subraya los problemas de cada archivo abierto (llamar en el hilo principal). */
     fun ponerDiagnosticos(mapa: Map<String, List<Diagnostico>>) {
+        val antes = diagnosticos
         diagnosticos = mapa
-        editores.forEach { (ruta, e) -> aplicarDiagnosticos(e, ruta) }
+        // Solo los editores cuyos problemas cambiaron (con muchos archivos, no se rehacen todos cada vez).
+        editores.forEach { (ruta, e) -> if (antes[ruta] != mapa[ruta]) aplicarDiagnosticos(e, ruta) }
     }
 
     private fun aplicarDiagnosticos(e: EditorCodigo, ruta: String) {

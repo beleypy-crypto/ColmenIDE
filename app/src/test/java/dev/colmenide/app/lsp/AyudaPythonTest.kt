@@ -1,5 +1,7 @@
 package dev.colmenide.app.lsp
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertFalse
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
@@ -469,5 +471,62 @@ class AyudaPythonTest {
             ayuda.simbolosProyecto("salu"),
         )
         assertNull(ayuda.renombrar("p/a.txt", 0, 0, "x"))
+    }
+
+    @Test fun test_avisa_a_pyright_de_los_archivos_que_cambiaron_en_el_disco() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        ayuda.archivosCambiaron(listOf("p/otro.py", "p/src/c.py", "p/notas.txt", "p/.venv/lib/x.py"))
+        esperar("Pyright recibió el aviso") { registro().any { it == "pyright vigilados otro.py,c.py" } }
+    }
+
+    @Test fun test_instalar_pyright_con_pyrefly_en_marcha_se_nota_al_reintentar() = runBlocking<Unit> {
+        arrancar(conPyright = false)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("Pyrefly en marcha") { ayuda.motor.value == "pyrefly" }
+        // El dueño instala Pyright desde Ajustes y vuelve al proyecto.
+        val prefijo = File(puente.home, "prefijo")
+        File(prefijo, "uv-tools/pyright/lib/python3.13/site-packages/pyright/dist").mkdirs()
+        File(prefijo, "uv-tools/pyright/lib/python3.13/site-packages/pyright/dist/langserver.index.js").writeText("//")
+        File(prefijo, "bin/node").apply { writeText("#!/bin/bash\nexec python3 ${File(puente.home, "lsp_falso.py").path} pyright\n"); setExecutable(true) }
+        ayuda.reintentar()
+        esperar("ahora con Pyright") { ayuda.motor.value == "pyright" }
+        assertEquals(EstadoAyuda.Lista, ayuda.estado.value)
+    }
+
+    @Test fun test_si_pyright_no_arranca_se_usa_pyrefly() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        File(puente.home, "pyright-roto").writeText("")
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "x = 1\n")
+        esperar("Pyrefly de respaldo") { ayuda.motor.value == "pyrefly" && ayuda.estado.value == EstadoAyuda.Lista }
+    }
+
+    @Test fun test_si_pyright_se_cae_una_y_otra_vez_se_pasa_a_pyrefly() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "MORIR_PYRIGHT\n")
+        try {
+            kotlinx.coroutines.withTimeout(25.seconds) { while (ayuda.motor.value != "pyrefly") delay(100) }
+        } catch (e: Exception) {
+            throw AssertionError("motor=${ayuda.motor.value} estado=${ayuda.estado.value}")
+        }
+        assertEquals(EstadoAyuda.Lista, ayuda.estado.value)
+    }
+
+    @Test fun test_muchos_archivos_con_problemas_se_publican_agrupados() = runBlocking<Unit> {
+        arrancar(conPyright = true)
+        val ayuda = AyudaPython(canal, "p", alcance)
+        var emisiones = 0
+        val recolector = launch(Dispatchers.Unconfined) { ayuda.diagnosticos.collect { emisiones++ } }
+        ayuda.abrir("p/a.py", "GRANDE\n")
+        esperar("los 200 archivos") { ayuda.diagnosticos.value.keys.count { it.startsWith("p/m") } == 200 }
+        recolector.cancel()
+        // Antes se juntaba y ordenaba todo con cada aviso (200 veces, en el hilo principal).
+        assertTrue("emisiones=$emisiones", emisiones < 100)
+        assertEquals("problema 7", ayuda.diagnosticos.value.getValue("p/m7.py").single().mensaje)
     }
 }

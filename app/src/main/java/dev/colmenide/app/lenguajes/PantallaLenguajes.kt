@@ -75,7 +75,7 @@ fun ListaLenguajes(vm: LenguajesViewModel, terminales: TerminalesViewModel) {
     val contexto = LocalContext.current
     val enCurso = ui.enCurso
     LaunchedEffect(enCurso?.sesion) {
-        if (enCurso != null) terminales.seguir(enCurso.sesion, "Instalar · ${nombreDe(enCurso.id)}")
+        if (enCurso != null) terminales.seguir(enCurso.sesion, (if (enCurso.instalando) "Instalar" else "Quitar") + " · ${nombreDe(enCurso.id)}")
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -154,7 +154,11 @@ fun ListaLenguajes(vm: LenguajesViewModel, terminales: TerminalesViewModel) {
                 pedido = if (!elegido.instalado) {
                     Pedido(elegido.id, elegido.nombre, false, true, "Se descargan ${elegido.paquetes.joinToString(", ")} (aprox. ${elegido.aproximadoMb} MB). Hace falta internet.")
                 } else {
-                    Pedido(elegido.id, elegido.nombre, false, false, "Se borran ${elegido.paquetes.joinToString(", ")} de Termux. Tus proyectos no se tocan; podrás instalarlo otra vez.")
+                    Pedido(
+                        elegido.id, elegido.nombre, false, false,
+                        "Se borran ${elegido.paquetes.joinToString(", ")} de Termux. Tus proyectos no se tocan; podrás instalarlo otra vez." +
+                            if (elegido.id == "javascript") " Ojo: Pyright (el motor de Python del editor) usa Node y dejará de funcionar mientras no lo vuelvas a instalar." else "",
+                    )
                 }
             }
             Text("Complementos", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

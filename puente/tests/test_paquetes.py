@@ -194,7 +194,7 @@ async def test_instalar_y_quitar_pyright_con_uv(cliente):
     r = await cliente.llamar("paquetes.instalar", complemento="pyright")
     salida, codigo = await salida_y_codigo(cliente, r["sesion_id"])
     assert "pkg install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold nodejs-lts" in salida
-    assert "uv tool install --force pyright" in salida
+    assert "uv tool install --force pyright==1.1.414" in salida  # la versión probada, no la última
     assert "npm" not in salida and codigo == 0
     r = await cliente.llamar("paquetes.quitar", complemento="pyright")
     salida, codigo = await salida_y_codigo(cliente, r["sesion_id"])

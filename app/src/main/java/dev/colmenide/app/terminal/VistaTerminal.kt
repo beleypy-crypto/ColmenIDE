@@ -43,11 +43,26 @@ class VistaTerminal(context: Context) : View(context) {
         set(valor) {
             field?.alCambiar = {}
             field = valor
-            valor?.alCambiar = { postInvalidate() }
+            valor?.alCambiar = alCambiarMotor
             filaSuperior = 0
             ajustarTamano()
             invalidate()
         }
+
+    /** El fondo que ve el renderizador de Termux es el de la vista: se pone al cambiar de tema. */
+    private var fondoPuesto = 0
+    private fun ponerFondo() {
+        val f = MotorTerminal.colorFondo
+        if (f != fondoPuesto) {
+            fondoPuesto = f
+            setBackgroundColor(f)
+        }
+    }
+
+    private val alCambiarMotor: () -> Unit = {
+        ponerFondo()
+        postInvalidate()
+    }
 
     private var tamanoSp = 14f
     private var tamanoPx = sp(14f)
@@ -94,7 +109,7 @@ class VistaTerminal(context: Context) : View(context) {
     init {
         isFocusable = true
         isFocusableInTouchMode = true
-        setBackgroundColor(MotorTerminal.colorFondo)
+        ponerFondo()
     }
 
     private var tipografia: Typeface = Typeface.MONOSPACE
@@ -154,7 +169,7 @@ class VistaTerminal(context: Context) : View(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        motor?.alCambiar = { postInvalidate() }
+        motor?.alCambiar = alCambiarMotor
     }
 
     override fun onCheckIsTextEditor() = true

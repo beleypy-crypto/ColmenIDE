@@ -134,6 +134,7 @@ class EspacioViewModel(
                     val truncado = evento.params["truncado"]?.jsonPrimitive?.booleanOrNull == true
                     intentar { arbol.refrescar(rutas, todo = truncado) }
                     val abiertas = guardado.documentos.value.keys
+                    _ayuda.value?.archivosCambiaron(rutas)
                     val afectadas = if (truncado) abiertas else abiertas.filter { it in rutas }
                     afectadas.forEach { intentar { guardado.cambioExterno(it) } }
                 }
@@ -360,13 +361,24 @@ class EspacioViewModel(
     suspend fun aplicarCambiosProyecto(cambios: Map<String, List<dev.colmenide.app.lsp.EdicionTexto>>, abierto: (String) -> Boolean): Result<Int> =
         paraDialogo {
             var escritos = 0
+            val enDisco = mutableListOf<String>()
             for ((ruta, ediciones) in cambios) {
                 if (abierto(ruta)) continue
+                // Una pestaña abierta que aún no se ha visto (sin editor): el motor calculó las posiciones
+                // sobre el texto del documento (puede tener cambios sin guardar), no sobre el del disco.
+                val doc = guardado.documentos.value[ruta]
+                if (doc != null) {
+                    guardado.editar(ruta, dev.colmenide.app.editor.aplicarEnTexto(doc.texto, ediciones))
+                    escritos++
+                    continue
+                }
                 val leido = archivos.leer(ruta)
                 val texto = leido.texto ?: continue
                 archivos.escribir(ruta, dev.colmenide.app.editor.aplicarEnTexto(texto, ediciones), leido.modificado)
+                enDisco += ruta
                 escritos++
             }
+            _ayuda.value?.archivosCambiaron(enDisco)
             escritos
         }
 

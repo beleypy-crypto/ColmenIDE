@@ -29,6 +29,8 @@ fun BarraFirma(firma: Firma) {
     val texto = buildAnnotatedString {
         var desde = 0
         firma.parametros.forEachIndexed { i, r ->
+            // Un rango vacío o que vuelve atrás no se pinta (antes tiraba la app).
+            if (r.isEmpty() || r.first < desde || r.last >= firma.etiqueta.length) return@forEachIndexed
             append(firma.etiqueta.substring(desde, r.first))
             if (i == firma.activo) {
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Colores.miel)) { append(firma.etiqueta.substring(r.first, r.last + 1)) }

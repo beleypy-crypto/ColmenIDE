@@ -171,7 +171,7 @@ class LenguajesViewModel(canal: CanalPuente) : ViewModel() {
  */
 internal fun operacionDe(comando: String, sesion: String, lenguajes: List<Lenguaje>): Operacion? {
     val palabras = comando.split(' ', '&').filter { it.isNotEmpty() }.map { it.trim('\'', '"') }
-    if ("tool" in palabras && "pyright" in palabras) {
+    if ("tool" in palabras && palabras.any { it == "pyright" || it.startsWith("pyright==") }) {
         return Operacion("pyright", instalando = "install" in palabras, sesion = sesion, complemento = true)
     }
     if (palabras.firstOrNull()?.endsWith("pkg") != true) return null

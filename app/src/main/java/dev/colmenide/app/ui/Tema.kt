@@ -58,8 +58,19 @@ fun Tema(colores: EsquemaColores, content: @Composable () -> Unit) {
         exito = c(colores.exito),
         error = c(colores.error),
     )
+    // Los roles de Material que no se pasaban se quedaban en el morado de fábrica (menús, diálogos, chips).
+    val contenedorPrimario = mezclar(colores.fondo, colores.acento, 0.25)
+    val contenedorSecundario = mezclar(colores.fondo, colores.secundario, 0.25)
     val esquema = if (colores.oscuro) {
         darkColorScheme(
+            primaryContainer = c(contenedorPrimario), onPrimaryContainer = c(ajustarContraste(colores.texto, contenedorPrimario, 4.5)),
+            secondaryContainer = c(contenedorSecundario), onSecondaryContainer = c(ajustarContraste(colores.texto, contenedorSecundario, 4.5)),
+            surfaceContainerLowest = c(colores.fondo), surfaceContainerLow = c(mezclar(colores.fondo, colores.superficie, 0.5)),
+            surfaceContainer = c(colores.superficie), surfaceContainerHigh = c(colores.variante),
+            surfaceContainerHighest = c(mezclar(colores.variante, colores.texto, 0.08)),
+            outline = c(ajustarContraste(mezclar(colores.fondo, colores.texto, 0.5), colores.fondo, 3.0)),
+            outlineVariant = c(mezclar(colores.fondo, colores.texto, 0.2)),
+            inverseSurface = c(colores.texto), inverseOnSurface = c(colores.fondo), inversePrimary = c(colores.acentoTexto),
             primary = c(colores.acento), onPrimary = c(colores.sobreAcento),
             secondary = c(colores.secundario), onSecondary = c(textoSobre(colores.secundario)),
             background = c(colores.fondo), onBackground = c(colores.texto),
@@ -69,6 +80,14 @@ fun Tema(colores: EsquemaColores, content: @Composable () -> Unit) {
         )
     } else {
         lightColorScheme(
+            primaryContainer = c(contenedorPrimario), onPrimaryContainer = c(ajustarContraste(colores.texto, contenedorPrimario, 4.5)),
+            secondaryContainer = c(contenedorSecundario), onSecondaryContainer = c(ajustarContraste(colores.texto, contenedorSecundario, 4.5)),
+            surfaceContainerLowest = c(colores.fondo), surfaceContainerLow = c(mezclar(colores.fondo, colores.superficie, 0.5)),
+            surfaceContainer = c(colores.superficie), surfaceContainerHigh = c(colores.variante),
+            surfaceContainerHighest = c(mezclar(colores.variante, colores.texto, 0.08)),
+            outline = c(ajustarContraste(mezclar(colores.fondo, colores.texto, 0.5), colores.fondo, 3.0)),
+            outlineVariant = c(mezclar(colores.fondo, colores.texto, 0.2)),
+            inverseSurface = c(colores.texto), inverseOnSurface = c(colores.fondo), inversePrimary = c(colores.acentoTexto),
             primary = c(colores.acento), onPrimary = c(colores.sobreAcento),
             secondary = c(colores.secundario), onSecondary = c(textoSobre(colores.secundario)),
             background = c(colores.fondo), onBackground = c(colores.texto),
