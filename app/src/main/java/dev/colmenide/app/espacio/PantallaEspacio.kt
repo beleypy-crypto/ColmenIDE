@@ -170,6 +170,7 @@ fun PantallaEspacio(
     LaunchedEffect(pestanas.abiertas) { editores.retener(pestanas.abiertas) }
     LaunchedEffect(tamanoLetra) { editores.tamanoLetra = tamanoLetra }
     val ayuda by vm.ayuda.collectAsStateWithLifecycle()
+    val motorPython by remember(ayuda) { ayuda?.motor ?: MutableStateFlow<String?>(null) }.collectAsStateWithLifecycle()
     val diagnosticos by remember(ayuda) { ayuda?.diagnosticos ?: MutableStateFlow(emptyMap()) }.collectAsStateWithLifecycle()
     LaunchedEffect(editores, ayuda) {
         editores.ayuda = ayuda
@@ -189,6 +190,47 @@ fun PantallaEspacio(
     val doc = activa?.let { documentos[it] }
     val editor: EditorCodigo? = doc?.let { editores.editor(it) }
     val problemas = activa?.let { diagnosticos[it] }.orEmpty()
+
+    // Cursor y texto del editor activo: alimentan la barra de estado, las migas y la ayuda de parámetros.
+    var posicion by remember { mutableStateOf(0 to 0) }
+    var version by remember { mutableStateOf(0) }
+    DisposableEffect(editor) {
+        val e = editor
+        if (e == null) return@DisposableEffect onDispose { }
+        posicion = e.cursor.leftLine to e.cursor.leftColumn
+        val s1 = e.subscribeEvent(io.github.rosemoe.sora.event.SelectionChangeEvent::class.java) { ev, _ ->
+            posicion = ev.left.line to ev.left.column
+        }
+        val s2 = e.subscribeEvent(io.github.rosemoe.sora.event.ContentChangeEvent::class.java) { _, _ -> version++ }
+        onDispose { s1.unsubscribe(); s2.unsubscribe() }
+    }
+    var firma by remember { mutableStateOf<dev.colmenide.app.editor.Firma?>(null) }
+    var simbolosActual by remember { mutableStateOf<List<dev.colmenide.app.editor.Simbolo>>(emptyList()) }
+    LaunchedEffect(editor, posicion, ayuda, activa) {
+        val e = editor
+        val ruta = activa
+        if (e == null || ruta == null || ayuda == null || !ruta.endsWith(".py")) {
+            firma = null
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(250)
+        val (l, c) = posicion
+        val texto = e.text.toString()
+        val hasta = runCatching { e.text.subSequence(0, e.text.getCharIndex(l, c)).toString() }.getOrNull()
+        firma = if (hasta != null && dev.colmenide.app.editor.llamadaAbierta(hasta)) ayuda?.firma(ruta, l, c, texto) else null
+    }
+    // Los símbolos del archivo (para las migas), al dejar de escribir.
+    LaunchedEffect(editor, version, activa) {
+        val e = editor
+        val ruta = activa
+        if (e == null || ruta == null) {
+            simbolosActual = emptyList()
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(500)
+        val texto = e.text.toString()
+        simbolosActual = withContext(Dispatchers.Default) { dev.colmenide.app.editor.simbolosSencillos(texto, ruta.substringAfterLast('.', "")) }
+    }
 
     /** Lleva el cursor del editor a ([linea], [columna]) y le da el foco. */
     fun colocarCursor(e: EditorCodigo, linea: Int, columna: Int) {
@@ -413,7 +455,14 @@ fun PantallaEspacio(
                         FilaPestanas(pestanas, documentos, alActivar = vm::activar, alCerrar = vm::cerrarPestana)
                     }
                     HorizontalDivider()
+                    if (activa != null && editor != null) {
+                        MigasDePan(
+                            dev.colmenide.app.editor.migas(activa, proyecto, dev.colmenide.app.editor.cadenaDeSimbolos(simbolosActual, posicion.first)),
+                            alTocarSimbolo = { verSimbolos = true },
+                        )
+                    }
                     Avisos(doc, aviso, vm)
+                    firma?.let { BarraFirma(it) }
                     urlNueva?.let { url ->
                         Aviso("Hay una web en marcha en $url", Colores.exito) {
                             TextButton(onClick = { urlNueva = null }) { Text("Ahora no") }
@@ -458,6 +507,19 @@ fun PantallaEspacio(
                             ponerPanel(Panel.OCULTO)
                         },
                         modifier = Modifier.weight(1f),
+                    )
+                }
+                if (doc != null && panel != Panel.COMPLETO) {
+                    BarraEstado(
+                        DatosEstado(
+                            linea = posicion.first + 1,
+                            columna = posicion.second + 1,
+                            lenguaje = dev.colmenide.app.editor.nombreDeLenguaje(doc.ruta),
+                            errores = problemas.count { it.severidad == Severidad.ERROR },
+                            avisos = problemas.count { it.severidad == Severidad.AVISO },
+                            motor = if (doc.ruta.endsWith(".py")) motorPython else null,
+                        ),
+                        alProblemas = { verProblemas = true },
                     )
                 }
                 if (WindowInsets.isImeVisible) {

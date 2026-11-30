@@ -169,6 +169,10 @@ object PuenteDePrueba {
         |        if "SIN_RESPUESTA" not in textos.get(p["textDocument"]["uri"], ""):
         |            enviar({"jsonrpc": "2.0", "id": msg["id"], "result": [
         |                {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}, "newText": "# formateado\n"}]})
+        |    elif m == "textDocument/signatureHelp":
+        |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"signatures": [{"label": "f(a: int, b: str) -> None",
+        |                "parameters": [{"label": [2, 8]}, {"label": [10, 16]}], "documentation": "Hace algo"}],
+        |                "activeSignature": 0, "activeParameter": 1}})
         |    elif m == "textDocument/hover":
         |        enviar({"jsonrpc": "2.0", "id": msg["id"], "result": {"contents": {"kind": "markdown",
         |                "value": "```python\n(function) f: int\n```\n---\nDocumentación de f"}}})

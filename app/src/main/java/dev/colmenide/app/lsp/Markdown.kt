@@ -24,6 +24,9 @@ private fun contenido(e: JsonElement): String? = when (e) {
     else -> null
 }
 
+/** La documentación de un servidor (cadena o `MarkupContent`), en texto llano. */
+fun textoDeDocumentacion(e: JsonElement): String? = contenido(e)?.let(::aTextoLlano)?.takeIf { it.isNotEmpty() }
+
 /** El texto de la respuesta a `textDocument/hover` (cadena, `MarkupContent` o lista), en texto llano. */
 fun textoDeHover(respuesta: JsonElement?): String? {
     val c = (respuesta as? JsonObject)?.get("contents") ?: return null

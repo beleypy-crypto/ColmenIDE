@@ -1,7 +1,13 @@
 package dev.colmenide.app.editor
 
 /** Una función, clase, … del archivo, para la lista «Funciones y clases». [nivel] 0 = arriba del todo. */
-data class Simbolo(val nombre: String, val tipo: String, val linea: Int, val columna: Int, val nivel: Int)
+data class Simbolo(val nombre: String, val tipo: String, val linea: Int, val columna: Int, val nivel: Int) {
+    /** Última línea que ocupa (para las migas de pan); no cuenta en la igualdad. */
+    var fin: Int = Int.MAX_VALUE
+        private set
+
+    fun conFin(ultima: Int): Simbolo = copy().also { it.fin = ultima }
+}
 
 /** Un patrón de una línea: el grupo [grupo] es el nombre; [contenedor] si dentro van métodos. */
 private class Regla(patron: String, val tipo: String, val contenedor: Boolean = false, val grupo: Int = 1) {
@@ -94,5 +100,15 @@ fun simbolosSencillos(texto: String, extension: String): List<Simbolo> {
             break
         }
     }
-    return resultado
+    // Cada símbolo acaba donde empieza el siguiente de su nivel o de uno más alto.
+    val ultima = texto.count { it == '\n' }
+    return resultado.mapIndexed { i, s ->
+        val siguiente = resultado.drop(i + 1).firstOrNull { it.nivel <= s.nivel }
+        val fin = (siguiente?.linea ?: (ultima + 1)) - 1
+        // Sin las líneas vacías del final.
+        val lineas = texto.split('\n')
+        var f = fin.coerceAtMost(lineas.size - 1)
+        while (f > s.linea && lineas[f].isBlank()) f--
+        s.conFin(f)
+    }
 }

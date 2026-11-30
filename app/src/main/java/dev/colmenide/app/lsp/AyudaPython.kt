@@ -1,6 +1,8 @@
 package dev.colmenide.app.lsp
 
+import dev.colmenide.app.editor.Firma
 import dev.colmenide.app.editor.Simbolo
+import dev.colmenide.app.editor.firmaDeRespuesta
 import dev.colmenide.app.archivos.ArchivosRemotos
 import dev.colmenide.app.puente.CanalPuente
 import dev.colmenide.app.puente.ClientePuente
@@ -407,6 +409,14 @@ class AyudaPython(
         }
     }
 
+    /** La firma de la función que se llama en ([linea], [columna]) (ayuda de parámetros); `null` si no hay. */
+    suspend fun firma(ruta: String, linea: Int, columna: Int, texto: String? = null, tiempo: Duration = 3.seconds): Firma? {
+        if (!esPython(ruta)) return null
+        val tipos = tipos() ?: return null
+        sincronizar(ruta, texto)
+        return firmaDeRespuesta(preguntar(tipos, "textDocument/signatureHelp", posicion(tipos, ruta, linea, columna), tiempo))
+    }
+
     /** Funciones y clases del archivo según Pyrefly (`textDocument/documentSymbol`); `null` si no está. */
     suspend fun simbolos(ruta: String, texto: String? = null, tiempo: Duration = 4.seconds): List<Simbolo>? {
         if (!esPython(ruta)) return null
@@ -427,7 +437,8 @@ class AyudaPython(
                 val linea = inicio?.get("line")?.jsonPrimitive?.intOrNull ?: return@forEach
                 val columna = inicio["character"]?.jsonPrimitive?.intOrNull ?: 0
                 val nombreTipo = nombreDeTipo(tipo).let { if (it == "función" && padreContenedor) "método" else it }
-                salida += Simbolo(nombre, nombreTipo, linea, columna, nivel)
+                val fin = (o["range"] as? JsonObject)?.get("end")?.jsonObject?.get("line")?.jsonPrimitive?.intOrNull
+                salida += Simbolo(nombre, nombreTipo, linea, columna, nivel).let { if (fin != null) it.conFin(fin) else it }
                 recorrer(o["children"], nivel + 1, tipo == 5 || tipo == 11 || tipo == 23)
             }
         }

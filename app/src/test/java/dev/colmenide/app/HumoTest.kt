@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performImeAction
@@ -292,7 +293,7 @@ class HumoTest {
         compose.onNodeWithContentDescription("Más opciones").performClick()
         compose.onNodeWithText("Funciones y clases", substring = true).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("función · línea 1").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("hola").performClick()
+        compose.onAllNodesWithText("hola").filter(hasAnyAncestor(isDialog())).onFirst().performClick() // la miga de pan también dice «hola»
         compose.waitForIdle()
         compose.onAllNodesWithText("función · línea 1").assertCountEquals(0)
     }
@@ -311,6 +312,21 @@ class HumoTest {
         org.junit.Assert.assertEquals(dev.colmenide.app.espacio.Panel.MITAD, vm.panel.value)
         // Sin pestañas no hay a cuál pasar: el atajo no se atiende y la tecla sigue su camino.
         compose.runOnIdle { org.junit.Assert.assertFalse(receptor(dev.colmenide.app.teclas.AtajoGlobal.SIGUIENTE_PESTANA)) }
+    }
+
+    @Test fun barra_de_estado_y_migas_de_pan() {
+        val vm = EspacioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        dibujar(oscuro = true) {
+            PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
+        }
+        vm.abrirArchivo("demo/main.py")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Ln 1, Col 1").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Python").assertExists() // lenguaje en la barra de estado
+        compose.onNodeWithText("UTF-8").assertExists()
+        compose.onNodeWithText("⊗", substring = true).assertExists()
+        // Migas: proyecto › archivo › función (el cursor está en la línea 1 de «def hola»).
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("hola").fetchSemanticsNodes().isNotEmpty() }
+        org.junit.Assert.assertTrue(compose.onAllNodesWithText("demo").fetchSemanticsNodes().isNotEmpty()) // la miga del proyecto
     }
 
     @Test fun la_x_cierra_el_panel_de_terminal() {

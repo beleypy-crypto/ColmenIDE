@@ -1,0 +1,35 @@
+package dev.colmenide.app.editor
+
+/** Los símbolos que contienen la línea [linea] (de fuera adentro): clase › método. */
+fun cadenaDeSimbolos(simbolos: List<Simbolo>, linea: Int): List<Simbolo> =
+    simbolos.filter { it.linea <= linea && linea <= it.fin }
+        .groupBy { it.nivel }
+        .toSortedMap()
+        .values
+        .map { it.last() }
+
+/** Las migas de pan: proyecto › carpetas › archivo › clase › método. */
+fun migas(ruta: String, proyecto: String, cadena: List<Simbolo>): List<String> =
+    listOf(proyecto) + ruta.removePrefix("$proyecto/").split('/') + cadena.map { it.nombre }
+
+/** El nombre del lenguaje de un archivo para la barra de estado. */
+fun nombreDeLenguaje(ruta: String): String = when (ruta.substringAfterLast('.', "").lowercase()) {
+    "py", "pyi" -> "Python"
+    "js", "mjs", "cjs", "jsx" -> "JavaScript"
+    "ts", "tsx" -> "TypeScript"
+    "java" -> "Java"
+    "kt", "kts" -> "Kotlin"
+    "c", "h" -> "C"
+    "cc", "cpp", "cxx", "hpp", "hh", "hxx" -> "C++"
+    "rs" -> "Rust"
+    "html", "htm" -> "HTML"
+    "css", "scss" -> "CSS"
+    "json", "jsonc" -> "JSON"
+    "md" -> "Markdown"
+    "sh", "bash", "zsh" -> "Shell"
+    "toml" -> "TOML"
+    "yaml", "yml" -> "YAML"
+    "xml" -> "XML"
+    "sql" -> "SQL"
+    else -> "Texto"
+}

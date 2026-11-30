@@ -441,4 +441,15 @@ class AyudaPythonTest {
         delay(800)
         assertFalse("p/otro.py" in ayuda.diagnosticos.value)
     }
+
+    @Test fun test_ayuda_de_parametros() = runBlocking<Unit> {
+        arrancar()
+        val ayuda = AyudaPython(canal, "p", alcance)
+        ayuda.abrir("p/a.py", "f(1, ")
+        esperar("servidores listos") { ayuda.estado.value == EstadoAyuda.Lista }
+        val f = ayuda.firma("p/a.py", 0, 5)!!
+        assertEquals("f(a: int, b: str) -> None", f.etiqueta)
+        assertEquals(1, f.activo)
+        assertNull(ayuda.firma("p/a.txt", 0, 0))
+    }
 }
