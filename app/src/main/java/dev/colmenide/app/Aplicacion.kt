@@ -44,6 +44,8 @@ class Aplicacion : Application() {
 
     /** Usuario y token de Git (HTTPS), cifrados con el Android Keystore. */
     val credenciales: AlmacenCredenciales by lazy { AlmacenCredenciales(AlmacenAndroid(this), CifradorKeystore()) }
+    val clavesIA: dev.colmenide.app.agente.AlmacenClavesIA by lazy { dev.colmenide.app.agente.AlmacenClavesIA(AlmacenAndroid(this), CifradorKeystore("colmenide_ia")) }
+    val ajustesIA: dev.colmenide.app.agente.AjustesIA by lazy { dev.colmenide.app.agente.AjustesIA(AlmacenAndroid(this)) }
 
     /** Acceso al puente para proyectos, archivos, terminal y Git. */
     val canal: CanalPuente by lazy { PuenteCompartido(gestor) }
