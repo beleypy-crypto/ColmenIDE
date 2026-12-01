@@ -8,10 +8,10 @@ data class SeccionAjustes(val grupo: String, val titulo: String, val palabras: L
 /** Ajustes por temas: cada cosa junto a sus compañeras («Personalizar», «Programar», «Sistema»). */
 val SECCIONES_AJUSTES: List<SeccionAjustes> = listOf(
     SeccionAjustes("Personalizar", "Apariencia", listOf("tema", "colores", "oscuro", "claro", "automático", "modo")),
-    SeccionAjustes("Personalizar", "Editor", listOf("tamaño", "letra", "fuente", "ligaduras", "código")),
-    SeccionAjustes("Personalizar", "Terminal", listOf("letra", "fuente", "tamaño", "cursor", "parpadeo", "pellizcar")),
+    SeccionAjustes("Personalizar", "Editor", listOf("tamaño", "letra", "fuente", "ligaduras", "código", "jetbrains", "cascadia", "fira", "source code")),
+    SeccionAjustes("Personalizar", "Terminal", listOf("letra", "fuente", "tamaño", "cursor", "parpadeo", "pellizcar", "jetbrains", "cascadia", "fira", "source code")),
     SeccionAjustes("Programar", "Lenguajes", listOf("instalar", "quitar", "javascript", "java", "c++", "rust")),
-    SeccionAjustes("Programar", "Python", listOf("pyright", "pyrefly", "ruff", "uv", "tipos", "comprobación")),
+    SeccionAjustes("Programar", "Python", listOf("pyright", "pyrefly", "ruff", "uv", "tipos", "comprobación", "instalación", "diagnóstico")),
     SeccionAjustes("Programar", "Cuenta de Git", listOf("usuario", "token", "push", "pull", "github")),
     SeccionAjustes("Sistema", "Puente y Termux", listOf("puente", "termux", "registro", "reconectar", "repetir", "configuración")),
     SeccionAjustes("Sistema", "Acerca de", listOf("versión", "licencias", "créditos")),

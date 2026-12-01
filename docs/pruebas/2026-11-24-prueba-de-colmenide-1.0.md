@@ -438,8 +438,8 @@ Instala `ColmenIDE-1.8.1.apk` encima. Qué cambia (el motor de la terminal no se
 
 Instala `ColmenIDE-1.9.0.apk` encima. Qué cambia:
 - **Menú ⋮ por grupos:** «Ir a», «Editar» (Deshacer, Rehacer y Guardar juntos en una fila), «Código Python» y «Herramientas». Cada acción tiene su propio icono y su atajo a la derecha.
-- **Barra de abajo con pestañas:** Terminal, Problemas (con contador), ColmenAgent y Git. La pestaña abierta se vuelve a tocar para ocultar el panel; ↑ lo pone a pantalla completa y ⌄ lo oculta. En el teléfono, ColmenAgent se abre en ese panel.
-- **Arriba quedan solo** ← ☰, el archivo, ▶ y ⋮ (en tablet también buscar, deshacer, rehacer y guardar).
+- **Barra de abajo con pestañas:** Terminal, Problemas (con contador), ColmenAgent y Git. La pestaña abierta se vuelve a tocar para ocultar el panel; ↑ lo pone a pantalla completa y ⌄ lo oculta. En el teléfono, ColmenAgent se abre en ese panel a pantalla completa (para que quepa la caja de texto con el teclado). Ejecutar con ▶ siempre enseña la terminal.
+- **Arriba quedan solo** ← ☰, el archivo, ▶ y ⋮ (en pantallas anchas, con un archivo abierto, también buscar, deshacer, rehacer y guardar).
 - **Ajustes por grupos** (Personalizar, Programar, Sistema) y un buscador.
 
 | # | Qué hacer | Qué debe pasar | ✅ / ❌ |
@@ -447,7 +447,8 @@ Instala `ColmenIDE-1.9.0.apk` encima. Qué cambia:
 | 24.1 | Abre un proyecto y toca **⋮** | Salen los cuatro grupos con título; arriba de «Editar» están Deshacer, Rehacer y Guardar como tres botones | |
 | 24.2 | Toca la pestaña **Terminal** abajo | Se abre la terminal a media pantalla; tocarla otra vez la oculta | |
 | 24.3 | Escribe un error en un archivo Python y mira la pestaña **Problemas** | Lleva un número en rojo; al tocarla salen los problemas y al tocar uno se abre su detalle | |
-| 24.4 | Toca **ColmenAgent** | El chat se abre en el panel de abajo; ↑ lo agranda; el botón «atrás» del teléfono lo oculta | |
+| 24.4 | Toca **ColmenAgent** y escribe una pregunta | El chat ocupa la pantalla y la caja de texto se ve con el teclado abierto (sin la barra de teclas del editor); el botón «atrás» del teléfono lo oculta | |
+| 24.4b | Con la pestaña Problemas abierta, pulsa ▶ | El panel cambia a la Terminal y se ve la salida | |
 | 24.5 | Toca **Git** | Abre la pantalla de Git como antes | |
 | 24.6 | Con el teclado abierto escribiendo código | La barra de pestañas se esconde para dejar sitio; al cerrar el teclado vuelve | |
 | 24.7 | **Ajustes** → escribe «cursor» en el buscador | Solo queda la sección Terminal; al borrar, vuelve todo | |

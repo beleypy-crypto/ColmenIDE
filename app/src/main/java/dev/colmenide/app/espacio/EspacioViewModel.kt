@@ -68,6 +68,8 @@ class EspacioViewModel(
     val aviso: StateFlow<String?> = _aviso.asStateFlow()
     /** Cuánto ocupa el panel de terminales (se conserva al ir a la vista previa, Git o Puente). */
     val panel = MutableStateFlow(Panel.OCULTO)
+    /** Pestaña del panel de abajo; vive aquí (como [panel]) para no perderse al ir a Git o a la vista previa y volver. */
+    val pestanaInferior = MutableStateFlow(PestanaInferior.TERMINAL)
     private val _arbolCargado = MutableStateFlow(false)
     val arbolCargado: StateFlow<Boolean> = _arbolCargado.asStateFlow()
     private val io = Dispatchers.IO.limitedParallelism(1)

@@ -27,7 +27,7 @@ data class GrupoMenu(val titulo: String, val items: List<ItemMenu>)
  * El menú ⋮ ordenado por grupos: cada acción junto a sus parecidas («Ir a», «Editar», «Código Python» y
  * «Herramientas»). Los grupos sin nada que ofrecer no salen.
  */
-fun gruposMenu(hayArchivo: Boolean, esPython: Boolean, puedeGuardar: Boolean, hayVistaPrevia: Boolean): List<GrupoMenu> {
+fun gruposMenu(hayArchivo: Boolean, esPython: Boolean, puedeGuardar: Boolean, hayVistaPrevia: Boolean, urlVista: String? = null): List<GrupoMenu> {
     val irA = buildList {
         add(ItemMenu(AccionMenu.ABRIR_RAPIDO, "Abrir archivo por nombre", R.drawable.ic_description, "Ctrl+P"))
         add(ItemMenu(AccionMenu.BUSCAR_PROYECTO, "Buscar en el proyecto", R.drawable.ic_manage_search, "Ctrl+⇧+F"))
@@ -56,7 +56,12 @@ fun gruposMenu(hayArchivo: Boolean, esPython: Boolean, puedeGuardar: Boolean, ha
         add(ItemMenu(AccionMenu.ENTORNO_PYTHON, "Entorno de Python", R.drawable.ic_inventory_2, "uv"))
     }
     val herramientas = listOf(
-        ItemMenu(AccionMenu.VISTA_PREVIA, "Vista previa web", R.drawable.ic_public, habilitado = hayVistaPrevia),
+        ItemMenu(
+            AccionMenu.VISTA_PREVIA,
+            if (urlVista != null) "Vista previa ($urlVista)" else "Vista previa (no hay web en marcha)",
+            R.drawable.ic_public,
+            habilitado = hayVistaPrevia,
+        ),
         ItemMenu(AccionMenu.PUENTE, "Estado del puente", R.drawable.ic_hub),
     )
     return listOf(
@@ -74,8 +79,14 @@ enum class PestanaInferior { TERMINAL, PROBLEMAS, AGENTE }
  * Qué pasa al tocar la pestaña [pulsada]: si ya estaba a la vista, el panel se oculta; si no, se muestra
  * esa pestaña (a media pantalla si estaba oculto; si estaba a pantalla completa, sigue así).
  */
-fun alPulsarPestana(panel: Panel, actual: PestanaInferior, pulsada: PestanaInferior): Pair<Panel, PestanaInferior> = when {
+fun alPulsarPestana(panel: Panel, actual: PestanaInferior, pulsada: PestanaInferior, agenteCompleto: Boolean = false): Pair<Panel, PestanaInferior> = when {
     panel != Panel.OCULTO && actual == pulsada -> Panel.OCULTO to actual
+    // En el teléfono el chat necesita toda la altura (con el teclado abierto, a media pantalla no cabe).
+    pulsada == PestanaInferior.AGENTE && agenteCompleto -> Panel.COMPLETO to pulsada
     panel == Panel.OCULTO -> Panel.MITAD to pulsada
     else -> panel to pulsada
 }
+
+/** Al ejecutar algo (▶, instalar un paquete…) se enseña la terminal, sea cual sea la pestaña que estaba. */
+fun alLanzar(panel: Panel): Pair<Panel, PestanaInferior> =
+    (if (panel == Panel.OCULTO) Panel.MITAD else panel) to PestanaInferior.TERMINAL

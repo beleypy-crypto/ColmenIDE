@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +60,7 @@ fun ContenidoMenuAgrupado(grupos: List<GrupoMenu>, alElegir: (AccionMenu) -> Uni
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp).semantics { contentDescription = "Grupo ${g.titulo}" },
+            modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp).semantics { heading() },
         )
         val fila = g.items.filter { it.enFila }
         if (fila.isNotEmpty()) {
@@ -68,7 +69,7 @@ fun ContenidoMenuAgrupado(grupos: List<GrupoMenu>, alElegir: (AccionMenu) -> Uni
                     Column(
                         Modifier.weight(1f).heightIn(min = 56.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
-                            .clickable(enabled = item.habilitado, onClickLabel = item.texto) { alElegir(item.accion) }
+                            .clickable(enabled = item.habilitado, role = Role.Button, onClickLabel = item.texto) { alElegir(item.accion) }
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -104,6 +105,7 @@ fun BarraPaneles(
     actual: PestanaInferior,
     errores: Int,
     avisos: Int,
+    informacion: Int,
     agenteAbierto: Boolean,
     alPulsar: (PestanaInferior) -> Unit,
     alGit: () -> Unit,
@@ -114,17 +116,18 @@ fun BarraPaneles(
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             val abierto = panel != Panel.OCULTO
             PestanaPanel(R.drawable.ic_terminal, "Terminal", null, null, abierto && actual == PestanaInferior.TERMINAL, Modifier.weight(1f)) { alPulsar(PestanaInferior.TERMINAL) }
-            val total = errores + avisos
+            val total = errores + avisos + informacion
             PestanaPanel(
                 R.drawable.ic_bug_report, "Problemas",
                 total.takeIf { it > 0 }?.toString(), if (errores > 0) Colores.error else Colores.ambar,
                 abierto && actual == PestanaInferior.PROBLEMAS, Modifier.weight(1f),
             ) { alPulsar(PestanaInferior.PROBLEMAS) }
+            // En pantallas anchas el chat va a la derecha: la pestaña se marca mientras está abierto.
             PestanaPanel(
                 R.drawable.ic_smart_toy, "ColmenAgent", null, null,
-                (abierto && actual == PestanaInferior.AGENTE) || (agenteAbierto && actual == PestanaInferior.AGENTE), Modifier.weight(1f),
+                agenteAbierto || (abierto && actual == PestanaInferior.AGENTE), Modifier.weight(1f),
             ) { alPulsar(PestanaInferior.AGENTE) }
-            PestanaPanel(R.drawable.ic_fork_right, "Git", null, null, false, Modifier.weight(1f), alPulsar = alGit)
+            PestanaPanel(R.drawable.ic_fork_right, "Git", null, null, false, Modifier.weight(1f), navega = true, alPulsar = alGit)
             if (abierto) {
                 BotonIcono(
                     if (panel == Panel.COMPLETO) R.drawable.ic_arrow_downward else R.drawable.ic_arrow_upward,
@@ -138,22 +141,26 @@ fun BarraPaneles(
 }
 
 @Composable
-private fun PestanaPanel(icono: Int, texto: String, contador: String?, colorContador: Color?, elegida: Boolean, modifier: Modifier, alPulsar: () -> Unit) {
+private fun PestanaPanel(
+    icono: Int, texto: String, contador: String?, colorContador: Color?, elegida: Boolean, modifier: Modifier,
+    navega: Boolean = false, alPulsar: () -> Unit,
+) {
     val color = if (elegida) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier.heightIn(min = 52.dp)
-            .selectable(selected = elegida, role = Role.Tab, onClick = alPulsar)
+            // Git abre su pantalla: es un botón, no una pestaña.
+            .then(if (navega) Modifier.clickable(role = Role.Button, onClick = alPulsar) else Modifier.selectable(selected = elegida, role = Role.Tab, onClick = alPulsar))
             .semantics { contentDescription = texto + (contador?.let { ": $it" } ?: "") },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box {
+        Box(Modifier.size(width = 34.dp, height = 22.dp), contentAlignment = Alignment.Center) {
             Icono(icono, null, tint = color, modifier = Modifier.size(20.dp))
             if (contador != null) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(start = 14.dp).size(16.dp).background(colorContador ?: Colores.ambar, CircleShape),
+                    Modifier.align(Alignment.TopEnd).heightIn(min = 16.dp).background(colorContador ?: Colores.ambar, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(contador, fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.Black, maxLines = 1) }
+                ) { Text(if (contador.length > 2) "99+" else contador, fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.Black, maxLines = 1) }
             }
         }
         Text(texto, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = if (elegida) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -165,7 +172,6 @@ private fun PestanaPanel(icono: Int, texto: String, contador: String?, colorCont
 /** Los problemas del archivo activo o de todo el proyecto, dentro del panel de abajo. */
 @Composable
 fun ListaProblemas(
-    archivo: String,
     problemas: List<Diagnostico>,
     proyecto: String,
     delProyecto: Map<String, List<Diagnostico>>,

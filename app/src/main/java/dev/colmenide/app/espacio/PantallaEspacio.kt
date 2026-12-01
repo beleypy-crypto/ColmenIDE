@@ -220,7 +220,7 @@ fun PantallaEspacio(
     // ColmenAgent: el chat de IA que lee los archivos del proyecto. Se crea al abrirlo por primera vez.
     var agenteAbierto by rememberSaveable { mutableStateOf(false) }
     // Pestaña del panel de abajo (terminal, problemas o ColmenAgent): hermanas en el mismo sitio.
-    var pestanaInferior by rememberSaveable { mutableStateOf(PestanaInferior.TERMINAL) }
+    val pestanaInferior by vm.pestanaInferior.collectAsStateWithLifecycle()
     /** En el teléfono, ColmenAgent vive en el panel de abajo; en pantallas anchas, a la derecha. */
     var anchoPantalla by remember { mutableStateOf(false) }
     fun pulsarPestana(p: PestanaInferior) {
@@ -228,9 +228,9 @@ fun PantallaEspacio(
             agenteAbierto = !agenteAbierto
             return
         }
-        val (panelNuevo, pestana) = alPulsarPestana(vm.panel.value, pestanaInferior, p)
-        pestanaInferior = pestana
-        if (pestana == PestanaInferior.AGENTE && panelNuevo != Panel.OCULTO) agenteAbierto = true
+        val (panelNuevo, pestana) = alPulsarPestana(vm.panel.value, vm.pestanaInferior.value, p, agenteCompleto = !anchoPantalla)
+        vm.pestanaInferior.value = pestana
+        if (pestana == PestanaInferior.AGENTE) agenteAbierto = panelNuevo != Panel.OCULTO
         vm.panel.value = panelNuevo
     }
     val agente: AgenteViewModel? = if (agenteAbierto) {
@@ -327,6 +327,8 @@ fun PantallaEspacio(
 
     /** Lleva el cursor del editor a ([linea], [columna]) y le da el foco. */
     fun colocarCursor(e: EditorCodigo, linea: Int, columna: Int) {
+        // A pantalla completa el editor no se ve: se baja el panel a la mitad para ver dónde queda el cursor.
+        if (vm.panel.value == Panel.COMPLETO) ponerPanel(Panel.MITAD)
         val l = linea.coerceIn(0, (e.text.lineCount - 1).coerceAtLeast(0))
         e.setSelection(l, columna.coerceIn(0, e.text.getColumnCount(l)))
         e.requestFocus()
@@ -471,7 +473,9 @@ fun PantallaEspacio(
     fun lanzar(plan: PlanEjecucion, comando: String) {
         alcance.launch {
             terminales.ejecutar(plan.titulo, comando)
-            if (vm.panel.value == Panel.OCULTO) ponerPanel(Panel.MITAD)
+            val (panelNuevo, pestana) = alLanzar(vm.panel.value)
+            vm.pestanaInferior.value = pestana
+            ponerPanel(panelNuevo)
         }
     }
     val ejecutar = {
@@ -518,7 +522,12 @@ fun PantallaEspacio(
         BackHandler(enabled = cajon.isOpen) { alcance.launch { cajon.close() } }
         BackHandler(enabled = buscando) { buscando = false }
         SideEffect { anchoPantalla = ancho }
-        BackHandler(enabled = !ancho && panel != Panel.OCULTO && pestanaInferior == PestanaInferior.AGENTE) { ponerPanel(Panel.OCULTO) }
+        BackHandler(enabled = panel != Panel.OCULTO && (pestanaInferior == PestanaInferior.PROBLEMAS || (!ancho && pestanaInferior == PestanaInferior.AGENTE))) {
+            if (pestanaInferior == PestanaInferior.AGENTE) agenteAbierto = false
+            ponerPanel(Panel.OCULTO)
+        }
+        // Al girar a pantalla ancha, ColmenAgent pasa al lado y abajo vuelve la terminal.
+        if (ancho && pestanaInferior == PestanaInferior.AGENTE) SideEffect { vm.pestanaInferior.value = PestanaInferior.TERMINAL }
 
         val alternarExplorador = {
             if (ancho) panelFijo = !panelFijo else alcance.launch { cajon.open() }
@@ -549,28 +558,16 @@ fun PantallaEspacio(
                     activa = activa,
                     puente = puente,
                     compacto = compacto,
-                    panel = panel,
                     urlVista = ultimaUrl,
                     alAtras = alAtras,
                     alExplorador = alternarExplorador,
                     alPuente = alPuente,
                     alEjecutar = ejecutar,
-                    alPanel = {
-                        ponerPanel(
-                            when (vm.panel.value) {
-                                Panel.OCULTO -> Panel.MITAD
-                                Panel.MITAD -> Panel.COMPLETO
-                                Panel.COMPLETO -> Panel.OCULTO
-                            },
-                        )
-                    },
                     alBuscar = { buscando = !buscando },
                     alDeshacer = { editor?.aplicar(Tecla.Deshacer) },
                     alRehacer = { editor?.aplicar(Tecla.Rehacer) },
                     alGuardar = { vm.guardar() },
                     alVistaPrevia = { ultimaUrl?.let(alVistaPrevia) },
-                    alGit = alGit,
-                    problemas = problemas,
                     esPython = doc?.ruta?.endsWith(".py") == true,
                     alFormatear = { conRuff("Dar formato") { a, r, t -> a.formatear(r, t) } },
                     alInformacion = {
@@ -586,7 +583,6 @@ fun PantallaEspacio(
                     alDefinicion = ::irADefinicion,
                     alOrdenarImports = { conRuff("Ordenar imports") { a, r, t -> a.ordenarImports(r, t) } },
                     alArreglarTodo = { conRuff("Arreglar todo") { a, r, t -> a.arreglarTodo(r, t) } },
-                    alProblemas = { pulsarPestana(PestanaInferior.PROBLEMAS) },
                     alEntornoPython = {
                         alcance.launch { vm.planEntornoPython()?.let { lanzar(it, it.comando) } }
                     },
@@ -597,8 +593,6 @@ fun PantallaEspacio(
                     alUsos = ::buscarUsos,
                     alRenombrar = { palabraBajoElCursor().takeIf { it.isNotEmpty() }?.let { renombrando = it } },
                     alSimbolosProyecto = { verSimbolosProyecto = true },
-                    agenteAbierto = agenteAbierto,
-                    alAgente = { pulsarPestana(PestanaInferior.AGENTE) },
                 )
                 if (panel != Panel.COMPLETO) {
                     if (pestanas.abiertas.isNotEmpty()) {
@@ -648,17 +642,21 @@ fun PantallaEspacio(
                         actual = pestanaInferior,
                         errores = problemas.count { it.severidad == Severidad.ERROR },
                         avisos = problemas.count { it.severidad == Severidad.AVISO },
-                        agenteAbierto = agenteAbierto && ancho,
+                        informacion = problemas.count { it.severidad == Severidad.INFO },
+                        agenteAbierto = agenteAbierto && ancho, // en pantallas anchas, el chat está a la derecha
                         alPulsar = ::pulsarPestana,
                         alGit = alGit,
                         alTamano = { ponerPanel(if (panel == Panel.COMPLETO) Panel.MITAD else Panel.COMPLETO) },
-                        alOcultar = { terminalEnfocada = false; ponerPanel(Panel.OCULTO) },
+                        alOcultar = {
+                            terminalEnfocada = false
+                            if (pestanaInferior == PestanaInferior.AGENTE && !ancho) agenteAbierto = false
+                            ponerPanel(Panel.OCULTO)
+                        },
                     )
                 }
                 if (panel != Panel.OCULTO) {
                     when {
                         pestanaInferior == PestanaInferior.PROBLEMAS -> ListaProblemas(
-                            archivo = activa?.substringAfterLast('/').orEmpty(),
                             problemas = problemas,
                             proyecto = proyecto,
                             delProyecto = diagnosticos.filterValues { it.isNotEmpty() },
@@ -669,7 +667,7 @@ fun PantallaEspacio(
                             modifier = Modifier.weight(1f),
                         )
                         pestanaInferior == PestanaInferior.AGENTE && agente != null && !ancho -> Box(Modifier.weight(1f).fillMaxWidth()) {
-                            PanelAgente(agente, tokenizadorAgente, temaAgente, alCerrar = { ponerPanel(Panel.OCULTO) })
+                            PanelAgente(agente, tokenizadorAgente, temaAgente, alCerrar = { agenteAbierto = false; ponerPanel(Panel.OCULTO) })
                         }
                         else -> PanelTerminales(
                             vm = terminales,
@@ -709,7 +707,7 @@ fun PantallaEspacio(
                     val terminal = vistaTerminal
                     if (panel != Panel.OCULTO && pestanaInferior == PestanaInferior.TERMINAL && terminal != null && (terminalEnfocada || panel == Panel.COMPLETO)) {
                         BarraTeclasTerminal(terminal, teclas)
-                    } else if (editor != null && !buscando && panel != Panel.COMPLETO) {
+                    } else if (editor != null && !buscando && panel != Panel.COMPLETO && (ancho || pestanaInferior != PestanaInferior.AGENTE || panel == Panel.OCULTO)) {
                         BarraTeclasEditor(editor, teclas, alGuardar = { vm.guardar() }, alBuscar = { buscando = true })
                     }
                 }
@@ -830,11 +828,7 @@ fun PantallaEspacio(
             cargarAcciones = { activa?.let { ruta -> ayuda?.acciones(ruta, d, editor?.text?.toString()) } },
             alIrALinea = {
                 problemaElegido = null
-                editor?.let { e ->
-                    val linea = d.linea.coerceIn(0, (e.text.lineCount - 1).coerceAtLeast(0))
-                    e.setSelection(linea, d.columna.coerceIn(0, e.text.getColumnCount(linea)))
-                    e.requestFocus()
-                }
+                editor?.let { e -> colocarCursor(e, d.linea, d.columna) }
             },
             alAplicar = { accion ->
                 problemaElegido = null
@@ -895,27 +889,22 @@ private fun BarraSuperior(
     activa: String?,
     puente: PuenteViewModel,
     compacto: Boolean,
-    panel: Panel,
     urlVista: String?,
     alAtras: () -> Unit,
     alExplorador: () -> Unit,
     alPuente: () -> Unit,
     alEjecutar: () -> Unit,
-    alPanel: () -> Unit,
     alBuscar: () -> Unit,
     alDeshacer: () -> Unit,
     alRehacer: () -> Unit,
     alGuardar: () -> Unit,
     alVistaPrevia: () -> Unit,
-    alGit: () -> Unit,
-    problemas: List<Diagnostico>,
     esPython: Boolean,
     alFormatear: () -> Unit,
     alInformacion: () -> Unit,
     alDefinicion: () -> Unit,
     alOrdenarImports: () -> Unit,
     alArreglarTodo: () -> Unit,
-    alProblemas: () -> Unit,
     alEntornoPython: () -> Unit,
     alAbrirRapido: () -> Unit,
     alBuscarProyecto: () -> Unit,
@@ -924,8 +913,6 @@ private fun BarraSuperior(
     alUsos: () -> Unit,
     alRenombrar: () -> Unit,
     alSimbolosProyecto: () -> Unit,
-    agenteAbierto: Boolean,
-    alAgente: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -969,6 +956,7 @@ private fun BarraSuperior(
                         esPython = esPython,
                         puedeGuardar = doc?.let { it.sucio && !it.conflicto } == true,
                         hayVistaPrevia = urlVista != null,
+                        urlVista = urlVista,
                     ),
                 ) { accion ->
                     menu = false

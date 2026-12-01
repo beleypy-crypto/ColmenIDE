@@ -46,4 +46,17 @@ class MenuEspacioTest {
         assertEquals(Panel.MITAD to PestanaInferior.AGENTE, alPulsarPestana(Panel.OCULTO, PestanaInferior.TERMINAL, PestanaInferior.AGENTE))
         assertEquals(Panel.COMPLETO to PestanaInferior.TERMINAL, alPulsarPestana(Panel.COMPLETO, PestanaInferior.PROBLEMAS, PestanaInferior.TERMINAL))
     }
+
+    @Test fun test_ejecutar_siempre_ensena_la_terminal() {
+        assertEquals(Panel.MITAD to PestanaInferior.TERMINAL, alLanzar(Panel.OCULTO))
+        assertEquals(Panel.COMPLETO to PestanaInferior.TERMINAL, alLanzar(Panel.COMPLETO))
+        assertEquals(Panel.MITAD to PestanaInferior.TERMINAL, alLanzar(Panel.MITAD))
+    }
+
+    @Test fun test_en_el_telefono_colmenagent_se_abre_a_pantalla_completa() {
+        // Con el teclado abierto, a media pantalla no le cabe ni la caja de texto.
+        assertEquals(Panel.COMPLETO to PestanaInferior.AGENTE, alPulsarPestana(Panel.OCULTO, PestanaInferior.TERMINAL, PestanaInferior.AGENTE, agenteCompleto = true))
+        assertEquals(Panel.COMPLETO to PestanaInferior.AGENTE, alPulsarPestana(Panel.MITAD, PestanaInferior.TERMINAL, PestanaInferior.AGENTE, agenteCompleto = true))
+        assertEquals(Panel.OCULTO to PestanaInferior.AGENTE, alPulsarPestana(Panel.COMPLETO, PestanaInferior.AGENTE, PestanaInferior.AGENTE, agenteCompleto = true))
+    }
 }
