@@ -266,4 +266,37 @@ class ClienteIATest {
         assertEquals("{\"ruta\":\"a.py\"}", l.argumentos)
         assertTrue(l.id.isNotBlank())
     }
+
+    @Test fun test_la_ultima_ronda_manda_las_herramientas_con_tool_choice_none() = runBlocking<Unit> {
+        servidor.sse("/chat/completions", listOf(chunk("fin"), "data: [DONE]"))
+        cliente(TipoProveedor.OPENROUTER).conversarConHerramientas("m", listOf(MensajeIA("user", "x")), null, listOf(leer), sinMasLlamadas = true).toList()
+        val cuerpo = Json.parseToJsonElement(servidor.peticiones.last().cuerpo).jsonObject
+        assertTrue(cuerpo["tools"] != null)
+        assertEquals("\"none\"", cuerpo["tool_choice"].toString())
+    }
+
+    @Test fun test_un_id_nuevo_en_el_mismo_indice_es_otra_llamada() = runBlocking<Unit> {
+        servidor.sse(
+            "/chat/completions",
+            listOf(
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"leer_archivo\",\"arguments\":\"{\\\"ruta\\\":\\\"a.py\\\"}\"}}]}}]}",
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"b\",\"function\":{\"name\":\"leer_archivo\",\"arguments\":\"{\\\"ruta\\\":\\\"b.py\\\"}\"}}]}}]}",
+                "data: [DONE]",
+            ),
+        )
+        val llamadas = cliente(TipoProveedor.OPENROUTER).conversarConHerramientas("m", listOf(MensajeIA("user", "x")), null, listOf(leer)).toList()
+            .filterIsInstance<EventoIA.Herramientas>().single().llamadas
+        assertEquals(listOf("a", "b"), llamadas.map { it.id })
+        assertEquals("{\"ruta\":\"b.py\"}", llamadas[1].argumentos)
+    }
+
+    @Test fun test_el_error_http_lleva_su_codigo() = runBlocking<Unit> {
+        servidor.json("/chat/completions", """{"error":{"message":"tool choice requires --enable-auto-tool-choice"}}""", codigo = 400)
+        try {
+            cliente(TipoProveedor.PERSONALIZADO).conversarConHerramientas("m", listOf(MensajeIA("user", "x")), null, listOf(leer)).toList()
+            fail("debía fallar")
+        } catch (e: ErrorIA) {
+            assertEquals(400, e.codigo)
+        }
+    }
 }

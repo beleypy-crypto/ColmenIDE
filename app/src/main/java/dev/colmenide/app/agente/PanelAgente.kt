@@ -514,7 +514,7 @@ private fun DialogoProyectoCompleto(tope: Int, proveedor: String, alActivar: () 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ColmenAgent podrá listar carpetas, buscar y leer archivos del proyecto por su cuenta para contestar. Solo lee: nunca cambia nada.")
-                Text("Lo que lea se envía a $proveedor. Cada pregunta puede gastar hasta ~${tokensCortos(tope)} tokens de lectura (lo cambias en la configuración).")
+                Text("Lo que lea se envía a $proveedor. Lee como mucho ~${tokensCortos(tope)} tokens por pregunta (lo cambias en la configuración), pero cada paso reenvía la conversación, así que el gasto total puede ser varias veces mayor.")
                 Text("Nunca lee secretos (.env, claves), binarios, carpetas generadas ni lo que ignora Git.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },

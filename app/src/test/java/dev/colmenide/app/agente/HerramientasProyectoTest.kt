@@ -19,13 +19,17 @@ class HerramientasProyectoTest {
     )
     private val leidos = mutableListOf<String>()
     private val busquedas = mutableListOf<String>()
+    private var truncar = false
 
     private fun herramientas(presupuesto: Int = 40_000, git: ReglasGitignore? = ReglasGitignore.desde("*.log")) = HerramientasProyecto(
         indice = archivos.keys.toList(),
         leer = { r -> leidos += r; archivos[r] },
         buscar = { texto, _ ->
             busquedas += texto
-            archivos.flatMap { (ruta, t) -> t.lines().mapIndexedNotNull { i, l -> if (texto in l) Coincidencia(ruta, i + 1, l) else null } }
+            BusquedaAgente(
+                archivos.flatMap { (ruta, t) -> t.lines().mapIndexedNotNull { i, l -> if (texto in l) Coincidencia(ruta, i + 1, l) else null } },
+                truncado = truncar,
+            )
         },
         git = git,
         presupuestoTokens = presupuesto,
@@ -69,7 +73,7 @@ class HerramientasProyectoTest {
             assertTrue("$ruta → ${r.texto}", r.texto.startsWith("No se puede leer") && r.texto.contains(motivo))
         }
         assertTrue(llamar(h, "leer_archivo", """{"ruta":"no/existe.py"}""").texto.contains("No existe"))
-        assertTrue(llamar(h, "leer_archivo", """{"ruta":"../../etc/passwd"}""").texto.contains("No existe"))
+        assertTrue(llamar(h, "leer_archivo", """{"ruta":"../../etc/passwd"}""").texto.startsWith("Ruta no válida"))
         assertTrue("nunca se pidió al puente nada prohibido", leidos.isEmpty())
     }
 
@@ -119,5 +123,31 @@ class HerramientasProyectoTest {
         assertTrue(m, m.contains("# Mi proyecto"))
         assertFalse(m, m.contains("CLAVE"))
         assertFalse(m, m.contains("build/"))
+    }
+
+    @Test fun test_si_la_busqueda_se_corto_se_le_dice_al_modelo() {
+        truncar = true
+        val r = llamar(herramientas(), "buscar_texto", """{"texto":"def"}""")
+        assertTrue(r.texto, r.texto.contains("se cortó"))
+    }
+
+    @Test fun test_rutas_con_dos_puntos_o_barra_invertida_no_valen_ni_para_buscar() {
+        val h = herramientas()
+        val fuera = llamar(h, "buscar_texto", """{"texto":"x","ruta":".."}""")
+        assertTrue(fuera.texto, fuera.texto.startsWith("Ruta no válida"))
+        val fuera2 = llamar(h, "listar_carpeta", """{"ruta":"src/../.."}""")
+        assertTrue(fuera2.texto, fuera2.texto.startsWith("Ruta no válida"))
+        val barra = llamar(h, "leer_archivo", """{"ruta":"src\\util.py"}""")
+        assertTrue(barra.texto, barra.texto.startsWith("Ruta no válida"))
+        assertTrue(busquedas.isEmpty())
+    }
+
+    @Test fun test_una_linea_enorme_se_recorta_sin_hablar_de_limite() {
+        archivos["min.js"] = "var a=1;".repeat(6_000) + "\nfin()\n"
+        val r = llamar(herramientas(), "leer_archivo", """{"ruta":"min.js"}""")
+        assertFalse(r.texto, r.texto.contains("límite de lectura"))
+        assertTrue(r.texto.contains("línea recortada"))
+        assertTrue(r.texto.contains("2| fin()"))
+        assertTrue(r.texto.length < 5_000)
     }
 }

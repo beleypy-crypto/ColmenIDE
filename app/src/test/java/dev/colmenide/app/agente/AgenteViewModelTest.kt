@@ -57,15 +57,21 @@ class AgenteViewModelTest {
         }
 
         /** Si se pone, cada llamada con herramientas responde lo que dé para su número de ronda (desde 0). */
-        var guion: ((Int, List<Herramienta>) -> List<EventoIA>)? = null
+        var guion: ((Int, Boolean) -> List<EventoIA>)? = null
         val conHerramientas = mutableListOf<Pair<List<MensajeIA>, List<Herramienta>>>()
+        val ultimas = mutableListOf<Boolean>()
+        val esfuerzos = mutableListOf<Esfuerzo?>()
 
-        override fun conversarConHerramientas(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?, herramientas: List<Herramienta>): Flow<EventoIA> {
+        override fun conversarConHerramientas(
+            modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?, herramientas: List<Herramienta>, sinMasLlamadas: Boolean,
+        ): Flow<EventoIA> {
             val g = guion ?: return conversar(modelo, mensajes, esfuerzo)
             return flow {
                 val ronda = conHerramientas.size
                 conHerramientas += mensajes to herramientas
-                g(ronda, herramientas).forEach { emit(it) }
+                ultimas += sinMasLlamadas
+                esfuerzos += esfuerzo
+                g(ronda, sinMasLlamadas).forEach { emit(it) }
             }
         }
 
@@ -667,8 +673,8 @@ class AgenteViewModelTest {
     }
 
     @Test fun test_proyecto_completo_tiene_tope_de_pasos() = runBlocking<Unit> {
-        cliente.guion = { ronda, herramientas ->
-            if (herramientas.isEmpty()) listOf(EventoIA.Texto("Con lo que vi: es un saludo."), EventoIA.Fin("stop", null, null))
+        cliente.guion = { ronda, ultima ->
+            if (ultima) listOf(EventoIA.Texto("Con lo que vi: es un saludo."), EventoIA.Fin("stop", null, null))
             else listOf(llamada("c$ronda", "listar_carpeta", """{"ruta":""}"""), EventoIA.Fin("tool_calls", null, null))
         }
         val vm = crear()
@@ -676,7 +682,14 @@ class AgenteViewModelTest {
         vm.enviar("explora todo")
         esperar("respuesta") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
         assertEquals(MAX_PASOS_AGENTE + 1, cliente.conHerramientas.size)
-        assertTrue(cliente.conHerramientas.last().second.isEmpty()) // la última ronda ya no ofrece herramientas
+        // La última ronda sigue declarando las herramientas (lo exigen algunos proveedores) pero con tool_choice «none»,
+        // y no añade un mensaje de usuario tras los de herramienta: el aviso va en el último resultado.
+        assertEquals(listOf(true), cliente.ultimas.filter { it })
+        assertTrue(cliente.ultimas.last())
+        assertTrue(cliente.conHerramientas.last().second.isNotEmpty())
+        val ultimos = cliente.conHerramientas.last().first
+        assertEquals("tool", ultimos.last().rol)
+        assertTrue(ultimos.last().texto.contains("contesta ahora"))
         assertEquals("Con lo que vi: es un saludo.", vm.ui.value.sesion.mensajes[1].texto)
         assertEquals(MAX_PASOS_AGENTE, vm.ui.value.sesion.mensajes[1].pasos.size)
     }
@@ -707,5 +720,62 @@ class AgenteViewModelTest {
         vm.detener()
         esperar("parado") { !vm.ui.value.enCurso }
         assertEquals(1, vm.ui.value.sesion.mensajes.size) // la pregunta queda; no hay respuesta inventada
+    }
+
+    @Test fun test_si_el_proveedor_rechaza_las_herramientas_se_pregunta_con_el_mapa() = runBlocking<Unit> {
+        cliente.guion = { _, _ -> throw ErrorIA(TipoError.OTRO, "El proveedor rechazó la petición (HTTP 400).", codigo = 400) }
+        val vm = crear()
+        listoConHerramientas(vm)
+        vm.enviar("¿qué hay?")
+        esperar("respuesta") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        assertEquals("Hola, mundo", vm.ui.value.sesion.mensajes[1].texto)
+        assertTrue(cliente.llamadas.single().second.first().texto.contains("no puede usar herramientas"))
+        assertTrue(vm.ui.value.aviso.orEmpty(), vm.ui.value.aviso.orEmpty().contains("herramientas"))
+        // La siguiente pregunta ya no las intenta con este modelo.
+        vm.enviar("¿y ahora?")
+        esperar("segunda") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 4 }
+        assertEquals(1, cliente.conHerramientas.size)
+    }
+
+    @Test fun test_con_herramientas_no_se_manda_esfuerzo() = runBlocking<Unit> {
+        cliente.guion = { _, _ -> listOf(EventoIA.Texto("ok"), EventoIA.Fin("stop", null, null)) }
+        val vm = crear()
+        listoConHerramientas(vm)
+        vm.cambiarEsfuerzo(Esfuerzo.ALTO)
+        vm.enviar("hola")
+        esperar("respuesta") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        assertEquals(listOf<Esfuerzo?>(null), cliente.esfuerzos)
+    }
+
+    @Test fun test_sin_texto_final_quedan_los_pasos_con_un_aviso() = runBlocking<Unit> {
+        cliente.guion = { ronda, _ ->
+            if (ronda == 0) listOf(llamada("c1", "leer_archivo", """{"ruta":"main.py"}"""), EventoIA.Fin("tool_calls", null, null))
+            else listOf(EventoIA.Fin("stop", null, null))
+        }
+        val vm = crear()
+        listoConHerramientas(vm)
+        vm.enviar("mira")
+        esperar("fin") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val m = vm.ui.value.sesion.mensajes[1]
+        assertTrue(m.error)
+        assertEquals(listOf("Leyó main.py"), m.pasos)
+    }
+
+    @Test fun test_el_tope_de_lectura_no_pasa_de_la_mitad_del_contexto_del_modelo() = runBlocking<Unit> {
+        cliente.listaModelos = listOf(ModeloIA("m-corto", "Corto", 4_000, razonamiento = false, herramientas = true))
+        archivos["grande.py"] = "valor_muy_largo_de_ejemplo = 12345678901\n".repeat(300)
+        cliente.guion = { ronda, _ ->
+            if (ronda == 0) listOf(llamada("c1", "leer_archivo", """{"ruta":"grande.py"}"""), EventoIA.Fin("tool_calls", null, null))
+            else listOf(EventoIA.Texto("ok"), EventoIA.Fin("stop", null, null))
+        }
+        val vm = crear()
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.elegirModelo("m-corto")
+        vm.cambiarProyectoCompleto(true)
+        vm.enviar("lee grande.py")
+        esperar("fin") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val resultado = cliente.conHerramientas[1].first.last().texto
+        assertTrue(resultado.takeLast(200), resultado.contains("límite"))
+        assertTrue(resultado.length < 9_000)
     }
 }

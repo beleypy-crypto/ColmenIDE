@@ -32,7 +32,7 @@ class EntornoAgente(
     val leerArchivo: suspend (String) -> String?,
     val gitignore: suspend () -> ReglasGitignore?,
     /** Busca un texto literal en el proyecto (rutas relativas, líneas desde 1); `null` si el puente no contesta. */
-    val buscar: suspend (texto: String, carpeta: String) -> List<Coincidencia>? = { _, _ -> null },
+    val buscar: suspend (texto: String, carpeta: String) -> BusquedaAgente? = { _, _ -> null },
     val enlace: EnlaceEditor = EnlaceEditor(),
     /** Lo máximo que se espera al puente en una consulta de archivos (ms); el teléfono puede dormirlo y no contestar. */
     val esperaPuente: Long = 8_000,
@@ -73,6 +73,10 @@ data class UiAgente(
     val admiteEsfuerzo: Boolean get() = modelo?.razonamiento == true
 }
 
+private const val AVISO_SIN_HERRAMIENTAS =
+    "Este modelo no puede usar herramientas: solo vio el mapa del proyecto. Para que lea archivos, menciónalos con @ o elige otro modelo."
+private const val AVISO_ULTIMA_RONDA = "(Ya no quedan más pasos: contesta ahora con lo que has visto, sin pedir más herramientas.)"
+
 /** Cuántas rondas de herramientas puede hacer el modelo en una pregunta antes de que se le pida contestar. */
 const val MAX_PASOS_AGENTE = 12
 
@@ -93,6 +97,8 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
     private var trabajo: Job? = null
     private var modelosJob: Job? = null
     private var pendiente: Pendiente? = null
+    /** Modelos que rechazaron las herramientas en esta pantalla: no se les vuelven a ofrecer. */
+    private val sinHerramientas = mutableSetOf<String>()
 
     init {
         refrescarIndice()
@@ -403,22 +409,35 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         )
         guardarSesion(conPregunta)
         // Con «Proyecto completo», el modelo usa herramientas salvo que se sepa que no puede (`null` = se intenta).
-        val conHerramientas = mapa != null && modelo.herramientas != false
-        if (mapa != null && !conHerramientas) {
-            avisar("Este modelo no puede usar herramientas: solo vio el mapa del proyecto. Para que lea archivos, menciónalos con @ o elige otro modelo.")
-        }
+        // Con «Proyecto completo», el modelo usa herramientas salvo que se sepa que no puede (`null` = se intenta).
+        val conHerramientas = mapa != null && modelo.herramientas != false && modelo.id !in sinHerramientas
+        if (mapa != null && !conHerramientas) avisar(AVISO_SIN_HERRAMIENTAS)
         _ui.update { it.copy(enCurso = true, respuesta = "", pasos = emptyList()) }
         val mensajes = mensajesParaModelo(antes.mensajes, texto, plan.archivos, mapa = mapa, conHerramientas = conHerramientas)
-        val esfuerzo = u.esfuerzo?.takeIf { modelo.razonamiento }
+        // Con herramientas no se pide razonamiento: varios proveedores exigen devolver sus datos de razonamiento
+        // en cada ronda (firmas, bloques «thinking») y, si no, rechazan la segunda petición.
+        val esfuerzo = u.esfuerzo?.takeIf { modelo.razonamiento && !conHerramientas }
         val cliente = entorno.fabrica(proveedor, entorno.claves.leer(u.proveedorId))
+        // Lo leído se reenvía en cada ronda: no puede pasar de la mitad del contexto del modelo (si se sabe).
+        val presupuesto = modelo.contexto?.let { c -> minOf(u.topeTokens, c / 2 - estimarTokens(mapa?.length ?: 0)).coerceAtLeast(500) } ?: u.topeTokens
         trabajo = viewModelScope.launch {
             var herramientas: HerramientasProyecto? = null
             val acumulado = StringBuilder()
             val pasos = mutableListOf<String>()
             var error: String? = null
             fun leidos() = plan.archivos.size + (herramientas?.leidos?.count { r -> plan.archivos.none { it.ruta == r } } ?: 0)
+            suspend fun sinHerramientasConMapa() {
+                acumulado.setLength(0)
+                val soloMapa = mensajesParaModelo(antes.mensajes, texto, plan.archivos, mapa = mapa, conHerramientas = false)
+                cliente.conversar(modelo, soloMapa, u.esfuerzo?.takeIf { modelo.razonamiento }).collect { ev ->
+                    if (ev is EventoIA.Texto) {
+                        acumulado.append(ev.trozo)
+                        _ui.update { it.copy(respuesta = acumulado.toString()) }
+                    }
+                }
+            }
             try {
-                if (conHerramientas) herramientas = crearHerramientas(u.topeTokens)
+                if (conHerramientas) herramientas = crearHerramientas(presupuesto)
                 val h = herramientas
                 if (h == null) {
                     cliente.conversar(modelo, mensajes, esfuerzo).collect { ev ->
@@ -435,17 +454,29 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
                         acumulado.setLength(0)
                         _ui.update { it.copy(respuesta = "") }
                         val pedidas = mutableListOf<LlamadaHerramienta>()
-                        val ofrecidas = if (ultima) emptyList() else h.definiciones
-                        if (ultima) conversacion += MensajeIA("user", "Ya no quedan más pasos: contesta ahora con lo que has visto, sin pedir más herramientas.")
-                        cliente.conversarConHerramientas(modelo, conversacion, esfuerzo, ofrecidas).collect { ev ->
-                            when (ev) {
-                                is EventoIA.Texto -> {
-                                    acumulado.append(ev.trozo)
-                                    _ui.update { it.copy(respuesta = acumulado.toString()) }
+                        if (ultima) {
+                            // El aviso va en el último resultado: un mensaje de usuario tras los de herramienta lo rechazan algunos modelos.
+                            val i = conversacion.indexOfLast { it.rol == "tool" }
+                            if (i >= 0) conversacion[i] = conversacion[i].copy(texto = conversacion[i].texto + "\n\n" + AVISO_ULTIMA_RONDA)
+                        }
+                        try {
+                            cliente.conversarConHerramientas(modelo, conversacion, esfuerzo, h.definiciones, sinMasLlamadas = ultima).collect { ev ->
+                                when (ev) {
+                                    is EventoIA.Texto -> {
+                                        acumulado.append(ev.trozo)
+                                        _ui.update { it.copy(respuesta = acumulado.toString()) }
+                                    }
+                                    is EventoIA.Herramientas -> pedidas += ev.llamadas
+                                    else -> Unit
                                 }
-                                is EventoIA.Herramientas -> pedidas += ev.llamadas
-                                else -> Unit
                             }
+                        } catch (e: ErrorIA) {
+                            // Un 400 en la primera ronda suele ser «este modelo o servidor no admite herramientas»: se pregunta con el mapa.
+                            if (ronda > 0 || e.codigo != 400) throw e
+                            sinHerramientas += modelo.id
+                            avisar(AVISO_SIN_HERRAMIENTAS)
+                            sinHerramientasConMapa()
+                            break
                         }
                         if (pedidas.isEmpty() || ultima) break
                         conversacion += MensajeIA("assistant", acumulado.toString(), llamadas = pedidas)
@@ -459,7 +490,7 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
                     }
                 }
             } catch (e: CancellationException) {
-                withContext(NonCancellable) { terminar(conPregunta, acumulado.toString(), leidos(), pasos, null) }
+                withContext(NonCancellable) { terminar(conPregunta, acumulado.toString(), leidos(), pasos, null, detenido = true) }
                 throw e
             } catch (e: ErrorIA) {
                 error = e.message ?: "El proveedor devolvió un error."
@@ -483,7 +514,11 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         )
     }
 
-    private fun terminar(base: SesionChat, texto: String, leidos: Int, pasos: List<String>, error: String?) {
+    private fun terminar(base: SesionChat, texto: String, leidos: Int, pasos: List<String>, errorDado: String?, detenido: Boolean = false) {
+        // Si miró el proyecto pero no llegó a contestar, los pasos no se pierden: quedan con un aviso.
+        val error = errorDado ?: if (texto.isBlank() && pasos.isNotEmpty()) {
+            if (detenido) "Detenido antes de contestar." else "El modelo no llegó a contestar. Prueba de nuevo o con otro modelo."
+        } else null
         val nuevos = buildList {
             if (texto.isNotBlank()) add(MensajeChat("assistant", texto, archivosLeidos = leidos.takeIf { it > 0 }, pasos = pasos))
             if (error != null) add(MensajeChat("assistant", error, error = true, pasos = if (texto.isBlank()) pasos else emptyList()))

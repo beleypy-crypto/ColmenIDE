@@ -40,12 +40,27 @@ interface ClienteIA {
     fun conversar(modeloId: String, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?): Flow<EventoIA> =
         conversar(ModeloIA(modeloId, modeloId, null, razonamiento = false, herramientas = null), mensajes, esfuerzo)
 
-    /** Como [conversar], ofreciendo [herramientas] al modelo; si las usa llega [EventoIA.Herramientas]. */
-    fun conversarConHerramientas(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?, herramientas: List<Herramienta>): Flow<EventoIA> =
-        conversar(modelo, mensajes, esfuerzo)
+    /**
+     * Como [conversar], ofreciendo [herramientas] al modelo; si las usa llega [EventoIA.Herramientas].
+     * Con [sinMasLlamadas] se declaran igual (algunos proveedores lo exigen si el historial ya tiene llamadas)
+     * pero se le pide contestar sin usarlas (`tool_choice: "none"`).
+     */
+    fun conversarConHerramientas(
+        modelo: ModeloIA,
+        mensajes: List<MensajeIA>,
+        esfuerzo: Esfuerzo?,
+        herramientas: List<Herramienta>,
+        sinMasLlamadas: Boolean = false,
+    ): Flow<EventoIA> = conversar(modelo, mensajes, esfuerzo)
 
-    fun conversarConHerramientas(modeloId: String, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?, herramientas: List<Herramienta>): Flow<EventoIA> =
-        conversarConHerramientas(ModeloIA(modeloId, modeloId, null, razonamiento = false, herramientas = null), mensajes, esfuerzo, herramientas)
+    fun conversarConHerramientas(
+        modeloId: String,
+        mensajes: List<MensajeIA>,
+        esfuerzo: Esfuerzo?,
+        herramientas: List<Herramienta>,
+        sinMasLlamadas: Boolean = false,
+    ): Flow<EventoIA> =
+        conversarConHerramientas(ModeloIA(modeloId, modeloId, null, razonamiento = false, herramientas = null), mensajes, esfuerzo, herramientas, sinMasLlamadas)
 }
 
 private val JSON = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -97,7 +112,7 @@ class ClienteIAHttp(
             else -> TipoError.OTRO to "El proveedor rechazó la petición (HTTP $codigo)."
         }
         val extra = limpiar(detalle)
-        return ErrorIA(tipo, if (extra.isBlank()) texto else "$texto $extra")
+        return ErrorIA(tipo, if (extra.isBlank()) texto else "$texto $extra", codigo)
     }
 
     private fun errorRed(e: IOException) =
@@ -149,6 +164,7 @@ class ClienteIAHttp(
         mensajes: List<MensajeIA>,
         esfuerzo: Esfuerzo?,
         herramientas: List<Herramienta>,
+        sinMasLlamadas: Boolean,
     ): Flow<EventoIA> = channelFlow {
         val cuerpo = buildJsonObject {
             put("model", modelo.id)
@@ -167,7 +183,7 @@ class ClienteIAHttp(
                         })
                     }
                 })
-                put("tool_choice", "auto")
+                put("tool_choice", if (sinMasLlamadas) "none" else "auto")
             }
             // El esfuerzo solo se manda a quien lo admite: en los demás podría rechazar la petición.
             if (esfuerzo != null && modelo.razonamiento) {
@@ -246,9 +262,14 @@ class ClienteIAHttp(
                     if (!texto.isNullOrEmpty()) emitir(EventoIA.Texto(texto))
                     ((eleccion?.get("delta") as? JsonObject)?.get("tool_calls") as? JsonArray)?.forEach { t ->
                         val o2 = t as? JsonObject ?: return@forEach
-                        val indice = (o2["index"] as? JsonPrimitive)?.intOrNull ?: llamadas.size
+                        val idNuevo = (o2["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { id -> id.isNotBlank() }
+                        // Sin índice se sigue la última llamada (sus argumentos llegan a trozos), salvo que traiga un id nuevo.
+                        var indice = (o2["index"] as? JsonPrimitive)?.intOrNull ?: (llamadas.keys.maxOrNull() ?: 0)
+                        val previa = llamadas[indice]
+                        // Algunos proveedores repiten el índice 0 en llamadas en paralelo: un id distinto es otra llamada.
+                        if (previa != null && idNuevo != null && previa[0].isNotEmpty() && previa[0] != idNuevo) indice = (llamadas.keys.maxOrNull() ?: 0) + 1
                         val acumulada = llamadas.getOrPut(indice) { arrayOf("", "", "") }
-                        (o2["id"] as? JsonPrimitive)?.contentOrNull?.let { id -> if (id.isNotBlank()) acumulada[0] = id }
+                        if (idNuevo != null) acumulada[0] = idNuevo
                         val f = o2["function"] as? JsonObject
                         (f?.get("name") as? JsonPrimitive)?.contentOrNull?.let { n -> if (n.isNotBlank()) acumulada[1] = n }
                         (f?.get("arguments") as? JsonPrimitive)?.contentOrNull?.let { a -> acumulada[2] += a }

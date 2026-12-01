@@ -11,6 +11,9 @@ import kotlinx.serialization.json.jsonObject
 /** Una coincidencia de búsqueda ([linea] desde 1). */
 data class Coincidencia(val ruta: String, val linea: Int, val texto: String)
 
+/** Lo que encontró una búsqueda; [truncado] si el puente se cortó antes de mirarlo todo. */
+data class BusquedaAgente(val coincidencias: List<Coincidencia>, val truncado: Boolean)
+
 /** Lo que devuelve una herramienta: [texto] va al modelo; [paso] se enseña en el chat («Leyó main.py»). */
 data class ResultadoHerramienta(val texto: String, val paso: String)
 
@@ -18,6 +21,7 @@ private const val MAX_LINEAS = 400
 private const val MAX_CARACTERES = 40_000
 private const val MAX_ENTRADAS = 200
 private const val MAX_COINCIDENCIAS = 40
+private const val MAX_LINEA = 2_000
 
 private val JSON_ARGS = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -32,7 +36,7 @@ private fun esquema(texto: String): JsonObject = Json.parseToJsonElement(texto).
 class HerramientasProyecto(
     private val indice: List<String>,
     private val leer: suspend (String) -> String?,
-    private val buscar: suspend (texto: String, ruta: String) -> List<Coincidencia>?,
+    private val buscar: suspend (texto: String, ruta: String) -> BusquedaAgente?,
     private val git: ReglasGitignore?,
     private val presupuestoTokens: Int,
 ) {
@@ -74,6 +78,10 @@ class HerramientasProyecto(
             ?: return ResultadoHerramienta("Argumentos no válidos: se esperaba un objeto JSON.", "Pidió algo con argumentos rotos")
         fun texto(clave: String) = (args[clave] as? JsonPrimitive)?.contentOrNull
         fun entero(clave: String) = (args[clave] as? JsonPrimitive)?.intOrNull
+        val ruta = texto("ruta")
+        if (ruta != null && !rutaValida(ruta)) {
+            return ResultadoHerramienta("Ruta no válida: «$ruta». Usa rutas relativas al proyecto, con «/» y sin «..».", "Pidió una ruta no válida")
+        }
         return when (llamada.nombre) {
             "listar_carpeta" -> listar(normalizar(texto("ruta").orEmpty()))
             "leer_archivo" -> texto("ruta")?.let { leerArchivo(normalizar(it), entero("desde"), entero("hasta")) }
@@ -87,6 +95,9 @@ class HerramientasProyecto(
     }
 
     private fun normalizar(ruta: String) = ruta.trim().trim('/').removePrefix("./")
+
+    /** Nada de salir del proyecto («..»), barras invertidas ni rutas absolutas de Windows. */
+    private fun rutaValida(ruta: String) = '\\' !in ruta && ':' !in ruta && ruta.trim().split('/').none { it == ".." }
 
     private fun gastar(caracteres: Int): Boolean {
         val t = estimarTokens(caracteres)
@@ -140,7 +151,9 @@ class HerramientasProyecto(
         val sb = StringBuilder()
         var ultima = ini - 1
         for (n in ini..fin) {
-            val l = "$n| ${lineas[n - 1]}\n"
+            val original = lineas[n - 1]
+            val contenido = if (original.length > MAX_LINEA) original.take(MAX_LINEA) + " … (línea recortada: tenía ${original.length} caracteres)" else original
+            val l = "$n| $contenido\n"
             if (sb.length + l.length > tope) break
             sb.append(l)
             ultima = n
@@ -156,11 +169,12 @@ class HerramientasProyecto(
     }
 
     private suspend fun buscarTexto(texto: String, carpeta: String): ResultadoHerramienta {
-        val encontradas = buscar(texto, carpeta) ?: return ResultadoHerramienta("No se pudo buscar (¿el puente no responde?).", "No pudo buscar «$texto»")
-        val validas = encontradas.filter { it.ruta in archivos && Exclusiones.motivo(it.ruta, git) == null }
+        val busqueda = buscar(texto, carpeta) ?: return ResultadoHerramienta("No se pudo buscar (¿el puente no responde?).", "No pudo buscar «$texto»")
+        val validas = busqueda.coincidencias.filter { it.ruta in archivos && Exclusiones.motivo(it.ruta, git) == null }
         val lineas = validas.take(MAX_COINCIDENCIAS).map { "${it.ruta}:${it.linea}: ${it.texto.trim().take(200)}" }
-        val salida = if (lineas.isEmpty()) "Sin resultados para «$texto»." else lineas.joinToString("\n") +
-            if (validas.size > MAX_COINCIDENCIAS) "\n… y ${validas.size - MAX_COINCIDENCIAS} más (afina la búsqueda)" else ""
+        val corte = if (busqueda.truncado) "\n(La búsqueda se cortó antes de mirarlo todo: puede haber más. Busca dentro de una carpeta concreta.)" else ""
+        val salida = (if (lineas.isEmpty()) "Sin resultados para «$texto»." else lineas.joinToString("\n") +
+            if (validas.size > MAX_COINCIDENCIAS) "\n… y ${validas.size - MAX_COINCIDENCIAS} más (afina la búsqueda)" else "") + corte
         if (!gastar(salida.length)) return ResultadoHerramienta(limite, "Llegó al límite de lectura")
         val n = validas.size
         return ResultadoHerramienta(salida, "Buscó «$texto»: $n ${if (n == 1) "resultado" else "resultados"}")

@@ -63,4 +63,4 @@ sealed interface EventoIA {
 enum class TipoError { CLAVE, SALDO, MODELO, LIMITE, SERVIDOR, RED, FORMATO, OTRO }
 
 /** Un fallo al hablar con el proveedor, con un mensaje en español que no incluye la clave. */
-class ErrorIA(val tipo: TipoError, mensaje: String) : Exception(mensaje)
+class ErrorIA(val tipo: TipoError, mensaje: String, /** El código HTTP, si lo hubo. */ val codigo: Int? = null) : Exception(mensaje)
