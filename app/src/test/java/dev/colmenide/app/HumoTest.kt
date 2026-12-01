@@ -7,11 +7,11 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.isDialog
@@ -177,9 +177,9 @@ class HumoTest {
         }
         vm.abrirArchivo("demo/main.py")
         compose.waitUntil(5_000) { compose.onAllNodesWithText("main.py").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Mostrar la terminal").performClick()
+        compose.onNodeWithContentDescription("Terminal").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Terminal 1").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Terminal a pantalla completa").performClick()
+        compose.onNodeWithContentDescription("Panel a pantalla completa").performClick()
         compose.waitForIdle()
     }
 
@@ -188,8 +188,8 @@ class HumoTest {
         dibujar(oscuro = true) {
             PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
         }
-        compose.onNodeWithContentDescription("Más opciones").performClick()
-        compose.onNodeWithText("ColmenAgent (IA)").performClick()
+        // ColmenAgent es una pestaña del panel de abajo, hermana de la terminal.
+        compose.onNodeWithContentDescription("ColmenAgent").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Conecta un proveedor de IA").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Solo lee: no cambia tus archivos").assertExists()
         compose.onNodeWithContentDescription("Cerrar ColmenAgent").performClick()
@@ -215,6 +215,7 @@ class HumoTest {
         }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Problemas: 2").performClick()
+        compose.onNodeWithContentDescription("Panel a pantalla completa").performClick() // la pantalla de la prueba es pequeña
         compose.waitForIdle()
         compose.onNodeWithText("Línea 2: «print» falla aquí", substring = true).assertExists()
         compose.onNodeWithText("Línea 2: «print» falla aquí", substring = true).performClick()
@@ -239,9 +240,9 @@ class HumoTest {
         }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Problemas: 2").performClick()
+        compose.onNodeWithContentDescription("Panel a pantalla completa").performClick()
         compose.onNodeWithText("Todo el proyecto (2)").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Problemas del proyecto").assertExists()
         compose.onNodeWithText("main.py (2)").assertExists() // agrupado por archivo
         compose.onNodeWithText("Línea 2: «print» falla aquí", substring = true).assertExists()
     }
@@ -420,12 +421,12 @@ class HumoTest {
         dibujar(oscuro = true) {
             PantallaEspacio(vm, terminales, "demo", puente, alAtras = {}, alPuente = {}, alVistaPrevia = {})
         }
-        compose.onNodeWithContentDescription("Mostrar la terminal").performClick()
+        compose.onNodeWithContentDescription("Terminal").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Terminal 1").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Cerrar el panel de la terminal").performClick()
         compose.waitForIdle()
         org.junit.Assert.assertEquals(dev.colmenide.app.espacio.Panel.OCULTO, vm.panel.value)
-        compose.onNodeWithContentDescription("Mostrar la terminal").assertExists()
+        compose.onNodeWithContentDescription("Terminal").assertExists() // la pestaña sigue para volver a abrirla
         org.junit.Assert.assertTrue(compose.onAllNodesWithText("Terminal 1").fetchSemanticsNodes().isEmpty())
     }
 
@@ -504,6 +505,21 @@ class HumoTest {
         org.junit.Assert.assertEquals(dev.colmenide.app.FuenteCodigo.SISTEMA, ajustes.fuente.value)
     }
 
+    @Test fun ajustes_por_grupos_y_buscador() {
+        dibujar(oscuro = true) {
+            PantallaAjustes(
+                Ajustes(AlmacenMemoria()), puente, credenciales = { null }, alGuardarCredenciales = {},
+                alLenguajes = {}, alPuente = {}, alRepetirConfiguracion = {}, alAtras = {},
+            )
+        }
+        compose.onNodeWithText("PERSONALIZAR").assertExists()
+        compose.onNodeWithText("Buscar en los ajustes").performTextInput("cursor")
+        compose.waitForIdle()
+        compose.onNodeWithText("Terminal").assertExists()
+        compose.onAllNodesWithText("Apariencia").assertCountEquals(0)
+        compose.onAllNodesWithText("PROGRAMAR").assertCountEquals(0) // un grupo sin coincidencias no sale
+    }
+
     @Test fun elegir_un_tema_cambia_el_ajuste() {
         val ajustes = Ajustes(AlmacenMemoria())
         dibujar(oscuro = true) {
@@ -565,7 +581,8 @@ class HumoTest {
         vm.abrirArchivo("demo/main.py")
         compose.waitUntil(5_000) { compose.onAllNodesWithText("main.py").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Más opciones").performClick()
-        compose.onNodeWithText("Buscar y reemplazar").performClick()
+        // El menú agrupado es largo: en la pantalla pequeña de la prueba hay que desplazarlo.
+        compose.onNodeWithText("Buscar y reemplazar").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Cerrar la búsqueda").assertExists()
     }

@@ -202,7 +202,6 @@ fun PantallaEspacio(
         ayuda?.reintentar()
     }
     LaunchedEffect(editores, diagnosticos) { editores.ponerDiagnosticos(diagnosticos) }
-    var verProblemas by remember { mutableStateOf(false) }
     var problemaElegido by remember { mutableStateOf<Diagnostico?>(null) }
     var informacion by remember { mutableStateOf<String?>(null) }
     var irA by remember { mutableStateOf<Ubicacion.EnProyecto?>(null) }
@@ -220,6 +219,20 @@ fun PantallaEspacio(
 
     // ColmenAgent: el chat de IA que lee los archivos del proyecto. Se crea al abrirlo por primera vez.
     var agenteAbierto by rememberSaveable { mutableStateOf(false) }
+    // Pestaña del panel de abajo (terminal, problemas o ColmenAgent): hermanas en el mismo sitio.
+    var pestanaInferior by rememberSaveable { mutableStateOf(PestanaInferior.TERMINAL) }
+    /** En el teléfono, ColmenAgent vive en el panel de abajo; en pantallas anchas, a la derecha. */
+    var anchoPantalla by remember { mutableStateOf(false) }
+    fun pulsarPestana(p: PestanaInferior) {
+        if (p == PestanaInferior.AGENTE && anchoPantalla) {
+            agenteAbierto = !agenteAbierto
+            return
+        }
+        val (panelNuevo, pestana) = alPulsarPestana(vm.panel.value, pestanaInferior, p)
+        pestanaInferior = pestana
+        if (pestana == PestanaInferior.AGENTE && panelNuevo != Panel.OCULTO) agenteAbierto = true
+        vm.panel.value = panelNuevo
+    }
     val agente: AgenteViewModel? = if (agenteAbierto) {
         val app = remember { Aplicacion.de(contexto) }
         viewModel(
@@ -486,7 +499,7 @@ fun PantallaEspacio(
             AtajoGlobal.SIMBOLOS_PROYECTO -> verSimbolosProyecto = true
             AtajoGlobal.COMENTAR -> if (editor != null) comentar() else return false
             AtajoGlobal.EJECUTAR -> ejecutar()
-            AtajoGlobal.TERMINAL -> ponerPanel(if (vm.panel.value == Panel.OCULTO) Panel.MITAD else Panel.OCULTO)
+            AtajoGlobal.TERMINAL -> pulsarPestana(PestanaInferior.TERMINAL)
         }
         return true
     }
@@ -504,7 +517,8 @@ fun PantallaEspacio(
         var panelFijo by rememberSaveable { mutableStateOf(true) }
         BackHandler(enabled = cajon.isOpen) { alcance.launch { cajon.close() } }
         BackHandler(enabled = buscando) { buscando = false }
-        BackHandler(enabled = agente != null && !ancho) { agenteAbierto = false }
+        SideEffect { anchoPantalla = ancho }
+        BackHandler(enabled = !ancho && panel != Panel.OCULTO && pestanaInferior == PestanaInferior.AGENTE) { ponerPanel(Panel.OCULTO) }
 
         val alternarExplorador = {
             if (ancho) panelFijo = !panelFijo else alcance.launch { cajon.open() }
@@ -572,7 +586,7 @@ fun PantallaEspacio(
                     alDefinicion = ::irADefinicion,
                     alOrdenarImports = { conRuff("Ordenar imports") { a, r, t -> a.ordenarImports(r, t) } },
                     alArreglarTodo = { conRuff("Arreglar todo") { a, r, t -> a.arreglarTodo(r, t) } },
-                    alProblemas = { verProblemas = true },
+                    alProblemas = { pulsarPestana(PestanaInferior.PROBLEMAS) },
                     alEntornoPython = {
                         alcance.launch { vm.planEntornoPython()?.let { lanzar(it, it.comando) } }
                     },
@@ -584,7 +598,7 @@ fun PantallaEspacio(
                     alRenombrar = { palabraBajoElCursor().takeIf { it.isNotEmpty() }?.let { renombrando = it } },
                     alSimbolosProyecto = { verSimbolosProyecto = true },
                     agenteAbierto = agenteAbierto,
-                    alAgente = { agenteAbierto = !agenteAbierto },
+                    alAgente = { pulsarPestana(PestanaInferior.AGENTE) },
                 )
                 if (panel != Panel.COMPLETO) {
                     if (pestanas.abiertas.isNotEmpty()) {
@@ -627,25 +641,54 @@ fun PantallaEspacio(
                         }
                     }
                 }
-                if (panel != Panel.OCULTO) {
-                    HorizontalDivider(color = Colores.ambar.copy(alpha = 0.5f))
-                    PanelTerminales(
-                        vm = terminales,
-                        teclas = teclas,
-                        tamanoLetra = terminal.tamano,
-                        tipografia = tipografiaTerminal,
-                        alPellizcar = alCambiarTamanoTerminal,
-                        alVista = { v ->
-                            vistaTerminal = v
-                            v?.alTocarLinea = ::abrirDesdeTerminal
-                        },
-                        alEnfocar = { terminalEnfocada = it },
-                        alOcultar = {
-                            terminalEnfocada = false
-                            ponerPanel(Panel.OCULTO)
-                        },
-                        modifier = Modifier.weight(1f),
+                if (panel != Panel.OCULTO || !WindowInsets.isImeVisible) {
+                    HorizontalDivider(color = if (panel != Panel.OCULTO) Colores.ambar.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant)
+                    BarraPaneles(
+                        panel = panel,
+                        actual = pestanaInferior,
+                        errores = problemas.count { it.severidad == Severidad.ERROR },
+                        avisos = problemas.count { it.severidad == Severidad.AVISO },
+                        agenteAbierto = agenteAbierto && ancho,
+                        alPulsar = ::pulsarPestana,
+                        alGit = alGit,
+                        alTamano = { ponerPanel(if (panel == Panel.COMPLETO) Panel.MITAD else Panel.COMPLETO) },
+                        alOcultar = { terminalEnfocada = false; ponerPanel(Panel.OCULTO) },
                     )
+                }
+                if (panel != Panel.OCULTO) {
+                    when {
+                        pestanaInferior == PestanaInferior.PROBLEMAS -> ListaProblemas(
+                            archivo = activa?.substringAfterLast('/').orEmpty(),
+                            problemas = problemas,
+                            proyecto = proyecto,
+                            delProyecto = diagnosticos.filterValues { it.isNotEmpty() },
+                            alElegir = { d -> problemaElegido = d },
+                            alElegirOtro = { ruta, d ->
+                                if (ruta == activa) editor?.let { colocarCursor(it, d.linea, d.columna) } else irAUbicacion(Ubicacion.EnProyecto(ruta, d.linea, d.columna))
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        pestanaInferior == PestanaInferior.AGENTE && agente != null && !ancho -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                            PanelAgente(agente, tokenizadorAgente, temaAgente, alCerrar = { ponerPanel(Panel.OCULTO) })
+                        }
+                        else -> PanelTerminales(
+                            vm = terminales,
+                            teclas = teclas,
+                            tamanoLetra = terminal.tamano,
+                            tipografia = tipografiaTerminal,
+                            alPellizcar = alCambiarTamanoTerminal,
+                            alVista = { v ->
+                                vistaTerminal = v
+                                v?.alTocarLinea = ::abrirDesdeTerminal
+                            },
+                            alEnfocar = { terminalEnfocada = it },
+                            alOcultar = {
+                                terminalEnfocada = false
+                                ponerPanel(Panel.OCULTO)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
                 if (doc != null && panel != Panel.COMPLETO) {
                     BarraEstado(
@@ -659,12 +702,12 @@ fun PantallaEspacio(
                                 motor = if (doc.ruta.endsWith(".py")) motorPython else null,
                             )
                         },
-                        alProblemas = { verProblemas = true },
+                        alProblemas = { pulsarPestana(PestanaInferior.PROBLEMAS) },
                     )
                 }
                 if (WindowInsets.isImeVisible) {
                     val terminal = vistaTerminal
-                    if (panel != Panel.OCULTO && terminal != null && (terminalEnfocada || panel == Panel.COMPLETO)) {
+                    if (panel != Panel.OCULTO && pestanaInferior == PestanaInferior.TERMINAL && terminal != null && (terminalEnfocada || panel == Panel.COMPLETO)) {
                         BarraTeclasTerminal(terminal, teclas)
                     } else if (editor != null && !buscando && panel != Panel.COMPLETO) {
                         BarraTeclasEditor(editor, teclas, alGuardar = { vm.guardar() }, alBuscar = { buscando = true })
@@ -693,27 +736,7 @@ fun PantallaEspacio(
                 gesturesEnabled = cajon.isOpen,
                 drawerContent = { ModalDrawerSheet(Modifier.width(300.dp)) { explorador() } },
             ) { contenido() }
-            if (agente != null) {
-                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    PanelAgente(agente, tokenizadorAgente, temaAgente, alCerrar = { agenteAbierto = false })
-                }
-            }
         }
-    }
-
-    if (verProblemas) {
-        DialogoProblemas(
-            archivo = activa?.substringAfterLast('/').orEmpty(),
-            problemas = problemas,
-            proyecto = proyecto,
-            delProyecto = diagnosticos.filterValues { it.isNotEmpty() },
-            alElegir = { d -> problemaElegido = d },
-            alElegirOtro = { ruta, d ->
-                verProblemas = false
-                if (ruta == activa) editor?.let { colocarCursor(it, d.linea, d.columna) } else irAUbicacion(Ubicacion.EnProyecto(ruta, d.linea, d.columna))
-            },
-            alCerrar = { verProblemas = false },
-        )
     }
 
     if (verAbrirRapido) {
@@ -807,7 +830,6 @@ fun PantallaEspacio(
             cargarAcciones = { activa?.let { ruta -> ayuda?.acciones(ruta, d, editor?.text?.toString()) } },
             alIrALinea = {
                 problemaElegido = null
-                verProblemas = false
                 editor?.let { e ->
                     val linea = d.linea.coerceIn(0, (e.text.lineCount - 1).coerceAtLeast(0))
                     e.setSelection(linea, d.columna.coerceIn(0, e.text.getColumnCount(linea)))
@@ -816,12 +838,10 @@ fun PantallaEspacio(
             },
             alAplicar = { accion ->
                 problemaElegido = null
-                verProblemas = false
                 editor?.let { aplicarEdiciones(it.text, accion.ediciones) }
             },
             alInstalar = { paquete ->
                 problemaElegido = null
-                verProblemas = false
                 alcance.launch {
                     val plan = vm.planInstalar(paquete) ?: return@launch
                     lanzar(plan, plan.comando)
@@ -931,35 +951,9 @@ private fun BarraSuperior(
                 maxLines = 1,
             )
         }
-        if (problemas.isNotEmpty()) {
-            val hayErrores = problemas.any { it.severidad == Severidad.ERROR }
-            BotonIcono(
-                R.drawable.ic_warning,
-                "Problemas: ${problemas.size}",
-                tint = if (hayErrores) Colores.error else Colores.ambar,
-                onClick = alProblemas,
-            )
-        }
+        // Problemas, terminal, ColmenAgent y Git están en las pestañas de abajo: arriba solo ▶ y ⋮
+        // (en pantallas anchas, además, los botones de editar).
         BotonIcono(R.drawable.ic_play_arrow, "Ejecutar", tint = Colores.exito, onClick = alEjecutar)
-        BotonIcono(
-            R.drawable.ic_terminal,
-            when (panel) {
-                Panel.OCULTO -> "Mostrar la terminal"
-                Panel.MITAD -> "Terminal a pantalla completa"
-                Panel.COMPLETO -> "Ocultar la terminal"
-            },
-            tint = if (panel == Panel.OCULTO) MaterialTheme.colorScheme.onSurface else Colores.ambar,
-            onClick = alPanel,
-        )
-        if (!compacto) {
-            BotonIcono(
-                R.drawable.ic_smart_toy,
-                if (agenteAbierto) "Cerrar ColmenAgent" else "Abrir ColmenAgent",
-                tint = if (agenteAbierto) Colores.miel else MaterialTheme.colorScheme.onSurface,
-                onClick = alAgente,
-            )
-        }
-        if (!compacto) BotonIcono(R.drawable.ic_fork_right, "Git", onClick = alGit)
         if (!compacto && doc != null) {
             BotonIcono(R.drawable.ic_search, "Buscar y reemplazar", onClick = alBuscar)
             BotonIcono(R.drawable.ic_undo, "Deshacer", onClick = alDeshacer)
@@ -969,49 +963,37 @@ private fun BarraSuperior(
         Box {
             BotonIcono(R.drawable.ic_more_vert, "Más opciones") { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Abrir archivo por nombre (Ctrl+P)") }, leadingIcon = { Icono(R.drawable.ic_draft, null) }, onClick = { menu = false; alAbrirRapido() })
-                DropdownMenuItem(text = { Text("Buscar en el proyecto (Ctrl+Mayús+F)") }, leadingIcon = { Icono(R.drawable.ic_find_replace, null) }, onClick = { menu = false; alBuscarProyecto() })
-                if (doc != null) {
-                    DropdownMenuItem(text = { Text("Funciones y clases (Ctrl+Mayús+O)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alSimbolos() })
-                    DropdownMenuItem(text = { Text("Comentar o descomentar (Ctrl+/)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alComentar() })
+                ContenidoMenuAgrupado(
+                    gruposMenu(
+                        hayArchivo = doc != null,
+                        esPython = esPython,
+                        puedeGuardar = doc?.let { it.sucio && !it.conflicto } == true,
+                        hayVistaPrevia = urlVista != null,
+                    ),
+                ) { accion ->
+                    menu = false
+                    when (accion) {
+                        AccionMenu.ABRIR_RAPIDO -> alAbrirRapido()
+                        AccionMenu.BUSCAR_PROYECTO -> alBuscarProyecto()
+                        AccionMenu.SIMBOLOS -> alSimbolos()
+                        AccionMenu.DEFINICION -> alDefinicion()
+                        AccionMenu.USOS -> alUsos()
+                        AccionMenu.SIMBOLOS_PROYECTO -> alSimbolosProyecto()
+                        AccionMenu.DESHACER -> alDeshacer()
+                        AccionMenu.REHACER -> alRehacer()
+                        AccionMenu.GUARDAR -> alGuardar()
+                        AccionMenu.COMENTAR -> alComentar()
+                        AccionMenu.BUSCAR -> alBuscar()
+                        AccionMenu.RENOMBRAR -> alRenombrar()
+                        AccionMenu.INFORMACION -> alInformacion()
+                        AccionMenu.FORMATEAR -> alFormatear()
+                        AccionMenu.ORDENAR_IMPORTS -> alOrdenarImports()
+                        AccionMenu.ARREGLAR_TODO -> alArreglarTodo()
+                        AccionMenu.ENTORNO_PYTHON -> alEntornoPython()
+                        AccionMenu.VISTA_PREVIA -> alVistaPrevia()
+                        AccionMenu.PUENTE -> alPuente()
+                    }
                 }
-                if (compacto && doc != null) {
-                    DropdownMenuItem(text = { Text("Buscar y reemplazar") }, leadingIcon = { Icono(R.drawable.ic_search, null) }, onClick = { menu = false; alBuscar() })
-                    DropdownMenuItem(text = { Text("Deshacer") }, leadingIcon = { Icono(R.drawable.ic_undo, null) }, onClick = { menu = false; alDeshacer() })
-                    DropdownMenuItem(text = { Text("Rehacer") }, leadingIcon = { Icono(R.drawable.ic_redo, null) }, onClick = { menu = false; alRehacer() })
-                    DropdownMenuItem(
-                        text = { Text("Guardar") },
-                        leadingIcon = { Icono(R.drawable.ic_save, null) },
-                        enabled = doc.sucio && !doc.conflicto,
-                        onClick = { menu = false; alGuardar() },
-                    )
-                }
-                if (compacto) {
-                    DropdownMenuItem(text = { Text("ColmenAgent (IA)") }, leadingIcon = { Icono(R.drawable.ic_smart_toy, null) }, onClick = { menu = false; alAgente() })
-                    DropdownMenuItem(text = { Text("Git") }, leadingIcon = { Icono(R.drawable.ic_fork_right, null) }, onClick = { menu = false; alGit() })
-                }
-                DropdownMenuItem(
-                    text = { Text(if (urlVista != null) "Vista previa ($urlVista)" else "Vista previa (no hay web en marcha)") },
-                    leadingIcon = { Icono(R.drawable.ic_public, null) },
-                    enabled = urlVista != null,
-                    onClick = { menu = false; alVistaPrevia() },
-                )
-                if (esPython) {
-                    DropdownMenuItem(text = { Text("Información del símbolo") }, leadingIcon = { Icono(R.drawable.ic_info, null) }, onClick = { menu = false; alInformacion() })
-                    DropdownMenuItem(text = { Text("Ir a la definición (F12)") }, leadingIcon = { Icono(R.drawable.ic_open_in_browser, null) }, onClick = { menu = false; alDefinicion() })
-                    DropdownMenuItem(text = { Text("Buscar usos (Mayús+F12)") }, leadingIcon = { Icono(R.drawable.ic_search, null) }, onClick = { menu = false; alUsos() })
-                    DropdownMenuItem(text = { Text("Renombrar símbolo (F2)") }, leadingIcon = { Icono(R.drawable.ic_edit, null) }, onClick = { menu = false; alRenombrar() })
-                    DropdownMenuItem(text = { Text("Ir a símbolo del proyecto (Ctrl+T)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alSimbolosProyecto() })
-                    DropdownMenuItem(text = { Text("Dar formato (Ruff)") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alFormatear() })
-                    DropdownMenuItem(text = { Text("Ordenar imports") }, leadingIcon = { Icono(R.drawable.ic_code, null) }, onClick = { menu = false; alOrdenarImports() })
-                    DropdownMenuItem(text = { Text("Arreglar todo (Ruff)") }, leadingIcon = { Icono(R.drawable.ic_check, null) }, onClick = { menu = false; alArreglarTodo() })
-                }
-                DropdownMenuItem(
-                    text = { Text("Entorno de Python (uv)") },
-                    leadingIcon = { Icono(R.drawable.ic_sync, null) },
-                    onClick = { menu = false; alEntornoPython() },
-                )
-                DropdownMenuItem(text = { Text("Estado del puente") }, leadingIcon = { Icono(R.drawable.ic_hub, null) }, onClick = { menu = false; alPuente() })
             }
         }
         if (doc == null && !compacto) EstadoDelPuente(puente, alPuente)
@@ -1114,66 +1096,6 @@ private fun Mensaje(texto: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(texto, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
-}
-
-/** Lista de problemas del archivo activo; tocar uno lleva el cursor a su sitio. */
-@Composable
-private fun DialogoProblemas(
-    archivo: String,
-    problemas: List<Diagnostico>,
-    proyecto: String,
-    delProyecto: Map<String, List<Diagnostico>>,
-    alElegir: (Diagnostico) -> Unit,
-    alElegirOtro: (String, Diagnostico) -> Unit,
-    alCerrar: () -> Unit,
-) {
-    var todo by remember { mutableStateOf(false) }
-    val total = delProyecto.values.sumOf { it.size }
-    @Composable
-    fun fila(d: Diagnostico, alPulsar: () -> Unit) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = alPulsar).padding(vertical = 8.dp)) {
-            Text(
-                "Línea ${d.linea + 1}: ${d.mensaje}",
-                color = when (d.severidad) {
-                    Severidad.ERROR -> Colores.error
-                    Severidad.AVISO -> Colores.ambar
-                    Severidad.INFO -> MaterialTheme.colorScheme.onSurface
-                },
-            )
-            d.fuente?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-    }
-    AlertDialog(
-        onDismissRequest = alCerrar,
-        title = { Text(if (todo) "Problemas del proyecto" else "Problemas en $archivo") },
-        text = {
-            Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !todo, onClick = { todo = false }, label = { Text("Este archivo (${problemas.size})") })
-                    FilterChip(selected = todo, onClick = { todo = true }, label = { Text("Todo el proyecto ($total)") })
-                }
-                when {
-                    !todo && problemas.isEmpty() -> Text("No hay problemas.", Modifier.padding(top = 8.dp))
-                    todo && total == 0 -> Text("No hay problemas en el proyecto.", Modifier.padding(top = 8.dp))
-                    !todo -> LazyColumn { items(problemas) { d -> fila(d) { alElegir(d) } } }
-                    else -> LazyColumn {
-                        delProyecto.toSortedMap().forEach { (ruta, lista) ->
-                            item(key = "archivo:$ruta") {
-                                Text(
-                                    ruta.removePrefix("$proyecto/") + " (${lista.size})",
-                                    fontWeight = FontWeight.Bold,
-                                    color = Colores.miel,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                )
-                            }
-                            items(lista) { d -> fila(d) { alElegirOtro(ruta, d) } }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
-    )
 }
 
 /**

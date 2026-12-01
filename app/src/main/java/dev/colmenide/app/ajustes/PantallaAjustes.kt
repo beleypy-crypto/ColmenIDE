@@ -36,6 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,6 +80,7 @@ fun PantallaAjustes(
     var cuenta by remember { mutableStateOf(credenciales()) }
     var verCuenta by remember { mutableStateOf(false) }
     var repetir by remember { mutableStateOf(false) }
+    var filtro by rememberSaveable { mutableStateOf("") }
     val versionApp = remember {
         runCatching { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }.getOrNull() ?: "?"
     }
@@ -87,7 +92,29 @@ fun PantallaAjustes(
                 Text("Ajustes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Colores.miel)
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Seccion("Editor") {
+                OutlinedTextField(
+                    value = filtro,
+                    onValueChange = { filtro = it },
+                    placeholder = { Text("Buscar en los ajustes") },
+                    leadingIcon = { Icono(R.drawable.ic_search, null) },
+                    trailingIcon = { if (filtro.isNotEmpty()) BotonIcono(R.drawable.ic_close, "Borrar la búsqueda") { filtro = "" } },
+                    singleLine = true,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (SECCIONES_AJUSTES.none { coincideAjuste(filtro, it) }) {
+                    Text("Nada coincide con «$filtro».", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+                }
+                TituloGrupo("Personalizar", filtro)
+                Seccion("Apariencia", filtro) {
+                    Text(
+                        "Cada tema cambia la interfaz, el editor y la terminal. En «Automático» sigue el modo oscuro o claro del teléfono.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    dev.colmenide.app.configuracion.EleccionTema(ajustes)
+                }
+                Seccion("Editor", filtro) {
                     Text("Tamaño de letra: ${"%.1f".format(tamano).removeSuffix(",0").removeSuffix(".0")}")
                     Slider(
                         value = tamano,
@@ -105,18 +132,14 @@ fun PantallaAjustes(
                         style = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily(tipografia), fontSize = tamano.sp),
                     )
                 }
-                Seccion("Terminal") {
+                Seccion("Terminal", filtro) {
                     SeccionTerminal(ajustes)
                 }
-                Seccion("Apariencia") {
-                    Text(
-                        "Cada tema cambia la interfaz, el editor y la terminal. En «Automático» sigue el modo oscuro o claro del teléfono.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    dev.colmenide.app.configuracion.EleccionTema(ajustes)
+                TituloGrupo("Programar", filtro)
+                Seccion("Lenguajes", filtro) {
+                    Fila(R.drawable.ic_code, "Instalar o quitar lenguajes", "Python, JavaScript, Java, C++ y Rust.", alLenguajes)
                 }
-                Seccion("Python") {
+                Seccion("Python", filtro) {
                     Text("Motor de tipos y sugerencias", fontWeight = FontWeight.Bold)
                     listOf(
                         MotorTipos.PYRIGHT to "Pyright (recomendado: el estándar, el de VS Code)",
@@ -158,17 +181,15 @@ fun PantallaAjustes(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Seccion("Cuenta de Git") {
+                Seccion("Cuenta de Git", filtro) {
                     Fila(
                         icono = R.drawable.ic_fork_right,
                         titulo = cuenta?.let { "Usuario: ${it.usuario}" } ?: "Sin cuenta guardada",
                         detalle = "Usuario y token personal para push, pull y clonar por HTTPS.",
                     ) { verCuenta = true }
                 }
-                Seccion("Lenguajes") {
-                    Fila(R.drawable.ic_code, "Instalar o quitar lenguajes", "Python, JavaScript, Java, C++ y Rust.", alLenguajes)
-                }
-                Seccion("Puente") {
+                TituloGrupo("Sistema", filtro)
+                Seccion("Puente y Termux", filtro) {
                     Fila(
                         R.drawable.ic_hub,
                         when (val e = estadoPuente) {
@@ -182,7 +203,7 @@ fun PantallaAjustes(
                     )
                     Fila(R.drawable.ic_refresh, "Repetir la configuración", "Vuelve a los pasos de Termux desde el principio.") { repetir = true }
                 }
-                Seccion("Acerca de") {
+                Seccion("Acerca de", filtro) {
                     Text("ColmenIDE $versionApp" + ((estadoPuente as? EstadoPuente.Listo)?.let { " · puente ${it.version}" } ?: ""))
                     Text("Software de terceros:", style = MaterialTheme.typography.bodySmall)
                     LICENCIAS.forEach { l ->
@@ -233,7 +254,22 @@ private fun Opcion(texto: String, elegida: Boolean, alElegir: () -> Unit) {
 }
 
 @Composable
-private fun Seccion(titulo: String, contenido: @Composable () -> Unit) {
+private fun TituloGrupo(grupo: String, filtro: String) {
+    if (SECCIONES_AJUSTES.none { it.grupo == grupo && coincideAjuste(filtro, it) }) return
+    Text(
+        grupo.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 6.dp, top = 6.dp).semantics { heading() },
+    )
+}
+
+/** Una sección; con algo escrito en el buscador, solo sale si coincide. */
+@Composable
+private fun Seccion(titulo: String, filtro: String, contenido: @Composable () -> Unit) {
+    val datos = SECCIONES_AJUSTES.firstOrNull { it.titulo == titulo }
+    if (datos != null && !coincideAjuste(filtro, datos)) return
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
