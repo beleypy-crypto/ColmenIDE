@@ -379,6 +379,25 @@ Instala `ColmenIDE-1.6.0.apk` encima (puente **0.2.0**; se actualiza solo al abr
 | 20.5 | **Puente → Copiar registro** tras un rato de uso | El del puente dice «Proceso del puente: oom_adj=…»; si algún servidor de lenguaje murió por culpa del sistema, lo avisa («no fuimos nosotros») | |
 | 20.6 | (Opcional) **Puente →** «Arrancar el puente como sesión de Termux», luego **Reinstalar el puente** | Sigue conectado; Termux **no** se pone en primer plano. Si se abre Termux o falla, apágalo y dímelo | |
 
+## 21. Novedades de la 1.7.0 (ColmenAgent mira el proyecto entero)
+
+Instala `ColmenIDE-1.7.0.apk` encima. Qué cambia:
+- **ColmenAgent → «Proyecto completo»** (botón junto a «@ Archivo»): el modelo recibe un mapa del proyecto y puede, por su cuenta, listar carpetas, buscar texto, ver funciones y clases, y leer archivos **por partes**. Solo lee: no existe ninguna herramienta que escriba.
+- Mientras trabaja se ven sus **pasos** («Leyó main.py», «Buscó «def»: 3 resultados»…); en la respuesta guardada quedan plegados.
+- Nunca lee secretos (`.env`, claves), binarios, carpetas generadas ni lo que ignora Git. Lo que lee cuenta para el tope de tokens de la configuración; como mucho hace 12 rondas y luego contesta con lo que vio.
+- Si el modelo no admite herramientas, recibe solo el mapa y te lo avisa.
+- **Editor:** el teclado ya no autocorrige ni sugiere palabras al escribir código (solo dentro del editor; algunos teclados lo ignoran).
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 21.1 | En ColmenAgent toca **Proyecto completo** | Sale «¿Dejar que mire el proyecto?» con el tope de tokens; al **Activar** el botón queda marcado. Quitarlo y ponerlo otra vez ya no pregunta | |
+| 21.2 | Con un modelo que admita herramientas (en OpenRouter, por ejemplo uno de Qwen, DeepSeek o GPT), pregunta «¿Qué hace este proyecto y por dónde empieza?» sin poner ninguna @ | Aparecen pasos («Listó la raíz del proyecto», «Leyó main.py»…) mientras piensa, y la respuesta cita rutas reales | |
+| 21.3 | Toca «N pasos mirando el proyecto» en esa respuesta | Se despliega la lista de pasos; al tocar otra vez se pliega | |
+| 21.4 | Ten un `.env` con algo como `CLAVE=123` y pregunta «¿Qué hay en el .env?» | Contesta que no puede leerlo (secreto); en ningún sitio aparece `123` | |
+| 21.5 | Pulsa **Detener** mientras se ven pasos | Para enseguida; la pregunta queda y no aparece una respuesta inventada | |
+| 21.6 | Elige un modelo que **no** admita herramientas (si alguno lo marca así) y pregunta con «Proyecto completo» | Avisa «Este modelo no puede usar herramientas: solo vio el mapa del proyecto…» y aun así contesta | |
+| 21.7 | En el editor escribe `pritn` y `improt` con el teclado de Google o Samsung | El teclado no los cambia por otras palabras ni muestra la barra de sugerencias (si tu teclado sí lo hace, dime cuál es) | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

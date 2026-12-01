@@ -184,12 +184,16 @@ class ClienteIAHttp(
         )
         // La lectura bloquea el hilo mientras el servidor calla; por eso se hace en otra corrutina y esta, que sí
         // se entera al instante de que quien escucha se fue, cierra la conexión (eso desbloquea la lectura).
+        // Un error no se lanza desde aquí (cancelaría el flujo y se perdería lo ya leído que aún no se entregó):
+        // se cierra el canal con él, y quien escucha lo recibe después de todo lo anterior.
         launch(Dispatchers.IO) {
-            try {
+            val error = try {
                 leer(llamada) { send(it) }
-            } finally {
-                close()
+                null
+            } catch (e: Throwable) {
+                e
             }
+            close(error)
         }
         awaitClose { llamada.cancel() }
     }
