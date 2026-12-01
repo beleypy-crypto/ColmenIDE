@@ -29,7 +29,8 @@ que corre en el propio teléfono y solo escucha en `127.0.0.1`.
 
 ## Instalar
 
-Descarga el APK de la sección **Releases** (cuando esté publicado) o compílalo tú mismo, e instálalo.
+Descarga el APK de la última versión en [**Releases**](https://github.com/beleypy-crypto/ColmenIDE/releases/latest)
+(o compílalo tú mismo) e instálalo; Android te pedirá permitir la instalación desde esa app (el navegador o «Archivos»).
 Al abrir ColmenIDE, sigue la configuración guiada de la pantalla **Puente**.
 
 ## Compilar
