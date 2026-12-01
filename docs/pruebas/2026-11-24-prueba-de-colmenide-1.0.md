@@ -410,7 +410,7 @@ Instala `ColmenIDE-1.8.0.apk` encima. Qué cambia:
 | 22.1 | Abre la app tras actualizar | Entra directo a tus proyectos; no vuelve a la configuración | |
 | 22.2 | **Ajustes → Apariencia**, toca el círculo de **Dracula** | Toda la app (también Ajustes) cambia a Dracula al instante y el círculo queda con anillo y ✓ | |
 | 22.3 | Toca **Ver todos los temas (19)** | Aparecen todos los temas oscuros; **Ver menos** los vuelve a plegar | |
-| 22.4 | Elige **Automático** | Salen dos grupos: «De noche (tema oscuro)» y «De día (tema claro)»; cambia el modo oscuro del teléfono y la app lo sigue | |
+| 22.4 | Elige **Automático** | Salen dos grupos: «Con el modo oscuro del teléfono» y «Con el modo claro del teléfono»; al tocar un círculo la vista previa lo enseña; cambia el modo oscuro del teléfono y la app lo sigue | |
 | 22.5 | (Opcional) **Ajustes → Repetir la configuración** y llega al final | El último paso es «Elige tu tema» con la vista previa; **Empezar a programar** te lleva a tus proyectos | |
 | 22.6 | Abre un archivo tras cambiar de tema | El editor y la terminal usan los colores del tema elegido | |
 

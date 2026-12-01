@@ -43,4 +43,19 @@ class MuestraTemaTest {
             assertNotEquals("${t.id}: función", m.fondo, m.funcion)
         }
     }
+
+    @Test fun test_una_regla_posterior_manda_como_en_textmate() {
+        val dark = muestraDeTema(temaPorId("dark-plus")!!, ::leer)
+        assertEquals("for/return se ven morados en el editor", leerColor("#C586C0"), dark.palabra)
+        val json = """{"tokenColors":[{"scope":"string","settings":{"foreground":"#111111"}},{"scope":"string","settings":{"foreground":"#222222"}}]}"""
+        assertEquals(leerColor("#222222"), muestraDeTema(TemaApp("y", "Y", true)) { json }.cadena)
+    }
+
+    @Test fun test_si_no_se_pudo_leer_el_tema_no_se_queda_en_la_cache() {
+        val t = TemaApp("sin-cache-${System.nanoTime()}", "Z", true, editorId = "dracula")
+        val fallida = muestraDeTemaConCache(t) { null }
+        val buena = muestraDeTemaConCache(t, ::leer)
+        assertEquals(leerColor("#FF79C6"), buena.palabra)
+        assertNotEquals(fallida, buena)
+    }
 }

@@ -16,6 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -42,7 +45,7 @@ fun SelectorModoTema(modo: ModoTema, alElegir: (ModoTema) -> Unit) {
         listOf(ModoTema.OSCURO to "Oscuro", ModoTema.CLARO to "Claro", ModoTema.SISTEMA to "Automático").forEach { (m, texto) ->
             val elegido = m == modo
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp)
+                Modifier.weight(1f).heightIn(min = 48.dp)
                     .background(if (elegido) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(20.dp))
                     .selectable(selected = elegido, role = Role.RadioButton) { alElegir(m) },
                 contentAlignment = Alignment.Center,
@@ -59,7 +62,7 @@ fun SelectorModoTema(modo: ModoTema, alElegir: (ModoTema) -> Unit) {
 
 /**
  * Elegir el tema: modo, vista previa y círculos. Cada toque cambia los ajustes, así que toda la app se repinta
- * al momento. En «Automático» se elige uno para la noche (oscuro) y otro para el día (claro).
+ * al momento. En «Automático» se elige uno para cuando el teléfono está en modo oscuro y otro para el claro.
  */
 @Composable
 fun EleccionTema(ajustes: Ajustes) {
@@ -72,17 +75,19 @@ fun EleccionTema(ajustes: Ajustes) {
         ModoTema.CLARO -> false
         ModoTema.SISTEMA -> sistemaOscuro
     }
-    val actual = temaPorId(if (usaOscuro) oscuro else claro) ?: TEMAS.first()
+    // En «Automático» la vista previa enseña el último tema tocado (aunque ahora no sea el que se ve en la app).
+    var ultimo by rememberSaveable { mutableStateOf<String?>(null) }
+    val actual = temaPorId(ultimo?.takeIf { modo == ModoTema.SISTEMA } ?: if (usaOscuro) oscuro else claro) ?: TEMAS.first()
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SelectorModoTema(modo, ajustes::cambiarTema)
         VistaPreviaTema(actual)
         if (modo != ModoTema.CLARO) {
-            if (modo == ModoTema.SISTEMA) Text("De noche (tema oscuro)", fontWeight = FontWeight.Bold)
-            CirculosTema(TEMAS.filter { it.oscuro }, oscuro, ajustes::cambiarTemaOscuro)
+            if (modo == ModoTema.SISTEMA) Text("Con el modo oscuro del teléfono", fontWeight = FontWeight.Bold)
+            CirculosTema(TEMAS.filter { it.oscuro }, oscuro, { ultimo = it; ajustes.cambiarTemaOscuro(it) })
         }
         if (modo != ModoTema.OSCURO) {
-            if (modo == ModoTema.SISTEMA) Text("De día (tema claro)", fontWeight = FontWeight.Bold)
-            CirculosTema(TEMAS.filter { !it.oscuro }, claro, ajustes::cambiarTemaClaro)
+            if (modo == ModoTema.SISTEMA) Text("Con el modo claro del teléfono", fontWeight = FontWeight.Bold)
+            CirculosTema(TEMAS.filter { !it.oscuro }, claro, { ultimo = it; ajustes.cambiarTemaClaro(it) })
         }
     }
 }

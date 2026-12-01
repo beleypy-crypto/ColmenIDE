@@ -1,14 +1,6 @@
 package dev.colmenide.app.ajustes
 
-import androidx.compose.ui.graphics.Color as ColorCompose
-import dev.colmenide.app.ui.esquemaDeTemaConCache
-import dev.colmenide.app.ui.EsquemaColores
-import dev.colmenide.app.ui.TemaApp
-import dev.colmenide.app.ui.TEMAS
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.produceState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import dev.colmenide.app.lsp.MotorTipos
@@ -51,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.colmenide.app.Ajustes
 import dev.colmenide.app.FuenteCodigo
-import dev.colmenide.app.ModoTema
 import dev.colmenide.app.ui.Fuentes
 import dev.colmenide.app.R
 import dev.colmenide.app.git.Credenciales
@@ -79,11 +70,8 @@ fun PantallaAjustes(
     val contexto = LocalContext.current
     var verDiagnostico by remember { mutableStateOf(false) }
     val tamano by ajustes.tamanoLetra.collectAsStateWithLifecycle()
-    val tema by ajustes.tema.collectAsStateWithLifecycle()
     val python by ajustes.python.collectAsStateWithLifecycle()
     val fuente by ajustes.fuente.collectAsStateWithLifecycle()
-    val temaOscuro by ajustes.temaOscuro.collectAsStateWithLifecycle()
-    val temaClaro by ajustes.temaClaro.collectAsStateWithLifecycle()
     val estadoPuente by puente.estado.collectAsStateWithLifecycle()
     var cuenta by remember { mutableStateOf(credenciales()) }
     var verCuenta by remember { mutableStateOf(false) }
@@ -120,7 +108,7 @@ fun PantallaAjustes(
                 }
                 Seccion("Apariencia") {
                     Text(
-                        "Cada tema cambia la interfaz, el editor y la terminal. En «Automático» sigue al teléfono: claro de día, oscuro de noche.",
+                        "Cada tema cambia la interfaz, el editor y la terminal. En «Automático» sigue el modo oscuro o claro del teléfono.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

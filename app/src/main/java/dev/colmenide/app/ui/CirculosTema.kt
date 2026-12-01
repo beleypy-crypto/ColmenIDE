@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -32,8 +34,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -49,7 +53,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun muestraDe(tema: TemaApp): MuestraTema? {
     val contexto = LocalContext.current
-    val m by produceState<MuestraTema?>(null, tema.id) {
+    val m by produceState(muestraEnCache(tema), tema.id) {
         value = withContext(Dispatchers.IO) {
             muestraDeTemaConCache(tema) { ruta -> runCatching { contexto.assets.open(ruta).bufferedReader().use { it.readText() } }.getOrNull() }
         }
@@ -72,10 +76,10 @@ fun CirculosTema(temas: List<TemaApp>, elegido: String, alElegir: (String) -> Un
             if (elegidoTema == null || elegidoTema in primeros) primeros else primeros.dropLast(1) + elegidoTema
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         mostrados.chunked(4).forEach { fila ->
             Row(Modifier.fillMaxWidth()) {
-                fila.forEach { t -> Circulo(t, t.id == elegido, Modifier.weight(1f)) { alElegir(t.id) } }
+                fila.forEach { t -> key(t.id) { Circulo(t, t.id == elegido, Modifier.weight(1f)) { alElegir(t.id) } } }
                 repeat(4 - fila.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -94,7 +98,12 @@ private fun Circulo(tema: TemaApp, elegido: Boolean, modifier: Modifier, alTocar
     Column(
         modifier
             .selectable(selected = elegido, role = Role.RadioButton, onClick = alTocar)
-            .semantics { contentDescription = "Tema ${tema.nombre}" }
+            // Una sola etiqueta para TalkBack («Tema Dracula, seleccionado»), sin repetir el nombre ni el ✓.
+            .clearAndSetSemantics {
+                contentDescription = "Tema ${tema.nombre}"
+                role = Role.RadioButton
+                selected = elegido
+            }
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -155,7 +164,7 @@ fun VistaPreviaTema(tema: TemaApp, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth()
             .background(c(m.fondo), RoundedCornerShape(16.dp))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-            .semantics { contentDescription = "Vista previa del tema ${tema.nombre}" },
+            .clearAndSetSemantics { contentDescription = "Vista previa del tema ${tema.nombre}" },
     ) {
         Row(Modifier.padding(start = 14.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column {

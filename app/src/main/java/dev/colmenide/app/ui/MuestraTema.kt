@@ -26,8 +26,17 @@ private val JSON_TEMA = Json { ignoreUnknownKeys = true; isLenient = true }
 private val CACHE_MUESTRAS = java.util.concurrent.ConcurrentHashMap<String, MuestraTema>()
 
 /** Como [muestraDeTema], pero cada tema se lee una sola vez (el selector pinta muchos círculos). */
-fun muestraDeTemaConCache(t: TemaApp, leer: (String) -> String?): MuestraTema =
-    CACHE_MUESTRAS[t.id] ?: muestraDeTema(t, leer).also { CACHE_MUESTRAS[t.id] = it }
+fun muestraDeTemaConCache(t: TemaApp, leer: (String) -> String?): MuestraTema {
+    CACHE_MUESTRAS[t.id]?.let { return it }
+    var leido = false
+    val m = muestraDeTema(t) { ruta -> leer(ruta).also { if (it != null) leido = true } }
+    // Si el archivo no se pudo leer, la muestra es de repuesto: no se guarda, para volver a intentarlo.
+    if (leido) CACHE_MUESTRAS[t.id] = m
+    return m
+}
+
+/** La muestra ya leída de [t], si la hay (para pintar sin parpadeo). */
+fun muestraEnCache(t: TemaApp): MuestraTema? = CACHE_MUESTRAS[t.id]
 
 /** Lee de `textmate/themes/<editorId>.json` (vía [leer]) los colores del código de [t]. */
 fun muestraDeTema(t: TemaApp, leer: (String) -> String?): MuestraTema {
@@ -44,10 +53,11 @@ fun muestraDeTema(t: TemaApp, leer: (String) -> String?): MuestraTema {
         val color = ((o["settings"] as? JsonObject)?.get("foreground") as? JsonPrimitive)?.contentOrNull?.let(::leerColor) ?: return@mapNotNull null
         alcances to color
     }
-    // Primero el alcance exacto; si no, uno más concreto («keyword.control» vale por «keyword»).
+    // Primero el alcance exacto; si no, uno más concreto («keyword.control» vale por «keyword»). Como en
+    // TextMate, si varias reglas casan manda la última.
     fun token(vararg buscados: String): Int? =
-        buscados.firstNotNullOfOrNull { b -> reglas.firstOrNull { (a, _) -> b in a }?.second }
-            ?: buscados.firstNotNullOfOrNull { b -> reglas.firstOrNull { (a, _) -> a.any { it.startsWith("$b.") } }?.second }
+        buscados.firstNotNullOfOrNull { b -> reglas.lastOrNull { (a, _) -> b in a }?.second }
+            ?: buscados.firstNotNullOfOrNull { b -> reglas.lastOrNull { (a, _) -> a.any { it.startsWith("$b.") } }?.second }
     val fondo = leerColor(colores["editor.background"]) ?: if (t.oscuro) 0xFF1E1E1E.toInt() else 0xFFFFFFFF.toInt()
     val texto = leerColor(colores["editor.foreground"]) ?: leerColor(colores["foreground"]) ?: if (t.oscuro) 0xFFD4D4D4.toInt() else 0xFF333333.toInt()
     val palabra = token("keyword.control", "keyword", "storage.type", "storage") ?: texto
