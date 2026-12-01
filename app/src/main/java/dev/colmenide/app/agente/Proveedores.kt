@@ -25,8 +25,22 @@ data class ModeloIA(
     val herramientas: Boolean?,
 )
 
-/** Un mensaje de la conversación tal como se manda a la API (`system`, `user` o `assistant`). */
-data class MensajeIA(val rol: String, val texto: String)
+/** Una herramienta que el modelo pide usar: [argumentos] es el JSON tal como lo escribió el modelo. */
+data class LlamadaHerramienta(val id: String, val nombre: String, val argumentos: String)
+
+/** Una herramienta que se ofrece al modelo; [parametros] es su esquema JSON. */
+data class Herramienta(val nombre: String, val descripcion: String, val parametros: kotlinx.serialization.json.JsonObject)
+
+/**
+ * Un mensaje de la conversación tal como se manda a la API (`system`, `user`, `assistant` o `tool`).
+ * Un `assistant` puede traer [llamadas] a herramientas; un `tool` es la respuesta a la llamada [idLlamada].
+ */
+data class MensajeIA(
+    val rol: String,
+    val texto: String,
+    val llamadas: List<LlamadaHerramienta> = emptyList(),
+    val idLlamada: String? = null,
+)
 
 /** Cuánto piensa el modelo antes de responder (solo en los que lo admiten). */
 enum class Esfuerzo(val api: String, val etiqueta: String) {
@@ -38,6 +52,9 @@ enum class Esfuerzo(val api: String, val etiqueta: String) {
 sealed interface EventoIA {
     /** Un trozo de la respuesta. */
     data class Texto(val trozo: String) : EventoIA
+
+    /** El modelo pide usar herramientas (llega antes de [Fin]). */
+    data class Herramientas(val llamadas: List<LlamadaHerramienta>) : EventoIA
 
     /** La respuesta terminó; los tokens solo vienen si el proveedor los manda. */
     data class Fin(val motivo: String?, val tokensEntrada: Int?, val tokensSalida: Int?) : EventoIA

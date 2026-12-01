@@ -8,11 +8,12 @@ import io.github.rosemoe.sora.widget.CodeEditor
 private const val CIERRES = ")]}\"'"
 
 /**
- * Tipo de entrada multilínea sin autocorrección (el que eligió el dueño en la prueba de
- * editores): el teclado no cambia palabras del código.
+ * Tipo de entrada multilínea para código: sin autocorrección ni sugerencias del teclado (solo dentro
+ * del editor; el resto del teléfono sigue igual). Algunos teclados ignoran la petición.
  */
 const val TIPO_ENTRADA_CODIGO: Int =
-    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+        InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 
 /** Si al escribir [texto] solo hay que pasar por encima del cierre que ya está a la derecha. */
 fun debeSaltarCierre(texto: CharSequence, siguiente: Char?, haySeleccion: Boolean): Boolean =

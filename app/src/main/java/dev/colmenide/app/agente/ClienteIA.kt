@@ -39,6 +39,13 @@ interface ClienteIA {
 
     fun conversar(modeloId: String, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?): Flow<EventoIA> =
         conversar(ModeloIA(modeloId, modeloId, null, razonamiento = false, herramientas = null), mensajes, esfuerzo)
+
+    /** Como [conversar], ofreciendo [herramientas] al modelo; si las usa llega [EventoIA.Herramientas]. */
+    fun conversarConHerramientas(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?, herramientas: List<Herramienta>): Flow<EventoIA> =
+        conversar(modelo, mensajes, esfuerzo)
+
+    fun conversarConHerramientas(modeloId: String, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?, herramientas: List<Herramienta>): Flow<EventoIA> =
+        conversarConHerramientas(ModeloIA(modeloId, modeloId, null, razonamiento = false, herramientas = null), mensajes, esfuerzo, herramientas)
 }
 
 private val JSON = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -134,13 +141,34 @@ class ClienteIAHttp(
         )
     }
 
-    override fun conversar(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?): Flow<EventoIA> = channelFlow {
+    override fun conversar(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?): Flow<EventoIA> =
+        conversarConHerramientas(modelo, mensajes, esfuerzo, emptyList())
+
+    override fun conversarConHerramientas(
+        modelo: ModeloIA,
+        mensajes: List<MensajeIA>,
+        esfuerzo: Esfuerzo?,
+        herramientas: List<Herramienta>,
+    ): Flow<EventoIA> = channelFlow {
         val cuerpo = buildJsonObject {
             put("model", modelo.id)
             put("stream", true)
-            put("messages", buildJsonArray {
-                mensajes.forEach { m -> add(buildJsonObject { put("role", m.rol); put("content", m.texto) }) }
-            })
+            put("messages", buildJsonArray { mensajes.forEach { add(mensajeJson(it)) } })
+            if (herramientas.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    herramientas.forEach { h ->
+                        add(buildJsonObject {
+                            put("type", "function")
+                            putJsonObject("function") {
+                                put("name", h.nombre)
+                                put("description", h.descripcion)
+                                put("parameters", h.parametros)
+                            }
+                        })
+                    }
+                })
+                put("tool_choice", "auto")
+            }
             // El esfuerzo solo se manda a quien lo admite: en los demás podría rechazar la petición.
             if (esfuerzo != null && modelo.razonamiento) {
                 when (proveedor.tipo) {
@@ -180,14 +208,23 @@ class ClienteIAHttp(
                 val texto = it.peekBody(2_000_000).string()
                 val o = runCatching { JSON.parseToJsonElement(texto).jsonObject }.getOrNull()
                 if (o?.get("error").let { e -> e != null && e !is JsonNull }) throw errorHttp(200, texto)
-                val msg = ((o?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject)?.let { c -> (c["message"] as? JsonObject)?.get("content") as? JsonPrimitive }?.contentOrNull
+                val mensaje = ((o?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("message") as? JsonObject
+                val msg = (mensaje?.get("content") as? JsonPrimitive)?.takeIf { c -> c !is JsonNull }?.contentOrNull
                 if (!msg.isNullOrEmpty()) emitir(EventoIA.Texto(msg))
-                emitir(EventoIA.Fin("stop", null, null))
+                val llamadas = (mensaje?.get("tool_calls") as? JsonArray).orEmpty().mapIndexedNotNull { i, t ->
+                    val f = (t as? JsonObject)?.get("function") as? JsonObject ?: return@mapIndexedNotNull null
+                    val nombre = (f["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapIndexedNotNull null
+                    val id = ((t["id"] as? JsonPrimitive)?.contentOrNull).orEmpty().ifBlank { "llamada_$i" }
+                    LlamadaHerramienta(id, nombre, (f["arguments"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+                }
+                if (llamadas.isNotEmpty()) emitir(EventoIA.Herramientas(llamadas))
+                emitir(EventoIA.Fin(if (llamadas.isNotEmpty()) "tool_calls" else "stop", null, null))
                 return
             }
             var motivo: String? = null
             var entrada: Int? = null
             var salida: Int? = null
+            val llamadas = sortedMapOf<Int, Array<String>>() // índice → [id, nombre, argumentos]
             val fuente = it.body.source()
             try {
                 while (true) {
@@ -203,6 +240,15 @@ class ClienteIAHttp(
                     val eleccion = (o["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
                     val texto = ((eleccion?.get("delta") as? JsonObject)?.get("content") as? JsonPrimitive)?.takeIf { c -> c !is JsonNull }?.contentOrNull
                     if (!texto.isNullOrEmpty()) emitir(EventoIA.Texto(texto))
+                    ((eleccion?.get("delta") as? JsonObject)?.get("tool_calls") as? JsonArray)?.forEach { t ->
+                        val o2 = t as? JsonObject ?: return@forEach
+                        val indice = (o2["index"] as? JsonPrimitive)?.intOrNull ?: llamadas.size
+                        val acumulada = llamadas.getOrPut(indice) { arrayOf("", "", "") }
+                        (o2["id"] as? JsonPrimitive)?.contentOrNull?.let { id -> if (id.isNotBlank()) acumulada[0] = id }
+                        val f = o2["function"] as? JsonObject
+                        (f?.get("name") as? JsonPrimitive)?.contentOrNull?.let { n -> if (n.isNotBlank()) acumulada[1] = n }
+                        (f?.get("arguments") as? JsonPrimitive)?.contentOrNull?.let { a -> acumulada[2] += a }
+                    }
                     (eleccion?.get("finish_reason") as? JsonPrimitive)?.takeIf { f -> f !is JsonNull }?.contentOrNull?.let { f -> motivo = f }
                     (o["usage"] as? JsonObject)?.let { u ->
                         entrada = (u["prompt_tokens"] as? JsonPrimitive)?.intOrNull ?: entrada
@@ -212,7 +258,31 @@ class ClienteIAHttp(
             } catch (e: IOException) {
                 throw if (llamada.isCanceled()) CancellationException("cancelado") else errorRed(e)
             }
+            if (llamadas.isNotEmpty()) emitir(EventoIA.Herramientas(llamadas.values.mapIndexed { i, (id, nombre, args) -> LlamadaHerramienta(id.ifBlank { "llamada_$i" }, nombre, args) }.filter { l -> l.nombre.isNotBlank() }))
             emitir(EventoIA.Fin(motivo, entrada, salida))
         }
     }
+}
+
+/** Un mensaje en el formato de la API (con sus llamadas a herramientas o la respuesta de una). */
+private fun mensajeJson(m: MensajeIA): JsonObject = buildJsonObject {
+    put("role", m.rol)
+    if (m.rol == "assistant" && m.llamadas.isNotEmpty()) {
+        if (m.texto.isEmpty()) put("content", JsonNull) else put("content", m.texto)
+        put("tool_calls", buildJsonArray {
+            m.llamadas.forEach { l ->
+                add(buildJsonObject {
+                    put("id", l.id)
+                    put("type", "function")
+                    putJsonObject("function") {
+                        put("name", l.nombre)
+                        put("arguments", l.argumentos)
+                    }
+                })
+            }
+        })
+    } else {
+        put("content", m.texto)
+    }
+    m.idLlamada?.let { put("tool_call_id", it) }
 }

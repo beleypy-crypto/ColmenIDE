@@ -208,4 +208,62 @@ class ClienteIATest {
         val e = runCatching { cliente(TipoProveedor.OPENAI).conversar("m", listOf(MensajeIA("user", "x")), null).toList() }.exceptionOrNull() as ErrorIA
         assertTrue(e.message!!.contains("modelo sin cupo"))
     }
+
+    // --- Herramientas (function calling) para el modo «Proyecto completo» ---------------------------
+
+    private val leer = Herramienta(
+        "leer_archivo", "Lee un archivo",
+        Json.parseToJsonElement("""{"type":"object","properties":{"ruta":{"type":"string"}},"required":["ruta"]}""").jsonObject,
+    )
+
+    @Test fun test_la_peticion_lleva_las_herramientas_y_los_mensajes_de_herramienta() = runBlocking<Unit> {
+        servidor.sse("/chat/completions", listOf("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}", "data: [DONE]"))
+        val mensajes = listOf(
+            MensajeIA("user", "¿qué hace main.py?"),
+            MensajeIA("assistant", "", llamadas = listOf(LlamadaHerramienta("call_1", "leer_archivo", "{\"ruta\":\"main.py\"}"))),
+            MensajeIA("tool", "print('hola')", idLlamada = "call_1"),
+        )
+        cliente(TipoProveedor.OPENROUTER).conversarConHerramientas("m", mensajes, null, listOf(leer)).toList()
+        val cuerpo = Json.parseToJsonElement(servidor.peticiones.last().cuerpo).jsonObject
+        val tools = cuerpo["tools"]!!.toString()
+        assertTrue(tools, tools.contains("\"type\":\"function\"") && tools.contains("\"name\":\"leer_archivo\"") && tools.contains("\"required\""))
+        val msgs = cuerpo["messages"]!!.toString()
+        assertTrue(msgs, msgs.contains("\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"leer_archivo\",\"arguments\":\"{\\\"ruta\\\":\\\"main.py\\\"}\"}}]"))
+        assertTrue(msgs, msgs.contains("\"role\":\"tool\",\"content\":\"print('hola')\",\"tool_call_id\":\"call_1\""))
+    }
+
+    @Test fun test_sin_herramientas_no_se_manda_tools() = runBlocking<Unit> {
+        servidor.sse("/chat/completions", listOf("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}", "data: [DONE]"))
+        cliente(TipoProveedor.OPENAI).conversar("m", listOf(MensajeIA("user", "x")), null).toList()
+        assertFalse(servidor.peticiones.last().cuerpo.contains("\"tools\""))
+    }
+
+    @Test fun test_llamadas_a_herramientas_en_trozos_se_juntan() = runBlocking<Unit> {
+        servidor.sse(
+            "/chat/completions",
+            listOf(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Voy a mirar.\"}}]}",
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c0\",\"type\":\"function\",\"function\":{\"name\":\"leer_archivo\",\"arguments\":\"\"}}]}}]}",
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"ruta\\\":\"}}]}}]}",
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":1,\"id\":\"c1\",\"function\":{\"name\":\"buscar_texto\",\"arguments\":\"{\\\"texto\\\":\\\"def\\\"}\"}}]}}]}",
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"main.py\\\"}\"}}]}}]}",
+                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}",
+                "data: [DONE]",
+            ),
+        )
+        val eventos = cliente(TipoProveedor.OPENROUTER).conversarConHerramientas("m", listOf(MensajeIA("user", "x")), null, listOf(leer)).toList()
+        assertEquals("Voy a mirar.", eventos.filterIsInstance<EventoIA.Texto>().joinToString("") { it.trozo })
+        val llamadas = eventos.filterIsInstance<EventoIA.Herramientas>().single().llamadas
+        assertEquals(listOf(LlamadaHerramienta("c0", "leer_archivo", "{\"ruta\":\"main.py\"}"), LlamadaHerramienta("c1", "buscar_texto", "{\"texto\":\"def\"}")), llamadas)
+        assertEquals("tool_calls", (eventos.last() as EventoIA.Fin).motivo)
+    }
+
+    @Test fun test_llamada_sin_id_recibe_uno_y_la_respuesta_json_tambien_vale() = runBlocking<Unit> {
+        servidor.json("/chat/completions", """{"choices":[{"message":{"content":null,"tool_calls":[{"function":{"name":"leer_archivo","arguments":"{\"ruta\":\"a.py\"}"}}]},"finish_reason":"tool_calls"}]}""")
+        val eventos = cliente(TipoProveedor.OPENAI).conversarConHerramientas("m", listOf(MensajeIA("user", "x")), null, listOf(leer)).toList()
+        val l = eventos.filterIsInstance<EventoIA.Herramientas>().single().llamadas.single()
+        assertEquals("leer_archivo", l.nombre)
+        assertEquals("{\"ruta\":\"a.py\"}", l.argumentos)
+        assertTrue(l.id.isNotBlank())
+    }
 }
