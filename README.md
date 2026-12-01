@@ -1,67 +1,110 @@
-# ColmenIDE
+<p align="center">
+  <img src="docs/imagenes/banner.svg" alt="ColmenIDE: programa de verdad desde tu Android" width="100%">
+</p>
 
-Un IDE de programación para Android, pensado para escribir y ejecutar código de verdad desde el teléfono.
-La app (Kotlin + Jetpack Compose) se apoya en [Termux](https://termux.dev) a través de un **puente** en Python
-que corre en el propio teléfono y solo escucha en `127.0.0.1`.
+<p align="center">
+  <a href="https://github.com/beleypy-crypto/ColmenIDE/releases/latest"><img alt="Última versión" src="https://img.shields.io/github/v/release/beleypy-crypto/ColmenIDE?label=versi%C3%B3n&color=F5A800&labelColor=22180C"></a>
+  <a href="https://github.com/beleypy-crypto/ColmenIDE/releases"><img alt="Descargas" src="https://img.shields.io/github/downloads/beleypy-crypto/ColmenIDE/total?label=descargas&color=F5A800&labelColor=22180C"></a>
+  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white&labelColor=22180C">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white&labelColor=22180C">
+  <img alt="Termux" src="https://img.shields.io/badge/funciona%20con-Termux-FFF3D1?labelColor=22180C">
+  <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-FFC53D?labelColor=22180C"></a>
+</p>
 
-## Qué hace
+<p align="center">
+  <a href="https://github.com/beleypy-crypto/ColmenIDE/releases/latest"><b>⬇️ Descargar el APK</b></a>
+  ·
+  <a href="#instalacion">Instalación</a>
+  ·
+  <a href="#colmenagent">ColmenAgent</a>
+  ·
+  <a href="#compilar">Compilar</a>
+</p>
 
-- **Editor de código** ([Sora Editor](https://github.com/Rosemoe/sora-editor)) con resaltado TextMate, pestañas,
-  buscar y reemplazar, ir a la línea, sangría por niveles y atajos con teclado físico.
-- **Ayuda de lenguaje para Python**: autocompletado, errores al escribir, información del símbolo, ir a la
-  definición, importar lo que falta, formato y orden de imports (Pyrefly y Ruff, instalados desde la app).
-- **Proyectos y archivos**: crear, abrir, renombrar y borrar; búsqueda en todo el proyecto.
-- **Terminal** integrada (la de Termux) y botón ▶ para ejecutar el archivo o el proyecto.
-- **Vista previa** de páginas web del proyecto.
-- **Git**: estado, diferencias, commits, ramas, historial, push y pull (el token se guarda cifrado con el Keystore).
-- **ColmenAgent**, un asistente de IA que **solo lee** tu proyecto (no puede cambiar archivos):
-  - Funciona con OpenRouter, NVIDIA NIM, OpenAI o cualquier servicio compatible con la API de OpenAI (tu propia clave).
-  - Menciona archivos o carpetas con `@` o envía lo seleccionado en el editor.
-  - Modo **«Proyecto completo»**: el modelo explora el proyecto por su cuenta (listar, buscar, ver símbolos, leer por partes) y enseña cada paso.
-  - Nunca envía secretos (`.env`, claves), binarios, carpetas generadas ni lo que ignora Git; pide confirmación antes de mandar mucho.
-  - Conversaciones guardadas por proyecto; la clave de API va cifrada con el Keystore y nunca se muestra.
+**ColmenIDE** es un entorno de programación para Android pensado para escribir, ejecutar y versionar código de
+verdad desde el teléfono. La app (Kotlin + Jetpack Compose) trabaja junto a [Termux](https://termux.dev) a través
+de un **puente** en Python que corre en tu propio teléfono: nada de servidores en la nube.
 
-## Requisitos
+## ✨ Qué puedes hacer
 
-- Android 8.0 (API 26) o superior.
-- [Termux](https://f-droid.org/packages/com.termux/) instalado desde F-Droid o GitHub (la versión de Google Play está desactualizada).
-- La app guía la configuración de Termux paso a paso (permisos, instalación de Python y del puente).
+<p align="center">
+  <img src="docs/imagenes/funciones.svg" alt="Funciones: editor, Python, terminal, Git, ColmenAgent y vista previa" width="100%">
+</p>
 
-## Instalar
+- **Editor** ([Sora Editor](https://github.com/Rosemoe/sora-editor)) con resaltado TextMate, pestañas, buscar y
+  reemplazar en todo el proyecto, ir a la línea, sangría por niveles y atajos con teclado físico.
+- **Python con ayuda de verdad**: autocompletado, errores mientras escribes, información del símbolo, ir a la
+  definición, importar lo que falta, formato y orden de imports (Pyrefly y Ruff, que se instalan desde la app).
+- **Terminal** de Termux integrada y botón **▶** para ejecutar el archivo o el proyecto.
+- **Git**: estado, diferencias, commits, ramas, historial, push y pull. El token se guarda cifrado.
+- **Vista previa** de las páginas web de tu proyecto.
 
-Descarga el APK de la última versión en [**Releases**](https://github.com/beleypy-crypto/ColmenIDE/releases/latest)
-(o compílalo tú mismo) e instálalo; Android te pedirá permitir la instalación desde esa app (el navegador o «Archivos»).
-Al abrir ColmenIDE, sigue la configuración guiada de la pantalla **Puente**.
+<a id="colmenagent"></a>
+## 🤖 ColmenAgent
 
-## Compilar
+Un asistente de IA que **solo lee** tu proyecto: no tiene ninguna herramienta para cambiar archivos ni ejecutar nada.
 
-Necesitas JDK 17 y el SDK de Android (hay un guion de ayuda en `scripts/instalar-sdk-android.sh`).
+- Funciona con **OpenRouter**, **NVIDIA NIM**, **OpenAI** o cualquier servicio compatible, con **tu propia clave**
+  (guardada cifrada con el Keystore de Android; nunca se muestra).
+- Escribe `@` para adjuntar archivos o carpetas, o manda lo que tienes seleccionado en el editor.
+- **Proyecto completo**: el modelo explora tu proyecto por su cuenta (lista carpetas, busca, mira funciones y clases,
+  lee por partes) y te enseña cada paso.
+- **Tus secretos no salen**: nunca envía `.env`, claves, binarios, carpetas generadas ni lo que ignora Git, y te pide
+  confirmación antes de mandar mucho.
+
+## 🧩 Cómo funciona
+
+<p align="center">
+  <img src="docs/imagenes/como-funciona.svg" alt="La app habla con el puente en Termux por un WebSocket local; el proveedor de IA es opcional" width="100%">
+</p>
+
+<a id="instalacion"></a>
+## 📲 Instalación
+
+1. Instala **Termux** desde [F-Droid](https://f-droid.org/packages/com.termux/) (la versión de Google Play está
+   desactualizada y no sirve).
+2. Descarga **`ColmenIDE-x.y.z.apk`** de la [última versión](https://github.com/beleypy-crypto/ColmenIDE/releases/latest)
+   e instálalo. Android te pedirá permitir instalar desde el navegador o desde «Archivos».
+3. Abre ColmenIDE y sigue la **configuración guiada** de la pantalla **Puente**: te acompaña con los permisos de
+   Termux y la instalación de Python y del puente.
+
+Requiere **Android 8.0** o superior.
+
+<a id="compilar"></a>
+## 🛠️ Compilar
+
+Necesitas **JDK 17** y el SDK de Android (hay un guion de ayuda en `scripts/instalar-sdk-android.sh`).
 
 ```bash
 ./gradlew :app:assembleDebug          # APK de depuración
 ./gradlew :app:testDebugUnitTest      # pruebas de la app
-cd puente && python -m pytest         # pruebas del puente (Python 3.11+, necesita «websockets» para las pruebas)
+cd puente && python -m pytest         # pruebas del puente (Python 3.11+; las pruebas usan «websockets»)
 ```
 
 El puente se empaqueta solo dentro del APK (`puente/tools/empaquetar.py` genera `puente.pyz`).
 
-## Estructura
+## 📁 Estructura
 
 | Carpeta | Qué hay |
 |---|---|
 | `app/` | La app Android (Kotlin, Jetpack Compose). |
 | `puente/` | El puente en Python (solo biblioteca estándar): archivos, terminales, Git, servidores de lenguaje y paquetes por WebSocket local con token. Ver [`puente/README.md`](puente/README.md). |
 | `marca/` | Logotipo e iconos. |
-| `docs/` | Diseño, especificaciones y listas de prueba en el teléfono. |
-| `scripts/` | Utilidades de desarrollo. |
+| `docs/` | Diseño, especificaciones, listas de prueba e imágenes de este README. |
+| `scripts/` | Utilidades de desarrollo (`imagenes-readme.py` regenera estas imágenes). |
 
-## Seguridad
+## 🔒 Seguridad
 
 - El puente solo escucha en `127.0.0.1` y exige un token en cada conexión.
 - Los tokens (puente, Git) y las claves de IA nunca se escriben en claro en disco, registros ni pantalla.
-- ColmenAgent no tiene ninguna herramienta que escriba o ejecute nada.
+- ColmenAgent no puede escribir ni ejecutar nada.
 
-## Licencia
+## 🐞 ¿Encontraste un fallo?
+
+Abre un [issue](https://github.com/beleypy-crypto/ColmenIDE/issues) contando el modelo de tu teléfono, la versión de
+Android y los pasos para que ocurra. Si tiene que ver con el puente, copia su registro desde **Puente → Copiar registro**.
+
+## 📄 Licencia
 
 [MIT](LICENSE). Las bibliotecas de terceros conservan sus propias licencias (por ejemplo, Sora Editor es LGPL-2.1
 y la vista de terminal de Termux es Apache-2.0).
