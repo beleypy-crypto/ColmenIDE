@@ -1,3 +1,4 @@
+import java.util.Properties
 import javax.inject.Inject
 
 plugins {
@@ -22,11 +23,29 @@ android {
         versionName = "1.9.0"
     }
 
-    // Se instala como APK directo (sin Play Store): release sin ofuscar, firmado con la clave de depuración.
+    // La clave de firma de las versiones publicadas NO está en el repositorio (es secreta). Gradle la busca en
+    // el archivo que diga la variable COLMENIDE_FIRMA o en `firma.properties` de la raíz (ignorado por git), con
+    // storeFile, storePassword, keyAlias y keyPassword. Sin ella, el release se firma con la clave de depuración
+    // (sirve para probar, pero no se instala encima de las versiones publicadas). Ver docs/firma.md.
+    val datosFirma = (System.getenv("COLMENIDE_FIRMA")?.let(::File) ?: rootProject.file("firma.properties"))
+        .takeIf { it.isFile }
+        ?.let { f -> Properties().apply { f.inputStream().use(::load) } }
+    signingConfigs {
+        if (datosFirma != null) {
+            create("publicacion") {
+                storeFile = File(datosFirma.getProperty("storeFile"))
+                storePassword = datosFirma.getProperty("storePassword")
+                keyAlias = datosFirma.getProperty("keyAlias")
+                keyPassword = datosFirma.getProperty("keyPassword")
+            }
+        }
+    }
+
+    // Se instala como APK directo (sin Play Store): release sin ofuscar.
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (datosFirma != null) signingConfigs.getByName("publicacion") else signingConfigs.getByName("debug")
         }
     }
 

@@ -10,3 +10,8 @@ puente/.venv/
 *.egg-info/
 __pycache__/
 puente/dist/
+
+# Clave de firma de las versiones publicadas: nunca al repositorio.
+firma.properties
+*.jks
+*.keystore

@@ -104,6 +104,12 @@ El puente se empaqueta solo dentro del APK (`puente/tools/empaquetar.py` genera 
 Abre un [issue](https://github.com/beleypy-crypto/ColmenIDE/issues) contando el modelo de tu teléfono, la versión de
 Android y los pasos para que ocurra. Si tiene que ver con el puente, copia su registro desde **Puente → Copiar registro**.
 
+## ✅ APK oficial
+
+Los APK de *Releases* van firmados con la clave de ColmenIDE. Huella SHA-256 del certificado:
+`81:0C:EB:BF:C1:EE:07:0F:3B:B1:24:12:DD:CA:CF:F9:D9:A8:F2:A4:51:1E:32:A8:1E:00:68:E4:7A:81:2F:E0`
+(cómo comprobarla y cómo compilar una versión firmada: [`docs/firma.md`](docs/firma.md)).
+
 ## 📄 Licencia
 
 [MIT](LICENSE). Las bibliotecas de terceros conservan sus propias licencias (por ejemplo, Sora Editor es LGPL-2.1
