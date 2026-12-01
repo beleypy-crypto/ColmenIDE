@@ -233,6 +233,7 @@ fun PantallaEspacio(
                             indice = { if (vm.proyecto.value == proyecto) vm.indiceRelativo() else emptyList() },
                             leerArchivo = { if (vm.proyecto.value == proyecto) vm.leerParaAgente(it) else null },
                             gitignore = { if (vm.proyecto.value == proyecto) vm.gitignoreDelProyecto() else null },
+                            buscar = { t, carpeta -> if (vm.proyecto.value == proyecto) vm.buscarParaAgente(t, carpeta) else null },
                         ),
                     )
                 }

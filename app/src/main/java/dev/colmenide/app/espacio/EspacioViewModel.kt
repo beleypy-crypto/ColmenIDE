@@ -427,6 +427,19 @@ class EspacioViewModel(
         }
     }
 
+    /** Busca [texto] en el proyecto abierto (o en su [carpeta]) para ColmenAgent: rutas relativas y líneas desde 1. */
+    suspend fun buscarParaAgente(texto: String, carpeta: String): List<dev.colmenide.app.agente.Coincidencia>? {
+        val nombre = _proyecto.value ?: return null
+        val ruta = if (carpeta.isEmpty()) nombre else archivos.unir(nombre, carpeta)
+        return try {
+            archivos.buscar(ruta, texto, limite = 200).resultados.map {
+                dev.colmenide.app.agente.Coincidencia(it.ruta.removePrefix("$nombre/"), it.linea + 1, it.texto)
+            }
+        } catch (e: ErrorPuente) {
+            null
+        }
+    }
+
     /** Las reglas del `.gitignore` de la raíz del proyecto, o `null` si no hay. */
     suspend fun gitignoreDelProyecto(): dev.colmenide.app.agente.ReglasGitignore? {
         val texto = leerParaAgente(".gitignore") ?: return null

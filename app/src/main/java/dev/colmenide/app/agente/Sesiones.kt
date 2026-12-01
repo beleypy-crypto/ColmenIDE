@@ -14,6 +14,8 @@ data class MensajeChat(
     val menciones: List<String> = emptyList(),
     val archivosLeidos: Int? = null,
     val error: Boolean = false,
+    /** Lo que hizo ColmenAgent con sus herramientas antes de contestar («Leyó main.py»). */
+    val pasos: List<String> = emptyList(),
 )
 
 @Serializable

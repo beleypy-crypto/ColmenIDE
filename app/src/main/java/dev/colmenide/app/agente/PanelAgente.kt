@@ -123,6 +123,8 @@ fun PanelAgente(
     var entrada by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     var verConfig by rememberSaveable { mutableStateOf(false) }
     var verModelos by rememberSaveable { mutableStateOf(false) }
+    var confirmarProyecto by rememberSaveable { mutableStateOf(false) }
+    var proyectoAceptado by rememberSaveable { mutableStateOf(false) }
     var menuSesiones by remember { mutableStateOf(false) }
     val azul = azulMencion()
     val lista = rememberLazyListState()
@@ -265,17 +267,20 @@ fun PanelAgente(
                             item(key = "preparando") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Text("Leyendo los archivos…", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (ui.proyectoCompleto) "Preparando el mapa del proyecto…" else "Leyendo los archivos…", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
                         val parcial = ui.respuesta
                         if (parcial != null) {
+                            if (ui.pasos.isNotEmpty()) {
+                                item(key = "pasos") { PasosVista(ui.pasos, enCurso = true) }
+                            }
                             item(key = "respuesta") {
                                 if (parcial.isEmpty()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                        Text("Pensando…", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if (ui.pasos.isNotEmpty()) "Mirando el proyecto…" else "Pensando…", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 } else {
                                     MarkdownVista(parcial, tokenizador, tema)
@@ -324,7 +329,7 @@ fun PanelAgente(
             HorizontalDivider()
             // --- Caja de texto ---
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(
                         onClick = {
                             val t = entrada.text
@@ -345,6 +350,19 @@ fun PanelAgente(
                         },
                         label = { Text("Seleccionado") },
                         modifier = Modifier.semantics { contentDescription = "Adjuntar lo seleccionado en el editor" },
+                    )
+                    FilterChip(
+                        selected = ui.proyectoCompleto,
+                        onClick = {
+                            when {
+                                ui.proyectoCompleto -> vm.cambiarProyectoCompleto(false)
+                                proyectoAceptado -> vm.cambiarProyectoCompleto(true)
+                                else -> confirmarProyecto = true
+                            }
+                        },
+                        label = { Text("Proyecto completo") },
+                        leadingIcon = { Icono(R.drawable.ic_search, null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.semantics { contentDescription = "Dejar que ColmenAgent mire el proyecto por su cuenta" },
                     )
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -376,6 +394,14 @@ fun PanelAgente(
 
     if (verConfig) DialogoConfigurarAgente(vm, alCerrar = { verConfig = false })
     if (verModelos) SelectorModelos(vm, alCerrar = { verModelos = false })
+    if (confirmarProyecto) {
+        DialogoProyectoCompleto(
+            ui.topeTokens,
+            ui.proveedor?.nombre ?: "el proveedor",
+            alActivar = { proyectoAceptado = true; confirmarProyecto = false; vm.cambiarProyectoCompleto(true) },
+            alCancelar = { confirmarProyecto = false },
+        )
+    }
     ui.confirmar?.let { plan -> DialogoConfirmarEnvio(plan, ui.proveedor?.nombre ?: "el proveedor", alEnviar = vm::confirmarEnvio, alCancelar = { vm.cancelarEnvio()?.let { t -> if (entrada.text.isBlank()) entrada = TextFieldValue(t, TextRange(t.length)) } }) }
 }
 
@@ -426,10 +452,12 @@ private fun MensajeVista(
             }
         }
         m.error -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (m.pasos.isNotEmpty()) PasosVista(m.pasos, enCurso = false)
             Text(m.texto, color = Colores.error, style = MaterialTheme.typography.bodyMedium)
             if (alReintentar != null) TextButton(onClick = alReintentar) { Text("Reintentar") }
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (m.pasos.isNotEmpty()) PasosVista(m.pasos, enCurso = false)
             m.archivosLeidos?.let { n ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icono(R.drawable.ic_draft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
@@ -444,6 +472,55 @@ private fun MensajeVista(
             SelectionContainer { MarkdownVista(m.texto, tokenizador, tema) }
         }
     }
+}
+
+/** Lo que hizo ColmenAgent con sus herramientas: abierto mientras trabaja, plegado en las respuestas guardadas. */
+@Composable
+private fun PasosVista(pasos: List<String>, enCurso: Boolean) {
+    var abierto by rememberSaveable { mutableStateOf(false) }
+    val visible = enCurso || abierto
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.clickable(enabled = !enCurso) { abierto = !abierto }.semantics { contentDescription = if (visible) "Ocultar los pasos" else "Ver los pasos" },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icono(
+                if (visible) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_keyboard_arrow_right,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                "${pasos.size} ${if (pasos.size == 1) "paso" else "pasos"} mirando el proyecto",
+                modifier = Modifier.padding(start = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (visible) {
+            pasos.forEach { p ->
+                Text("· $p", Modifier.padding(start = 20.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Una vez por sesión de la pantalla: qué hace «Proyecto completo» y cuánto puede gastar. */
+@Composable
+private fun DialogoProyectoCompleto(tope: Int, proveedor: String, alActivar: () -> Unit, alCancelar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("¿Dejar que mire el proyecto?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ColmenAgent podrá listar carpetas, buscar y leer archivos del proyecto por su cuenta para contestar. Solo lee: nunca cambia nada.")
+                Text("Lo que lea se envía a $proveedor. Cada pregunta puede gastar hasta ~${tokensCortos(tope)} tokens de lectura (lo cambias en la configuración).")
+                Text("Nunca lee secretos (.env, claves), binarios, carpetas generadas ni lo que ignora Git.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = alActivar) { Text("Activar") } },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
 }
 
 /** Antes de mandar muchos archivos (o si se dejó algo fuera) se enseña qué va a salir del teléfono. */

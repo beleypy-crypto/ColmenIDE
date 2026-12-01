@@ -56,6 +56,19 @@ class AgenteViewModelTest {
             return listaModelos
         }
 
+        /** Si se pone, cada llamada con herramientas responde lo que dé para su número de ronda (desde 0). */
+        var guion: ((Int, List<Herramienta>) -> List<EventoIA>)? = null
+        val conHerramientas = mutableListOf<Pair<List<MensajeIA>, List<Herramienta>>>()
+
+        override fun conversarConHerramientas(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?, herramientas: List<Herramienta>): Flow<EventoIA> {
+            val g = guion ?: return conversar(modelo, mensajes, esfuerzo)
+            return flow {
+                val ronda = conHerramientas.size
+                conHerramientas += mensajes to herramientas
+                g(ronda, herramientas).forEach { emit(it) }
+            }
+        }
+
         override fun conversar(modelo: ModeloIA, mensajes: List<MensajeIA>, esfuerzo: Esfuerzo?): Flow<EventoIA> = flow {
             llamadas += Triple(modelo, mensajes, esfuerzo)
             try {
@@ -598,5 +611,101 @@ class AgenteViewModelTest {
         esperar("enviada") { cliente.llamadas.size == 1 && !vm.ui.value.enCurso }
         assertTrue(vm.ui.value.aviso!!.contains("@"))
         assertFalse(cliente.llamadas.single().second.last().texto.contains("<archivo"))
+    }
+
+    // ---------- Proyecto completo (herramientas de solo lectura) ----------
+
+    private fun llamada(id: String, nombre: String, args: String) = EventoIA.Herramientas(listOf(LlamadaHerramienta(id, nombre, args)))
+
+    private suspend fun listoConHerramientas(vm: AgenteViewModel) {
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.elegirModelo("m-razona")
+        vm.cambiarProyectoCompleto(true)
+        esperar("índice") { vm.ui.value.indiceEstado == EstadoIndice.LISTO }
+    }
+
+    @Test fun test_proyecto_completo_lee_con_herramientas_y_guarda_los_pasos() = runBlocking<Unit> {
+        cliente.guion = { ronda, _ ->
+            if (ronda == 0) listOf(EventoIA.Texto("Voy a mirar."), llamada("c1", "leer_archivo", """{"ruta":"main.py"}"""), EventoIA.Fin("tool_calls", null, null))
+            else listOf(EventoIA.Texto("Imprime un saludo."), EventoIA.Fin("stop", null, null))
+        }
+        val vm = crear()
+        listoConHerramientas(vm)
+        vm.enviar("¿Qué hace el proyecto?")
+        esperar("respuesta") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        val r = vm.ui.value.sesion.mensajes[1]
+        assertEquals("Imprime un saludo.", r.texto)
+        assertEquals(listOf("Leyó main.py"), r.pasos)
+        assertEquals(1, r.archivosLeidos)
+        assertTrue(vm.ui.value.pasos.isEmpty()) // los pasos en vivo se limpian al terminar
+        // Primera ronda: el sistema lleva el mapa del proyecto y se ofrecen las cuatro herramientas.
+        val (primeros, herramientas) = cliente.conHerramientas[0]
+        assertTrue(primeros.first().texto.contains("main.py"))
+        assertFalse(primeros.first().texto.contains("CLAVE=123"))
+        assertEquals(4, herramientas.size)
+        // Segunda ronda: va la llamada del modelo y la respuesta de la herramienta con el mismo id.
+        val segundos = cliente.conHerramientas[1].first
+        val asistente = segundos.first { it.llamadas.isNotEmpty() }
+        assertEquals("c1", asistente.llamadas.single().id)
+        val herramienta = segundos.last()
+        assertEquals("tool", herramienta.rol)
+        assertEquals("c1", herramienta.idLlamada)
+        assertTrue(herramienta.texto.contains("1| print('hola')"))
+    }
+
+    @Test fun test_proyecto_completo_no_entrega_secretos() = runBlocking<Unit> {
+        cliente.guion = { ronda, _ ->
+            if (ronda == 0) listOf(llamada("c1", "leer_archivo", """{"ruta":".env"}"""), EventoIA.Fin("tool_calls", null, null))
+            else listOf(EventoIA.Texto("No puedo."), EventoIA.Fin("stop", null, null))
+        }
+        val vm = crear()
+        listoConHerramientas(vm)
+        vm.enviar("lee la configuración")
+        esperar("respuesta") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        assertFalse(leidos.contains(".env"))
+        assertTrue(cliente.conHerramientas[1].first.last().texto.startsWith("No se puede leer"))
+    }
+
+    @Test fun test_proyecto_completo_tiene_tope_de_pasos() = runBlocking<Unit> {
+        cliente.guion = { ronda, herramientas ->
+            if (herramientas.isEmpty()) listOf(EventoIA.Texto("Con lo que vi: es un saludo."), EventoIA.Fin("stop", null, null))
+            else listOf(llamada("c$ronda", "listar_carpeta", """{"ruta":""}"""), EventoIA.Fin("tool_calls", null, null))
+        }
+        val vm = crear()
+        listoConHerramientas(vm)
+        vm.enviar("explora todo")
+        esperar("respuesta") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        assertEquals(MAX_PASOS_AGENTE + 1, cliente.conHerramientas.size)
+        assertTrue(cliente.conHerramientas.last().second.isEmpty()) // la última ronda ya no ofrece herramientas
+        assertEquals("Con lo que vi: es un saludo.", vm.ui.value.sesion.mensajes[1].texto)
+        assertEquals(MAX_PASOS_AGENTE, vm.ui.value.sesion.mensajes[1].pasos.size)
+    }
+
+    @Test fun test_modelo_sin_herramientas_recibe_solo_el_mapa_y_avisa() = runBlocking<Unit> {
+        cliente.listaModelos = listOf(ModeloIA("m-simple", "Simple", 8_000, razonamiento = false, herramientas = false))
+        val vm = crear()
+        esperar("modelos") { vm.ui.value.modelos.isNotEmpty() }
+        vm.elegirModelo("m-simple")
+        vm.cambiarProyectoCompleto(true)
+        vm.enviar("¿qué hay?")
+        esperar("respuesta") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        assertTrue(cliente.conHerramientas.isEmpty())
+        assertTrue(cliente.llamadas.single().second.first().texto.contains("src/"))
+        assertTrue(vm.ui.value.aviso.orEmpty(), vm.ui.value.aviso.orEmpty().contains("herramientas"))
+    }
+
+    @Test fun test_detener_en_medio_de_las_herramientas_guarda_lo_que_habia() = runBlocking<Unit> {
+        cliente.guion = { ronda, _ ->
+            if (ronda == 0) listOf(llamada("c1", "leer_archivo", """{"ruta":"main.py"}"""), EventoIA.Fin("tool_calls", null, null))
+            else listOf(EventoIA.Texto("no debería llegar"), EventoIA.Fin("stop", null, null))
+        }
+        bloqueoLectura = CompletableDeferred()
+        val vm = crear()
+        listoConHerramientas(vm)
+        vm.enviar("mira")
+        esperar("leyendo") { leidos.contains("main.py") }
+        vm.detener()
+        esperar("parado") { !vm.ui.value.enCurso }
+        assertEquals(1, vm.ui.value.sesion.mensajes.size) // la pregunta queda; no hay respuesta inventada
     }
 }

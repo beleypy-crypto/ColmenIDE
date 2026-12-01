@@ -213,4 +213,42 @@ class PanelAgenteTest {
         regla.onNodeWithText("Pregunta algo… usa @ para adjuntar archivos").performTextInput("@zzzzqq")
         esperar { hay("Ningún archivo coincide", subcadena = true) }
     }
+
+    @Test fun test_proyecto_completo_pide_permiso_una_vez_y_manda_el_mapa() {
+        val v = vm(modelo = "m-razona")
+        mostrar(v)
+        esperar { v.indice.value.isNotEmpty() }
+        regla.onNodeWithText("Proyecto completo").performClick()
+        esperar { hay("¿Dejar que mire el proyecto?") }
+        regla.onNodeWithText("Activar").performClick()
+        esperar { v.ui.value.proyectoCompleto }
+        // Quitarlo y volver a ponerlo ya no pregunta.
+        regla.onNodeWithText("Proyecto completo").performClick()
+        esperar { !v.ui.value.proyectoCompleto }
+        regla.onNodeWithText("Proyecto completo").performClick()
+        esperar { v.ui.value.proyectoCompleto }
+        regla.onAllNodesWithText("¿Dejar que mire el proyecto?").assertCountEquals(0)
+        regla.onNodeWithText("Pregunta algo… usa @ para adjuntar archivos").performTextInput("¿De qué va?")
+        regla.onNodeWithContentDescription("Enviar").performClick()
+        esperar { cliente.enviados.size == 1 && hay("la respuesta", subcadena = true) }
+        val sistema = cliente.enviados.single().first().texto
+        assertTrue(sistema.contains("<mapa>") && sistema.contains("main.py"))
+    }
+
+    @Test fun test_los_pasos_guardados_se_ven_plegados_y_se_abren() {
+        val sesiones = SesionesChat(tmp.newFolder())
+        val s = sesiones.nueva("demo").let {
+            it.copy(mensajes = listOf(MensajeChat("user", "hola"), MensajeChat("assistant", "Listo.", pasos = listOf("Leyó main.py", "Buscó «def»: 2 resultados"))))
+        }
+        sesiones.guardar("demo", s)
+        claves.guardar("openrouter", "sk-prueba-123")
+        val v = AgenteViewModel(
+            EntornoAgente("demo", AjustesIA(almacen), claves, sesiones, { _, _ -> cliente }, { emptyList() }, { null }, { null }),
+        )
+        mostrar(v)
+        esperar { hay("2 pasos mirando el proyecto") }
+        regla.onAllNodesWithText("· Leyó main.py").assertCountEquals(0)
+        regla.onNodeWithText("2 pasos mirando el proyecto").performClick()
+        esperar { hay("· Leyó main.py") }
+    }
 }
