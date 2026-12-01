@@ -67,6 +67,18 @@ class TerminalesViewModelTest {
         esperar("salida en el motor") { texto(vm, id).contains("hola-42") }
     }
 
+    @Test fun test_renombrar_una_pestana() = runBlocking<Unit> {
+        val vm = TerminalesViewModel(canal)
+        vm.usarProyecto("p")
+        vm.nuevaTerminal()
+        esperar("pestaña creada") { vm.pestanas.value.size == 1 }
+        val id = vm.pestanas.value.single().id
+        vm.renombrar(id, "  Servidor web  ")
+        assertEquals("Servidor web", vm.pestanas.value.single().titulo)
+        vm.renombrar(id, "   ") // en blanco no cambia nada
+        assertEquals("Servidor web", vm.pestanas.value.single().titulo)
+    }
+
     @Test fun test_nueva_terminal_activa_el_venv() = runBlocking<Unit> {
         File(puente.raiz, "p/.venv/bin").mkdirs()
         File(puente.raiz, "p/.venv/bin/activate").writeText("export PRUEBA_VENV=activado\n")

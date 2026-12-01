@@ -137,6 +137,13 @@ class TerminalesViewModel(private val canal: CanalPuente) : ViewModel() {
         }
     }
 
+    /** Pone otro nombre a una pestaña (en blanco no cambia nada). */
+    fun renombrar(id: String, titulo: String) {
+        val t = titulo.trim().take(40)
+        if (t.isEmpty()) return
+        _pestanas.update { lista -> lista.map { if (it.id == id) it.copy(titulo = t) else it } }
+    }
+
     fun activar(id: String) {
         if (_pestanas.value.any { it.id == id }) _activa.value = id
     }

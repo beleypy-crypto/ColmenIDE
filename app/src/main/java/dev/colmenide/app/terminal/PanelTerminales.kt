@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -22,10 +24,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +53,8 @@ fun PanelTerminales(
     tamanoLetra: Float,
     tipografia: android.graphics.Typeface = android.graphics.Typeface.MONOSPACE,
     alVista: (VistaTerminal?) -> Unit,
+    /** Al pellizcar la terminal: el tamaño de letra nuevo (para guardarlo). */
+    alPellizcar: (Float) -> Unit = {},
     alEnfocar: (Boolean) -> Unit,
     alOcultar: () -> Unit,
     modifier: Modifier = Modifier,
@@ -55,13 +65,21 @@ fun PanelTerminales(
     val aviso by vm.aviso.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
     val actual = pestanas.firstOrNull { it.id == activa }
+    var enHistorial by remember { mutableStateOf(false) }
+    var vistaActual by remember { mutableStateOf<VistaTerminal?>(null) }
+    var renombrando by remember { mutableStateOf<PestanaTerminal?>(null) }
 
     Column(modifier.fillMaxSize().background(Color(MotorTerminal.colorFondo))) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                     pestanas.forEach { p ->
-                        PestanaDeTerminal(p, p.id == activa, alActivar = { vm.activar(p.id) }, alCerrar = { vm.cerrar(p.id) })
+                        PestanaDeTerminal(
+                            p, p.id == activa,
+                            alActivar = { vm.activar(p.id) },
+                            alRenombrar = { renombrando = p },
+                            alCerrar = { vm.cerrar(p.id) },
+                        )
                     }
                 }
                 BotonIcono(R.drawable.ic_add, "Nueva terminal") { vm.nuevaTerminal() }
@@ -111,7 +129,7 @@ fun PanelTerminales(
                     factory = { ctx ->
                         VistaTerminal(ctx).apply {
                             setOnFocusChangeListener { _, foco -> alEnfocar(foco) }
-                        }
+                        }.also { vistaActual = it }
                     },
                     update = { vista ->
                         revision.let { }
@@ -122,36 +140,74 @@ fun PanelTerminales(
                         vista.alRedimensionar = { c, f -> vm.redimensionar(id, c, f) }
                         vista.modificadores = { teclas.modificadores }
                         vista.alConsumirModificadores = { teclas.modificadores = Modificadores() }
+                        vista.alPellizcar = alPellizcar
+                        vista.alCambiarHistorial = { enHistorial = it }
                         vista.tipografia(tipografia)
                         vista.tamanoLetra(tamanoLetra)
                         val motor = vm.motor(id)
                         if (vista.motor !== motor) vista.motor = motor
                         alVista(vista)
                     },
-                    onRelease = { alVista(null) },
+                    onRelease = { alVista(null); vistaActual = null },
                     modifier = Modifier.fillMaxSize(),
                 )
+                // Mirando el historial: un botón para volver a lo último.
+                if (enHistorial) {
+                    androidx.compose.material3.SmallFloatingActionButton(
+                        onClick = { vistaActual?.irAlFinal() },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
+                            .semantics { contentDescription = "Ir al final de la terminal" },
+                    ) { dev.colmenide.app.ui.Icono(R.drawable.ic_arrow_downward, null) }
+                }
             }
         }
+    }
+    renombrando?.let { p ->
+        DialogoRenombrar(p, alGuardar = { vm.renombrar(p.id, it); renombrando = null }, alCancelar = { renombrando = null })
     }
 }
 
 @Composable
-private fun PestanaDeTerminal(p: PestanaTerminal, activa: Boolean, alActivar: () -> Unit, alCerrar: () -> Unit) {
+private fun DialogoRenombrar(p: PestanaTerminal, alGuardar: (String) -> Unit, alCancelar: () -> Unit) {
+    var texto by remember { mutableStateOf(p.titulo) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Nombre de la pestaña") },
+        text = { androidx.compose.material3.OutlinedTextField(texto, { texto = it.take(40) }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { alGuardar(texto) }, enabled = texto.isNotBlank()) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
+    )
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PestanaDeTerminal(p: PestanaTerminal, activa: Boolean, alActivar: () -> Unit, alRenombrar: () -> Unit, alCerrar: () -> Unit) {
+    val estado = estadoDe(p)
+    val (colorEstado, textoEstado) = when (estado) {
+        EstadoPestana.EN_MARCHA -> Colores.exito to "en marcha"
+        EstadoPestana.BIEN -> MaterialTheme.colorScheme.onSurfaceVariant to "terminó bien"
+        EstadoPestana.ERROR -> Colores.error to "terminó con error${p.codigoSalida?.let { " (código $it)" } ?: ""}"
+    }
     Row(
         Modifier.height(48.dp)
             .background(if (activa) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-            .clickable(onClickLabel = "Ver ${p.titulo}", onClick = alActivar)
-            .padding(start = 12.dp),
+            .combinedClickable(onClickLabel = "Ver ${p.titulo}", onLongClickLabel = "Renombrar", onClick = alActivar, onLongClick = alRenombrar)
+            .semantics(mergeDescendants = true) { stateDescription = textoEstado }
+            .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val estado = when {
-            p.viva -> ""
-            p.codigoSalida == 0 -> " ✓"
-            else -> " ✗"
-        }
+        dev.colmenide.app.ui.Icono(
+            if (p.tipo == TipoSesion.PROCESO) R.drawable.ic_play_arrow else R.drawable.ic_terminal,
+            null,
+            tint = if (activa) Colores.miel else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        // Punto de estado: verde en marcha, gris si terminó bien, rojo si terminó con error.
+        Box(Modifier.padding(start = 6.dp, end = 6.dp).size(8.dp).background(colorEstado, androidx.compose.foundation.shape.CircleShape))
         Text(
-            p.titulo + estado,
+            p.titulo.removePrefix("▶ "),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = if (activa) Colores.miel else MaterialTheme.colorScheme.onSurface,

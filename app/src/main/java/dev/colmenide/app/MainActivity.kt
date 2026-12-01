@@ -91,6 +91,10 @@ class MainActivity : ComponentActivity() {
             val modo by app.ajustes.tema.collectAsStateWithLifecycle()
             val tamanoLetra by app.ajustes.tamanoLetra.collectAsStateWithLifecycle()
             val fuente by app.ajustes.fuente.collectAsStateWithLifecycle()
+            val terminal by app.ajustes.terminal.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(terminal.cursor, terminal.parpadeo) {
+                dev.colmenide.app.terminal.MotorTerminal.cambiarCursor(terminal.cursor, terminal.parpadeo)
+            }
             val oscuro = when (modo) {
                 ModoTema.OSCURO -> true
                 ModoTema.CLARO -> false
@@ -157,6 +161,8 @@ class MainActivity : ComponentActivity() {
                                 alGit = { navegacion.ir(Pantalla.Git(pantalla.proyecto)) },
                                 tamanoLetra = tamanoLetra,
                                 fuente = fuente,
+                                terminal = terminal,
+                                alCambiarTamanoTerminal = { t -> app.ajustes.cambiarTerminal(app.ajustes.terminal.value.copy(tamano = t)) },
                             )
                             is Pantalla.Git -> PantallaGit(
                                 git,

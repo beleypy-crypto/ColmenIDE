@@ -87,7 +87,7 @@ fun PantallaAjustes(
                 Text("Ajustes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Colores.miel)
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Seccion("Editor y terminal") {
+                Seccion("Editor") {
                     Text("Tamaño de letra: ${"%.1f".format(tamano).removeSuffix(",0").removeSuffix(".0")}")
                     Slider(
                         value = tamano,
@@ -96,15 +96,17 @@ fun PantallaAjustes(
                         steps = ((Ajustes.MAXIMO - Ajustes.MINIMO) * 2).toInt() - 1,
                     )
                     Text("Letra del código", fontWeight = FontWeight.Bold)
-                    listOf(
-                        FuenteCodigo.SISTEMA to "La del teléfono",
-                        FuenteCodigo.FIRA_CODE to "Fira Code (con ligaduras: -> != >=)",
-                    ).forEach { (f, nombre) -> Opcion(nombre, fuente == f) { ajustes.cambiarFuente(f) } }
+                    FuenteCodigo.entries.forEach { f ->
+                        Opcion(f.nombre + if (Fuentes.conLigaduras(f)) " (con ligaduras: -> != >=)" else "", fuente == f) { ajustes.cambiarFuente(f) }
+                    }
                     val tipografia = remember(fuente) { Fuentes.tipografia(contexto, fuente) }
                     Text(
                         "def hola(a, b):  # a != b  ->  Así se verá",
                         style = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily(tipografia), fontSize = tamano.sp),
                     )
+                }
+                Seccion("Terminal") {
+                    SeccionTerminal(ajustes)
                 }
                 Seccion("Apariencia") {
                     Text(

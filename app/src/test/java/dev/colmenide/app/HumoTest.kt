@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.printToString
@@ -478,6 +479,29 @@ class HumoTest {
         compose.onNodeWithText("Instalación de Python").assertExists()
         compose.onNodeWithText("No está instalado: uv tool install pyright").assertExists()
         compose.onNodeWithText("Copiar informe").assertExists()
+    }
+
+    @Test fun la_terminal_tiene_letra_tamano_y_cursor_propios() {
+        val ajustes = Ajustes(AlmacenMemoria())
+        dibujar(oscuro = true) {
+            PantallaAjustes(
+                ajustes, puente, credenciales = { null }, alGuardarCredenciales = {},
+                alLenguajes = {}, alPuente = {}, alRepetirConfiguracion = {}, alAtras = {},
+            )
+        }
+        compose.onNodeWithText("Terminal").assertExists()
+        compose.onNodeWithContentDescription("Vista previa de la terminal").assertExists()
+        // La fila de letras se desplaza en horizontal: se pulsa por su acción (como TalkBack), no por coordenadas.
+        compose.onNodeWithText("Cascadia Code").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNodeWithText("▁ Subrayado").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNodeWithText("Cursor que parpadea").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        val t = ajustes.terminal.value
+        org.junit.Assert.assertEquals(dev.colmenide.app.FuenteCodigo.CASCADIA_CODE, t.fuente)
+        org.junit.Assert.assertEquals(dev.colmenide.app.EstiloCursor.SUBRAYADO, t.cursor)
+        org.junit.Assert.assertEquals(false, t.parpadeo)
+        // El editor no cambia de letra por esto.
+        org.junit.Assert.assertEquals(dev.colmenide.app.FuenteCodigo.SISTEMA, ajustes.fuente.value)
     }
 
     @Test fun elegir_un_tema_cambia_el_ajuste() {

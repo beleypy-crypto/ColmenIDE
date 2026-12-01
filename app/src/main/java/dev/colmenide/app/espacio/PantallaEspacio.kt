@@ -145,6 +145,8 @@ fun PantallaEspacio(
     alGit: () -> Unit = {},
     tamanoLetra: Float = 15f,
     fuente: FuenteCodigo = FuenteCodigo.SISTEMA,
+    terminal: dev.colmenide.app.OpcionesTerminal = dev.colmenide.app.OpcionesTerminal(),
+    alCambiarTamanoTerminal: (Float) -> Unit = {},
 ) {
     val contexto = LocalContext.current
     LaunchedEffect(proyecto) {
@@ -189,6 +191,7 @@ fun PantallaEspacio(
     LaunchedEffect(pestanas.abiertas) { editores.retener(pestanas.abiertas) }
     LaunchedEffect(tamanoLetra) { editores.tamanoLetra = tamanoLetra }
     val tipografia = remember(fuente) { Fuentes.tipografia(contexto, fuente) }
+    val tipografiaTerminal = remember(terminal.fuente) { Fuentes.tipografia(contexto, terminal.fuente) }
     LaunchedEffect(tipografia) { editores.ponerTipografia(tipografia, Fuentes.conLigaduras(fuente)) }
     val ayuda by vm.ayuda.collectAsStateWithLifecycle()
     val motorPython by remember(ayuda) { ayuda?.motor ?: MutableStateFlow<String?>(null) }.collectAsStateWithLifecycle()
@@ -629,8 +632,9 @@ fun PantallaEspacio(
                     PanelTerminales(
                         vm = terminales,
                         teclas = teclas,
-                        tamanoLetra = tamanoLetra - 1,
-                        tipografia = tipografia,
+                        tamanoLetra = terminal.tamano,
+                        tipografia = tipografiaTerminal,
+                        alPellizcar = alCambiarTamanoTerminal,
                         alVista = { v ->
                             vistaTerminal = v
                             v?.alTocarLinea = ::abrirDesdeTerminal

@@ -53,7 +53,7 @@ class EditoresAbiertos(
             editores.values.forEach { it.setTextSize(valor) }
         }
 
-    /** La letra del código (la del sistema o Fira Code con sus ligaduras). */
+    /** La letra del código (la del sistema o una de las que lleva la app, con sus ligaduras si las tiene). */
     var tipografia: android.graphics.Typeface = android.graphics.Typeface.MONOSPACE
     var ligaduras: Boolean = false
     fun ponerTipografia(t: android.graphics.Typeface, conLigaduras: Boolean) {

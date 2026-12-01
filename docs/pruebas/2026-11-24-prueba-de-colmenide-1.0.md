@@ -414,6 +414,26 @@ Instala `ColmenIDE-1.8.0.apk` encima. Qué cambia:
 | 22.5 | (Opcional) **Ajustes → Repetir la configuración** y llega al final | El último paso es «Elige tu tema» con la vista previa; **Empezar a programar** te lleva a tus proyectos | |
 | 22.6 | Abre un archivo tras cambiar de tema | El editor y la terminal usan los colores del tema elegido | |
 
+## 23. Novedades de la 1.8.1 (una terminal más cómoda)
+
+Instala `ColmenIDE-1.8.1.apk` encima. Qué cambia (el motor de la terminal no se tocó):
+- **Letras de programación propias:** JetBrains Mono (por defecto en la terminal), Cascadia Code, Source Code Pro y Fira Code. También para el editor.
+- **Ajustes → Terminal:** letra, tamaño (aparte del editor), forma del cursor (bloque, barra o subrayado) y parpadeo, con vista previa.
+- **Pellizcar la terminal** con dos dedos cambia el tamaño, y se guarda.
+- **Margen** a los lados: el texto ya no va pegado al borde.
+- **Pestañas:** icono de terminal o de programa ▶, punto verde (en marcha), gris (terminó bien) o rojo (error); pulsación larga para renombrar.
+- **Botón ↓** para volver al final cuando subes por el historial.
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 23.1 | Abre una terminal tras actualizar | Se ve con JetBrains Mono (letras más claras que antes) y con un pequeño margen a los lados; el cursor es una barra que parpadea | |
+| 23.2 | Pellizca la terminal para agrandar y achicar | El tamaño cambia en directo; al cerrar y abrir la app se mantiene; el editor no cambia | |
+| 23.3 | **Ajustes → Terminal**: prueba cada letra, el tamaño y los tres cursores | La vista previa cambia; al volver al proyecto la terminal usa lo elegido | |
+| 23.4 | Ejecuta con ▶ un script que termine bien y otro con error | La pestaña del programa tiene icono ▶ y punto gris (bien) o rojo (error) | |
+| 23.5 | Mantén pulsada una pestaña y ponle otro nombre | Se renombra | |
+| 23.6 | Sube por el historial de una terminal con mucha salida | Aparece el botón ↓; al tocarlo vuelves a lo último y desaparece | |
+| 23.7 | Usa programas a pantalla completa (por ejemplo `nano` o `htop`) | Se ven y responden igual que antes | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

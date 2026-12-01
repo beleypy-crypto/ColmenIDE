@@ -20,7 +20,6 @@ import com.termux.view.TerminalRenderer
 import dev.colmenide.app.teclas.Modificadores
 import dev.colmenide.app.teclas.Tecla
 import kotlin.math.ceil
-import kotlin.math.max
 
 /**
  * Vista de una terminal del puente: dibuja el [MotorTerminal] con el renderizador de Termux y
@@ -38,6 +37,16 @@ class VistaTerminal(context: Context) : View(context) {
      * archivo y línea y se va a abrir), el toque no abre el teclado.
      */
     var alTocarLinea: ((String) -> Boolean)? = null
+
+    /** Al pellizcar: el tamaño de letra nuevo en sp (para guardarlo en los ajustes). */
+    var alPellizcar: (Float) -> Unit = {}
+
+    /** `true` mientras se mira el historial (no se ve lo último): la pantalla enseña «Ir al final». */
+    var alCambiarHistorial: (Boolean) -> Unit = {}
+    private var enHistorialAvisado = false
+
+    /** Margen a izquierda y derecha para que el texto no vaya pegado al borde. */
+    private val margen = (8 * resources.displayMetrics.density).toInt()
 
     var motor: MotorTerminal? = null
         set(valor) {
@@ -64,6 +73,62 @@ class VistaTerminal(context: Context) : View(context) {
         postInvalidate()
     }
 
+    private fun avisarHistorial() {
+        val ahora = filaSuperior < 0
+        if (ahora != enHistorialAvisado) {
+            enHistorialAvisado = ahora
+            alCambiarHistorial(ahora)
+        }
+    }
+
+    /** Vuelve a lo último que escribió la terminal. */
+    fun irAlFinal() {
+        filaSuperior = 0
+        desplazamientoAcumulado = 0f
+        avisarHistorial()
+        invalidate()
+    }
+
+    // Pellizcar con dos dedos cambia el tamaño de la letra (mientras dura, no se desplaza el historial).
+    private var pellizcando = false
+    private var tamanoAlEmpezar = 14f
+    private var factorAcumulado = 1f
+    private val pellizco = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
+            pellizcando = true
+            tamanoAlEmpezar = tamanoSp
+            factorAcumulado = 1f
+            return true
+        }
+
+        override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+            factorAcumulado *= detector.scaleFactor
+            val nuevo = tamanoTrasPellizco(tamanoAlEmpezar, factorAcumulado)
+            if (nuevo != tamanoSp) tamanoLetra(nuevo)
+            return true
+        }
+
+        override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
+            pellizcando = false
+            if (tamanoSp != tamanoAlEmpezar) alPellizcar(tamanoSp)
+        }
+    })
+
+    // Parpadeo del cursor: medio segundo encendido y medio apagado, solo mientras la vista está en pantalla.
+    private var cursorVisible = true
+    private val parpadeo = object : Runnable {
+        override fun run() {
+            val m = motor
+            if (m != null && MotorTerminal.parpadeo) {
+                cursorVisible = !cursorVisible
+                m.parpadear(cursorVisible)
+                invalidate()
+            }
+            postDelayed(this, 530)
+        }
+    }
+
+    private var tipografia: Typeface = Typeface.MONOSPACE
     private var tamanoSp = 14f
     private var tamanoPx = sp(14f)
     private var renderizador = TerminalRenderer(tamanoPx, Typeface.MONOSPACE)
@@ -93,6 +158,7 @@ class VistaTerminal(context: Context) : View(context) {
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
             val m = motor ?: return false
+            if (pellizcando || e2.pointerCount > 1) return true
             desplazamientoAcumulado += distanceY
             val alto = renderizador.fontLineSpacing.toFloat()
             val filas = (desplazamientoAcumulado / alto).toInt()
@@ -100,6 +166,7 @@ class VistaTerminal(context: Context) : View(context) {
                 desplazamientoAcumulado -= filas * alto
                 val minimo = -m.emulador.screen.activeTranscriptRows
                 filaSuperior = (filaSuperior + filas).coerceIn(minimo, 0)
+                avisarHistorial()
                 invalidate()
             }
             return true
@@ -112,9 +179,7 @@ class VistaTerminal(context: Context) : View(context) {
         ponerFondo()
     }
 
-    private var tipografia: Typeface = Typeface.MONOSPACE
-
-    /** La letra de la terminal (la del sistema o Fira Code). */
+    /** La letra de la terminal (la del sistema o una de las que lleva la app). */
     fun tipografia(t: Typeface) {
         if (t === tipografia) return
         tipografia = t
@@ -123,6 +188,9 @@ class VistaTerminal(context: Context) : View(context) {
         ajustarTamano()
         invalidate()
     }
+
+    /** Tamaño de letra actual en sp. */
+    val tamanoActual: Float get() = tamanoSp
 
     fun tamanoLetra(sp: Float) {
         if (sp == tamanoSp) return
@@ -148,7 +216,11 @@ class VistaTerminal(context: Context) : View(context) {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean = gestos.onTouchEvent(event) || super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        pellizco.onTouchEvent(event)
+        if (pellizcando || pellizco.isInProgress) return true
+        return gestos.onTouchEvent(event) || super.onTouchEvent(event)
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -158,18 +230,24 @@ class VistaTerminal(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val m = motor ?: return
         filaSuperior = filaSuperior.coerceAtLeast(-m.emulador.screen.activeTranscriptRows)
+        canvas.save()
+        canvas.translate(margen.toFloat(), 0f)
         renderizador.render(m.emulador, canvas, filaSuperior, -1, -1, -1, -1)
+        canvas.restore()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         // El motor vive en el ViewModel: que no siga apuntando a esta vista (y a su Activity).
         motor?.alCambiar = {}
+        removeCallbacks(parpadeo)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         motor?.alCambiar = alCambiarMotor
+        removeCallbacks(parpadeo)
+        postDelayed(parpadeo, 530)
     }
 
     override fun onCheckIsTextEditor() = true
@@ -220,6 +298,10 @@ class VistaTerminal(context: Context) : View(context) {
 
     private fun enviar(datos: ByteArray) {
         filaSuperior = 0
+        avisarHistorial()
+        // Al escribir, el cursor se ve siempre (el parpadeo vuelve a empezar).
+        cursorVisible = true
+        motor?.parpadear(true)
         alEscribir(datos)
     }
 
@@ -228,8 +310,7 @@ class VistaTerminal(context: Context) : View(context) {
         if (width <= 0 || height <= 0) return
         // Sin medidas de la letra todavía (o en pruebas sin gráficos reales) no se puede calcular.
         if (renderizador.fontWidth <= 0f || renderizador.fontLineSpacing <= 0) return
-        val columnas = max(4, (width / renderizador.fontWidth).toInt())
-        val filas = max(4, (height - ascensoYEspacio) / renderizador.fontLineSpacing)
+        val (columnas, filas) = rejillaTerminal(width, height, margen, renderizador.fontWidth, renderizador.fontLineSpacing, ascensoYEspacio)
         if (m.redimensionar(columnas, filas, renderizador.fontWidth.toInt().coerceAtLeast(1), renderizador.fontLineSpacing)) {
             alRedimensionar(columnas, filas)
         }
@@ -238,7 +319,7 @@ class VistaTerminal(context: Context) : View(context) {
     /** Lo mismo que calcula el renderizador de Termux: interlineado + ascenso (negativo). */
     private fun calcularAscenso(px: Int): Int {
         val pintura = Paint().apply {
-            typeface = Typeface.MONOSPACE
+            typeface = tipografia
             textSize = px.toFloat()
         }
         return ceil(pintura.fontSpacing).toInt() + ceil(pintura.ascent()).toInt()

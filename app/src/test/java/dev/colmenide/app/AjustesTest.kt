@@ -80,4 +80,28 @@ class AjustesTest {
         Preferencias(almacen).puenteEnSesion = true
         assertEquals(true, Preferencias(almacen).puenteEnSesion)
     }
+
+    @Test fun test_terminal_tiene_sus_propios_ajustes() {
+        val almacen = AlmacenMemoria()
+        val a = Ajustes(almacen)
+        val t = a.terminal.value
+        assertEquals(FuenteCodigo.JETBRAINS_MONO, t.fuente)
+        assertEquals(14f, t.tamano) // mientras no se toque, uno menos que el editor
+        assertEquals(EstiloCursor.BARRA, t.cursor)
+        assertEquals(true, t.parpadeo)
+        a.cambiarTerminal(t.copy(fuente = FuenteCodigo.CASCADIA_CODE, tamano = 12.3f, cursor = EstiloCursor.SUBRAYADO, parpadeo = false))
+        val b = Ajustes(almacen).terminal.value
+        assertEquals(FuenteCodigo.CASCADIA_CODE, b.fuente)
+        assertEquals(12.5f, b.tamano)
+        assertEquals(EstiloCursor.SUBRAYADO, b.cursor)
+        assertEquals(false, b.parpadeo)
+    }
+
+    @Test fun test_tamano_de_la_terminal_dentro_de_limites() {
+        val a = Ajustes(AlmacenMemoria())
+        a.cambiarTerminal(a.terminal.value.copy(tamano = 3f))
+        assertEquals(Ajustes.MINIMO_TERMINAL, a.terminal.value.tamano)
+        a.cambiarTerminal(a.terminal.value.copy(tamano = 99f))
+        assertEquals(Ajustes.MAXIMO, a.terminal.value.tamano)
+    }
 }

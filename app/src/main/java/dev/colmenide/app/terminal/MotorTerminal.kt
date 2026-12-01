@@ -103,10 +103,25 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
     /** Pega texto como lo hace Termux (con «bracketed paste» si el programa lo pidió). */
     fun pegar(texto: String) = emulador.paste(texto)
 
-    private fun nuevo() = TerminalEmulator(salida, columnas, filas, anchoCelda, altoCelda, FILAS_HISTORIAL, ClienteMudo)
+    private fun nuevo() = TerminalEmulator(salida, columnas, filas, anchoCelda, altoCelda, FILAS_HISTORIAL, ClienteMudo).also {
+        it.setCursorStyle()
+        it.setCursorBlinkingEnabled(parpadeo)
+    }
+
+    /** Toca el parpadeo: se llama cada medio segundo desde la vista mientras se ve la terminal. */
+    fun parpadear(visible: Boolean) {
+        emulador.setCursorBlinkState(visible)
+    }
 
     init {
         synchronized(vivos) { vivos.add(this) }
+    }
+
+    private fun actualizarCursor() {
+        emulador.setCursorStyle()
+        emulador.setCursorBlinkingEnabled(parpadeo)
+        emulador.setCursorBlinkState(true)
+        alCambiar()
     }
 
     /** Vuelve a leer los colores del esquema actual (al cambiar de tema con la terminal abierta). */
@@ -121,6 +136,25 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
         // Estado de Compose: el panel de terminales se repinta solo al cambiar de tema.
         private val fondo = androidx.compose.runtime.mutableIntStateOf(0xFF1A1209.toInt())
         private val texto = androidx.compose.runtime.mutableIntStateOf(0xFFFFF3D1.toInt())
+
+        /** Forma del cursor de todas las terminales (la que el emulador pide a [ClienteMudo]). */
+        internal var estiloCursor: Int = TerminalEmulator.TERMINAL_CURSOR_STYLE_BAR
+            private set
+
+        /** Si el cursor parpadea. */
+        var parpadeo: Boolean = true
+            private set
+
+        /** Cambia el cursor de todas las terminales, también las abiertas. Se llama desde el hilo principal. */
+        fun cambiarCursor(estilo: dev.colmenide.app.EstiloCursor, parpadeo: Boolean) {
+            estiloCursor = when (estilo) {
+                dev.colmenide.app.EstiloCursor.BLOQUE -> TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK
+                dev.colmenide.app.EstiloCursor.BARRA -> TerminalEmulator.TERMINAL_CURSOR_STYLE_BAR
+                dev.colmenide.app.EstiloCursor.SUBRAYADO -> TerminalEmulator.TERMINAL_CURSOR_STYLE_UNDERLINE
+            }
+            this.parpadeo = parpadeo
+            synchronized(vivos) { vivos.toList() }.forEach { it.actualizarCursor() }
+        }
 
         /** Fondo de las terminales (el del tema). */
         val colorFondo: Int get() = fondo.intValue
@@ -160,7 +194,7 @@ private object ClienteMudo : TerminalSessionClient {
     override fun onBell(session: TerminalSession) = Unit
     override fun onColorsChanged(session: TerminalSession) = Unit
     override fun onTerminalCursorStateChange(state: Boolean) = Unit
-    override fun getTerminalCursorStyle(): Int? = null
+    override fun getTerminalCursorStyle(): Int = MotorTerminal.estiloCursor
     override fun logError(tag: String?, message: String?) = Unit
     override fun logWarn(tag: String?, message: String?) = Unit
     override fun logInfo(tag: String?, message: String?) = Unit
