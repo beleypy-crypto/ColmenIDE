@@ -165,20 +165,16 @@ fun PanelTerminales(
         }
     }
     renombrando?.let { p ->
-        DialogoRenombrar(p, alGuardar = { vm.renombrar(p.id, it); renombrando = null }, alCancelar = { renombrando = null })
+        dev.colmenide.app.ui.DialogoTexto(
+            titulo = "Nombre de la pestaña",
+            etiqueta = "Nombre",
+            inicial = p.titulo.removePrefix("▶ "),
+            confirmar = "Guardar",
+            validar = { if (it.isBlank()) "Escribe un nombre." else if (it.length > 40) "Como mucho 40 letras." else null },
+            alCancelar = { renombrando = null },
+            alConfirmar = { vm.renombrar(p.id, it); renombrando = null },
+        )
     }
-}
-
-@Composable
-private fun DialogoRenombrar(p: PestanaTerminal, alGuardar: (String) -> Unit, alCancelar: () -> Unit) {
-    var texto by remember { mutableStateOf(p.titulo) }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = alCancelar,
-        title = { Text("Nombre de la pestaña") },
-        text = { androidx.compose.material3.OutlinedTextField(texto, { texto = it.take(40) }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { alGuardar(texto) }, enabled = texto.isNotBlank()) { Text("Guardar") } },
-        dismissButton = { TextButton(onClick = alCancelar) { Text("Cancelar") } },
-    )
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -213,6 +209,6 @@ private fun PestanaDeTerminal(p: PestanaTerminal, activa: Boolean, alActivar: ()
             color = if (activa) Colores.miel else MaterialTheme.colorScheme.onSurface,
             fontWeight = if (activa) FontWeight.Bold else FontWeight.Normal,
         )
-        BotonIcono(R.drawable.ic_close, "Cerrar ${p.titulo}", onClick = alCerrar)
+        BotonIcono(R.drawable.ic_close, "Cerrar ${p.titulo.removePrefix("▶ ")}", onClick = alCerrar)
     }
 }

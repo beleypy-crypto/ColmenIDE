@@ -54,6 +54,7 @@ class VistaTerminal(context: Context) : View(context) {
             field = valor
             valor?.alCambiar = alCambiarMotor
             filaSuperior = 0
+            avisarHistorial()
             ajustarTamano()
             invalidate()
         }
@@ -93,7 +94,7 @@ class VistaTerminal(context: Context) : View(context) {
     private var pellizcando = false
     private var tamanoAlEmpezar = 14f
     private var factorAcumulado = 1f
-    private val pellizco = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+    private val pellizco: android.view.ScaleGestureDetector = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
             pellizcando = true
             tamanoAlEmpezar = tamanoSp
@@ -112,20 +113,29 @@ class VistaTerminal(context: Context) : View(context) {
             pellizcando = false
             if (tamanoSp != tamanoAlEmpezar) alPellizcar(tamanoSp)
         }
-    })
+    }).apply {
+        // Como Termux: tocar dos veces y arrastrar no hace zoom (se confundía con desplazar tras abrir el teclado).
+        isQuickScaleEnabled = false
+    }
 
     // Parpadeo del cursor: medio segundo encendido y medio apagado, solo mientras la vista está en pantalla.
     private var cursorVisible = true
     private val parpadeo = object : Runnable {
         override fun run() {
             val m = motor
-            if (m != null && MotorTerminal.parpadeo) {
+            // Sin redibujar para nada: ni con el cursor escondido por el programa ni mirando el historial.
+            if (m != null && MotorTerminal.parpadeo && m.emulador.isCursorEnabled && filaSuperior == 0) {
                 cursorVisible = !cursorVisible
                 m.parpadear(cursorVisible)
                 invalidate()
             }
             postDelayed(this, 530)
         }
+    }
+
+    private fun arrancarParpadeo() {
+        removeCallbacks(parpadeo)
+        postDelayed(parpadeo, 530)
     }
 
     private var tipografia: Typeface = Typeface.MONOSPACE
@@ -213,6 +223,7 @@ class VistaTerminal(context: Context) : View(context) {
     fun pegar(texto: String) {
         motor?.pegar(texto)
         filaSuperior = 0
+        avisarHistorial()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -229,7 +240,10 @@ class VistaTerminal(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val m = motor ?: return
+        val antes = filaSuperior
         filaSuperior = filaSuperior.coerceAtLeast(-m.emulador.screen.activeTranscriptRows)
+        // El historial se vació (p. ej. con «clear»): se avisa fuera del dibujo.
+        if (antes != filaSuperior) post { avisarHistorial() }
         canvas.save()
         canvas.translate(margen.toFloat(), 0f)
         renderizador.render(m.emulador, canvas, filaSuperior, -1, -1, -1, -1)
@@ -246,8 +260,13 @@ class VistaTerminal(context: Context) : View(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         motor?.alCambiar = alCambiarMotor
-        removeCallbacks(parpadeo)
-        postDelayed(parpadeo, 530)
+        if (windowVisibility == VISIBLE) arrancarParpadeo()
+    }
+
+    // El parpadeo solo corre con la vista a la vista (no con la app en segundo plano).
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && isAttachedToWindow) arrancarParpadeo() else removeCallbacks(parpadeo)
     }
 
     override fun onCheckIsTextEditor() = true
@@ -302,6 +321,7 @@ class VistaTerminal(context: Context) : View(context) {
         // Al escribir, el cursor se ve siempre (el parpadeo vuelve a empezar).
         cursorVisible = true
         motor?.parpadear(true)
+        if (windowVisibility == VISIBLE) arrancarParpadeo()
         alEscribir(datos)
     }
 

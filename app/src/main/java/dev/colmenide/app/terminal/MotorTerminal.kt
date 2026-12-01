@@ -106,6 +106,7 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
     private fun nuevo() = TerminalEmulator(salida, columnas, filas, anchoCelda, altoCelda, FILAS_HISTORIAL, ClienteMudo).also {
         it.setCursorStyle()
         it.setCursorBlinkingEnabled(parpadeo)
+        it.setCursorBlinkState(true) // si no, el cursor arranca escondido hasta el primer parpadeo
     }
 
     /** Toca el parpadeo: se llama cada medio segundo desde la vista mientras se ve la terminal. */
@@ -147,11 +148,14 @@ class MotorTerminal(columnas: Int, filas: Int, private val alEnviar: (ByteArray)
 
         /** Cambia el cursor de todas las terminales, también las abiertas. Se llama desde el hilo principal. */
         fun cambiarCursor(estilo: dev.colmenide.app.EstiloCursor, parpadeo: Boolean) {
-            estiloCursor = when (estilo) {
+            val nuevo = when (estilo) {
                 dev.colmenide.app.EstiloCursor.BLOQUE -> TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK
                 dev.colmenide.app.EstiloCursor.BARRA -> TerminalEmulator.TERMINAL_CURSOR_STYLE_BAR
                 dev.colmenide.app.EstiloCursor.SUBRAYADO -> TerminalEmulator.TERMINAL_CURSOR_STYLE_UNDERLINE
             }
+            // Sin cambios (p. ej. al girar la pantalla) no se toca nada: se respeta el cursor que pidió un programa.
+            if (nuevo == estiloCursor && parpadeo == this.parpadeo) return
+            estiloCursor = nuevo
             this.parpadeo = parpadeo
             synchronized(vivos) { vivos.toList() }.forEach { it.actualizarCursor() }
         }

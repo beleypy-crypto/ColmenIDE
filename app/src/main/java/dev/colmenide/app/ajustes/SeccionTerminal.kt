@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -49,7 +50,7 @@ import dev.colmenide.app.ui.Fuentes
 fun SeccionTerminal(ajustes: Ajustes) {
     val t by ajustes.terminal.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
-    val familia = remember(t.fuente) { FontFamily(Fuentes.tipografia(contexto, t.fuente)) }
+    val familia = remember(t.fuente) { FontFamily(Fuentes.tipografia(contexto, t.fuente, ligaduras = false)) }
 
     VistaPreviaTerminal(familia, t.tamano, t.cursor)
 
@@ -57,7 +58,7 @@ fun SeccionTerminal(ajustes: Ajustes) {
     Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FuenteCodigo.entries.forEach { f ->
             val elegida = f == t.fuente
-            val fam = remember(f) { FontFamily(Fuentes.tipografia(contexto, f)) }
+            val fam = remember(f) { FontFamily(Fuentes.tipografia(contexto, f, ligaduras = false)) }
             Column(
                 Modifier.heightIn(min = 48.dp)
                     .border(if (elegida) 2.dp else 1.dp, if (elegida) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
@@ -103,7 +104,7 @@ fun SeccionTerminal(ajustes: Ajustes) {
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .selectable(selected = t.parpadeo, role = Role.Switch) { ajustes.cambiarTerminal(t.copy(parpadeo = !t.parpadeo)) },
+            .toggleable(value = t.parpadeo, role = Role.Switch) { ajustes.cambiarTerminal(t.copy(parpadeo = it)) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Cursor que parpadea", Modifier.weight(1f))
@@ -129,7 +130,7 @@ private fun VistaPreviaTerminal(familia: FontFamily, tamano: Float, cursor: Esti
         val estilo = androidx.compose.ui.text.TextStyle(fontFamily = familia, fontSize = tamano.sp, color = texto)
         Text(buildAnnotatedString { withStyle(SpanStyle(color = verde)) { append("~/pruebas $ ") }; append("python main.py") }, style = estilo, maxLines = 1)
         Text("Dime el nombre: Ana", style = estilo, maxLines = 1)
-        Text("¡Hola, Ana! -> 42 != 0", style = estilo, maxLines = 1)
+        Text("¡Hola, Ana! -> 42 != 0 (sin ligaduras)", style = estilo, maxLines = 1)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(buildAnnotatedString { withStyle(SpanStyle(color = verde)) { append("~/pruebas $ ") } }, style = estilo, maxLines = 1)
             val alto = (tamano * 1.25f).dp

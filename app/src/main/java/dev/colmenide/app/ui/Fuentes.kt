@@ -6,24 +6,27 @@ import dev.colmenide.app.FuenteCodigo
 
 /** Las letras de código: la del sistema o una de las que lleva la app (SIL OFL 1.1, en `assets/textmate/fonts`). */
 object Fuentes {
-    private val cargadas = mutableMapOf<FuenteCodigo, Typeface>()
+    private val cargadas = mutableMapOf<String, Typeface>()
 
-    /** El archivo de la letra dentro de los assets, o `null` para la del sistema. */
-    fun archivo(f: FuenteCodigo): String? = when (f) {
+    /**
+     * El archivo de la letra dentro de los assets, o `null` para la del sistema. Sin [ligaduras] (la terminal)
+     * se usa la versión de la misma letra que no las tiene, para que «==» o «->» no se fundan en la salida.
+     */
+    fun archivo(f: FuenteCodigo, ligaduras: Boolean = true): String? = when (f) {
         FuenteCodigo.SISTEMA -> null
         FuenteCodigo.FIRA_CODE -> "textmate/fonts/FiraCode-Regular.ttf"
-        FuenteCodigo.JETBRAINS_MONO -> "textmate/fonts/JetBrainsMono-Regular.ttf"
-        FuenteCodigo.CASCADIA_CODE -> "textmate/fonts/CascadiaCode-Regular.ttf"
+        FuenteCodigo.JETBRAINS_MONO -> if (ligaduras) "textmate/fonts/JetBrainsMono-Regular.ttf" else "textmate/fonts/JetBrainsMonoNL-Regular.ttf"
+        FuenteCodigo.CASCADIA_CODE -> if (ligaduras) "textmate/fonts/CascadiaCode-Regular.ttf" else "textmate/fonts/CascadiaMono-Regular.ttf"
         FuenteCodigo.SOURCE_CODE_PRO -> "textmate/fonts/SourceCodePro-Regular.ttf"
     }
 
     @Synchronized
-    fun tipografia(contexto: Context, f: FuenteCodigo): Typeface {
-        val ruta = archivo(f) ?: return Typeface.MONOSPACE
-        cargadas[f]?.let { return it }
+    fun tipografia(contexto: Context, f: FuenteCodigo, ligaduras: Boolean = true): Typeface {
+        val ruta = archivo(f, ligaduras) ?: return Typeface.MONOSPACE
+        cargadas[ruta]?.let { return it }
         return runCatching {
             Typeface.create(Typeface.createFromAsset(contexto.applicationContext.assets, ruta), Typeface.NORMAL)
-        }.getOrNull()?.also { cargadas[f] = it } ?: Typeface.MONOSPACE
+        }.getOrNull()?.also { cargadas[ruta] = it } ?: Typeface.MONOSPACE
     }
 
     /** Fira Code, JetBrains Mono y Cascadia Code llevan ligaduras (`->`, `!=`, `>=`); las demás no. */

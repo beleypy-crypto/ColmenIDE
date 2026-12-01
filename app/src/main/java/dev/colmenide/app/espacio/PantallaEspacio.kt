@@ -191,7 +191,7 @@ fun PantallaEspacio(
     LaunchedEffect(pestanas.abiertas) { editores.retener(pestanas.abiertas) }
     LaunchedEffect(tamanoLetra) { editores.tamanoLetra = tamanoLetra }
     val tipografia = remember(fuente) { Fuentes.tipografia(contexto, fuente) }
-    val tipografiaTerminal = remember(terminal.fuente) { Fuentes.tipografia(contexto, terminal.fuente) }
+    val tipografiaTerminal = remember(terminal.fuente) { Fuentes.tipografia(contexto, terminal.fuente, ligaduras = false) }
     LaunchedEffect(tipografia) { editores.ponerTipografia(tipografia, Fuentes.conLigaduras(fuente)) }
     val ayuda by vm.ayuda.collectAsStateWithLifecycle()
     val motorPython by remember(ayuda) { ayuda?.motor ?: MutableStateFlow<String?>(null) }.collectAsStateWithLifecycle()

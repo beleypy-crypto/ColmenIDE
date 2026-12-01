@@ -43,4 +43,21 @@ class AspectoTerminalTest {
             MotorTerminal.cambiarCursor(EstiloCursor.BARRA, parpadeo = true)
         }
     }
+
+    @Test fun test_un_emulador_nuevo_ensena_el_cursor_desde_el_principio() {
+        MotorTerminal.cambiarCursor(EstiloCursor.BARRA, parpadeo = true)
+        val m = MotorTerminal(20, 5) {}
+        assertEquals(true, m.emulador.shouldCursorBeVisible())
+        m.reiniciar(ByteArray(0))
+        assertEquals(true, m.emulador.shouldCursorBeVisible())
+    }
+
+    @Test fun test_volver_a_poner_el_mismo_cursor_no_pisa_el_que_pidio_un_programa() {
+        MotorTerminal.cambiarCursor(EstiloCursor.BARRA, parpadeo = true)
+        val m = MotorTerminal(20, 5) {}
+        m.recibir("\u001b[4 q".toByteArray()) // DECSCUSR 4: subrayado (lo hace vim, por ejemplo)
+        assertEquals(TerminalEmulator.TERMINAL_CURSOR_STYLE_UNDERLINE, m.emulador.cursorStyle)
+        MotorTerminal.cambiarCursor(EstiloCursor.BARRA, parpadeo = true) // p. ej. al girar la pantalla
+        assertEquals(TerminalEmulator.TERMINAL_CURSOR_STYLE_UNDERLINE, m.emulador.cursorStyle)
+    }
 }

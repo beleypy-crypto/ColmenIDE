@@ -417,7 +417,7 @@ Instala `ColmenIDE-1.8.0.apk` encima. Qué cambia:
 ## 23. Novedades de la 1.8.1 (una terminal más cómoda)
 
 Instala `ColmenIDE-1.8.1.apk` encima. Qué cambia (el motor de la terminal no se tocó):
-- **Letras de programación propias:** JetBrains Mono (por defecto en la terminal), Cascadia Code, Source Code Pro y Fira Code. También para el editor.
+- **Letras de programación propias:** JetBrains Mono (por defecto en la terminal), Cascadia Code, Source Code Pro y Fira Code. También para el editor. En la terminal van sin ligaduras (salvo Fira Code), para que `==` o `->` no se fundan en la salida.
 - **Ajustes → Terminal:** letra, tamaño (aparte del editor), forma del cursor (bloque, barra o subrayado) y parpadeo, con vista previa.
 - **Pellizcar la terminal** con dos dedos cambia el tamaño, y se guarda.
 - **Margen** a los lados: el texto ya no va pegado al borde.
