@@ -27,7 +27,7 @@ class PasosConfiguracionTest {
     @Test fun test_numero_de_paso_para_la_cabecera() {
         assertEquals(1, Paso.INSTALAR_TERMUX.numero)
         assertEquals(8, Paso.PUENTE.numero)
-        assertEquals(9, Paso.TOTAL)
+        assertEquals(10, Paso.TOTAL)
     }
 
     @Test fun test_fallo_de_termux_vuelve_al_comando_de_apps_externas() {
@@ -50,8 +50,23 @@ class PasosConfiguracionTest {
     }
 
     @Test fun test_paso_de_lenguajes_se_puede_saltar() {
-        val ochoAnteriores = todos - Paso.LENGUAJES
+        val ochoAnteriores = todos - Paso.LENGUAJES - Paso.TEMA
         assertEquals(Paso.LENGUAJES, siguiente(EstadoPasos(ochoAnteriores), termuxInstalado = true, tienePermiso = true))
-        assertEquals(Paso.LISTO, siguiente(EstadoPasos(ochoAnteriores + Paso.LENGUAJES), termuxInstalado = true, tienePermiso = true))
+        assertEquals(Paso.TEMA, siguiente(EstadoPasos(ochoAnteriores + Paso.LENGUAJES), termuxInstalado = true, tienePermiso = true))
+    }
+
+    @Test fun test_el_ultimo_paso_es_elegir_el_tema() {
+        assertEquals(Paso.TEMA, siguiente(EstadoPasos(todos - Paso.TEMA), termuxInstalado = true, tienePermiso = true))
+        assertEquals(Paso.LISTO, siguiente(EstadoPasos(todos), termuxInstalado = true, tienePermiso = true))
+        assertEquals(10, Paso.TEMA.numero)
+        assertEquals(10, Paso.TOTAL)
+    }
+
+    @Test fun test_quien_ya_termino_no_repite_la_configuracion_por_el_paso_nuevo() {
+        val antes = (todos - Paso.TEMA).map { it.name }.toSet()
+        assertEquals(antes + "TEMA", conPasoDeTema(antes))
+        // A quien está a medias no se le salta nada.
+        val aMedias = setOf("INSTALAR_TERMUX", "ABRIR_TERMUX")
+        assertEquals(aMedias, conPasoDeTema(aMedias))
     }
 }

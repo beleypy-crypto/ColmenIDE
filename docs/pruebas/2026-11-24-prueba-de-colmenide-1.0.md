@@ -398,6 +398,22 @@ Instala `ColmenIDE-1.7.0.apk` encima. Qué cambia:
 | 21.6 | Elige un modelo que **no** admita herramientas (si alguno lo marca así) y pregunta con «Proyecto completo» | Avisa «Este modelo no puede usar herramientas: solo vio el mapa del proyecto…» y aun así contesta | |
 | 21.7 | En el editor escribe `pritn` y `improt` con el teclado de Google o Samsung | El teclado no los cambia por otras palabras ni muestra la barra de sugerencias (si tu teclado sí lo hace, dime cuál es) | |
 
+## 22. Novedades de la 1.8.0 (elegir el tema con círculos)
+
+Instala `ColmenIDE-1.8.0.apk` encima. Qué cambia:
+- **La configuración guiada termina con «Elige tu tema»** (paso 10 de 10): Oscuro / Claro / Automático, una vista previa con código y terminal, y los temas como círculos con sus colores reales. Al tocar uno, toda la pantalla cambia al momento.
+- **Ajustes → Apariencia** usa los mismos círculos (antes eran dos listas desplegables).
+- Quien ya tenía terminada la configuración **no** la repite: el paso nuevo se da por hecho.
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 22.1 | Abre la app tras actualizar | Entra directo a tus proyectos; no vuelve a la configuración | |
+| 22.2 | **Ajustes → Apariencia**, toca el círculo de **Dracula** | Toda la app (también Ajustes) cambia a Dracula al instante y el círculo queda con anillo y ✓ | |
+| 22.3 | Toca **Ver todos los temas (19)** | Aparecen todos los temas oscuros; **Ver menos** los vuelve a plegar | |
+| 22.4 | Elige **Automático** | Salen dos grupos: «De noche (tema oscuro)» y «De día (tema claro)»; cambia el modo oscuro del teléfono y la app lo sigue | |
+| 22.5 | (Opcional) **Ajustes → Repetir la configuración** y llega al final | El último paso es «Elige tu tema» con la vista previa; **Empezar a programar** te lleva a tus proyectos | |
+| 22.6 | Abre un archivo tras cambiar de tema | El editor y la terminal usan los colores del tema elegido | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

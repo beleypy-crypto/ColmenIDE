@@ -23,7 +23,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.util.Collections
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.seconds
 
@@ -43,7 +42,9 @@ class GitViewModelFalsoTest {
 
     /** Repositorio en memoria con un conflicto y un cambio normal; registra lo que se pide. */
     private class CanalGit(origen: String) : CanalPuente {
-        val llamadas: MutableList<Pair<String, JsonObject>> = Collections.synchronizedList(mutableListOf())
+        // Se lee desde el hilo de la prueba mientras la app añade llamadas: una lista sincronizada daba
+        // ConcurrentModificationException al recorrerla (y la prueba lo contaba como «no pasó a tiempo»).
+        val llamadas: MutableList<Pair<String, JsonObject>> = java.util.concurrent.CopyOnWriteArrayList()
         private fun j(t: String) = Json.parseToJsonElement(t).jsonObject
         private val estado = j(
             """{"rama":"main","commit":"abc","upstream":"origin/main","adelante":1,"atras":0,"fusion_en_curso":false,"origen":"$origen",
@@ -68,7 +69,7 @@ class GitViewModelFalsoTest {
     private suspend fun esperar(motivo: String, condicion: () -> Boolean) {
         try {
             withTimeout(15.seconds) { while (!condicion()) delay(20) } // holgura con la batería completa
-        } catch (e: Exception) {
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             throw AssertionError("No pasó a tiempo: $motivo")
         }
     }

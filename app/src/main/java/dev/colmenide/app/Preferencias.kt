@@ -28,6 +28,11 @@ class Preferencias(private val almacen: Almacen) {
         get() = almacen.leer("pasos")?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
         set(valor) = almacen.escribir("pasos", valor.sorted().joinToString(","))
 
+    /** Si ya se aplicó [dev.colmenide.app.configuracion.conPasoDeTema] (una sola vez, al actualizar a la 1.8.0). */
+    var migracionTema: Boolean
+        get() = almacen.leer("migracion_tema") == "true"
+        set(valor) = almacen.escribir("migracion_tema", if (valor) "true" else null)
+
     /**
      * Experimental: arrancar el puente como sesión de Termux (no como tarea en segundo plano). En algunos
      * teléfonos Android trata mejor a una sesión; se activa a mano desde la pantalla del puente.

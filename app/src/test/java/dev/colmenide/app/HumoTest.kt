@@ -461,7 +461,7 @@ class HumoTest {
                 alLenguajes = {}, alPuente = {}, alRepetirConfiguracion = {}, alAtras = {},
             )
         }
-        compose.onNodeWithText("Tema").assertExists()
+        compose.onNodeWithText("Apariencia").assertExists()
     }
 
     @Test fun comprobar_la_instalacion_de_python() {
@@ -488,10 +488,8 @@ class HumoTest {
                 alLenguajes = {}, alPuente = {}, alRepetirConfiguracion = {}, alAtras = {},
             )
         }
-        compose.onNodeWithText("Colores de la app").assertExists()
-        compose.onNodeWithText("Tema oscuro").performScrollTo()
-        compose.onNodeWithText("Colmena").performScrollTo().performClick() // abre la lista de temas oscuros
-        compose.onNodeWithText("Monokai").performScrollTo().performClick()
+        compose.onNodeWithText("Apariencia").assertExists()
+        compose.onNodeWithContentDescription("Tema Monokai").performScrollTo().performClick()
         compose.waitForIdle()
         org.junit.Assert.assertEquals("monokai", ajustes.temaOscuro.value)
         org.junit.Assert.assertEquals(dev.colmenide.app.ui.TEMA_CLARO_POR_DEFECTO, ajustes.temaClaro.value)
@@ -501,6 +499,28 @@ class HumoTest {
         val configuracion = dev.colmenide.app.configuracion.ConfiguracionViewModel(app)
         dibujar(oscuro = true) { dev.colmenide.app.configuracion.PantallaConfiguracion(configuracion) }
         compose.onNodeWithText("Configuración de ColmenIDE").assertExists()
+    }
+
+    @Test fun el_paso_del_tema_cambia_los_colores_al_tocar_y_termina_la_configuracion() {
+        // Termux «instalado» y con permiso para el gestor de paquetes de Robolectric.
+        org.robolectric.Shadows.shadowOf(app.packageManager).installPackage(
+            android.content.pm.PackageInfo().apply { packageName = "com.termux" },
+        )
+        org.robolectric.Shadows.shadowOf(app).grantPermissions("com.termux.permission.RUN_COMMAND")
+        app.preferencias.migracionTema = true
+        app.preferencias.pasosHechos = dev.colmenide.app.configuracion.Paso.entries
+            .filter { it != dev.colmenide.app.configuracion.Paso.TEMA && it != dev.colmenide.app.configuracion.Paso.LISTO }.map { it.name }.toSet()
+        val configuracion = dev.colmenide.app.configuracion.ConfiguracionViewModel(app)
+        org.junit.Assert.assertEquals(dev.colmenide.app.configuracion.Paso.TEMA, configuracion.ui.value.paso)
+        dibujar(oscuro = true) { dev.colmenide.app.configuracion.PantallaConfiguracion(configuracion) }
+        compose.onNodeWithText("Elige tu tema").assertExists()
+        compose.onNodeWithText("Paso 10 de 10").assertExists()
+        compose.onNodeWithContentDescription("Tema Dracula").performScrollTo().performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals("dracula", app.ajustes.temaOscuro.value)
+        compose.onNodeWithText("Empezar a programar").performScrollTo().performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(dev.colmenide.app.configuracion.Paso.LISTO, configuracion.ui.value.paso)
     }
 
     @Test fun pantalla_puente() {

@@ -20,6 +20,16 @@ import kotlin.time.Duration.Companion.minutes
 class ConfiguracionViewModel(private val app: Aplicacion) : ViewModel() {
     data class Ui(val paso: Paso, val trabajando: Boolean = false, val error: String? = null)
 
+    init {
+        if (!app.preferencias.migracionTema) {
+            app.preferencias.pasosHechos = conPasoDeTema(app.preferencias.pasosHechos)
+            app.preferencias.migracionTema = true
+        }
+    }
+
+    /** El paso del tema cambia los ajustes al instante (toda la app se repinta mientras se elige). */
+    val ajustes: dev.colmenide.app.Ajustes get() = app.ajustes
+
     private val _ui = MutableStateFlow(Ui(calcular()))
     val ui: StateFlow<Ui> = _ui.asStateFlow()
     val estadoPuente: StateFlow<EstadoPuente> = app.gestor.estado

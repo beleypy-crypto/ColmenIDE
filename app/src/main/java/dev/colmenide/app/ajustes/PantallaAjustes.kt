@@ -118,26 +118,13 @@ fun PantallaAjustes(
                         style = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily(tipografia), fontSize = tamano.sp),
                     )
                 }
-                Seccion("Tema") {
-                    listOf(ModoTema.OSCURO to "Oscuro", ModoTema.CLARO to "Claro", ModoTema.SISTEMA to "El del teléfono").forEach { (modo, nombre) ->
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = tema == modo, role = Role.RadioButton) { ajustes.cambiarTema(modo) },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = tema == modo, onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(nombre)
-                        }
-                    }
-                }
-                Seccion("Colores de la app") {
+                Seccion("Apariencia") {
                     Text(
-                        "Cada tema cambia la interfaz, el editor y la terminal. Se usa el oscuro o el claro según el modo de arriba.",
+                        "Cada tema cambia la interfaz, el editor y la terminal. En «Automático» sigue al teléfono: claro de día, oscuro de noche.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    SelectorTema("Tema oscuro", TEMAS.filter { it.oscuro }, temaOscuro, ajustes::cambiarTemaOscuro)
-                    SelectorTema("Tema claro", TEMAS.filter { !it.oscuro }, temaClaro, ajustes::cambiarTemaClaro)
+                    dev.colmenide.app.configuracion.EleccionTema(ajustes)
                 }
                 Seccion("Python") {
                     Text("Motor de tipos y sugerencias", fontWeight = FontWeight.Bold)
@@ -240,50 +227,6 @@ fun PantallaAjustes(
             alCancelar = { repetir = false },
             alConfirmar = { repetir = false; alRepetirConfiguracion() },
         )
-    }
-}
-
-/** Lista de temas con una muestra de sus colores (fondo, barra, acento y texto). */
-@Composable
-private fun SelectorTema(titulo: String, temas: List<TemaApp>, elegido: String, alElegir: (String) -> Unit) {
-    val contexto = LocalContext.current
-    var abierto by remember { mutableStateOf(false) }
-    val actual = temas.firstOrNull { it.id == elegido } ?: temas.first()
-    Text(titulo, fontWeight = FontWeight.Bold)
-    FilaTema(actual, contexto, seleccionado = true, alPulsar = { abierto = !abierto }, flecha = true)
-    if (abierto) {
-        temas.forEach { t ->
-            FilaTema(t, contexto, seleccionado = t.id == elegido, alPulsar = { alElegir(t.id); abierto = false }, flecha = false)
-        }
-    }
-}
-
-@Composable
-private fun FilaTema(tema: TemaApp, contexto: android.content.Context, seleccionado: Boolean, alPulsar: () -> Unit, flecha: Boolean) {
-    val colores by produceState<EsquemaColores?>(null, tema.id) {
-        value = withContext(Dispatchers.Default) {
-            esquemaDeTemaConCache(tema) { ruta -> runCatching { contexto.assets.open(ruta).bufferedReader().use { it.readText() } }.getOrNull() }
-        }
-    }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = seleccionado && !flecha, role = if (flecha) Role.DropdownList else Role.RadioButton, onClick = alPulsar),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!flecha) RadioButton(selected = seleccionado, onClick = null)
-        if (!flecha) Spacer(Modifier.width(8.dp))
-        Text(tema.nombre, Modifier.weight(1f))
-        colores?.let { c ->
-            Row(
-                Modifier.background(ColorCompose(c.fondo), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf(c.superficie, c.acento, c.error, c.exito, c.texto).forEach { color ->
-                    Box(Modifier.size(12.dp).background(ColorCompose(color), RoundedCornerShape(6.dp)))
-                }
-            }
-        }
-        if (flecha) Icono(R.drawable.ic_keyboard_arrow_down, null)
     }
 }
 

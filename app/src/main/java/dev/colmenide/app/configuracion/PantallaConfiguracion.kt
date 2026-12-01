@@ -184,7 +184,15 @@ fun PantallaConfiguracion(vm: ConfiguracionViewModel, lenguajes: @Composable () 
                     "y espacio. Puedes hacerlo ahora o más tarde desde Ajustes → Lenguajes.",
             ) {
                 lenguajes()
-                Principal("Terminar") { vm.marcarHecho(Paso.LENGUAJES) }
+                Principal("Siguiente") { vm.marcarHecho(Paso.LENGUAJES) }
+            }
+
+            Paso.TEMA -> Paso(
+                titulo = "Elige tu tema",
+                texto = "Así se verán el editor, la terminal y toda la app. Lo cambias cuando quieras en Ajustes → Apariencia.",
+            ) {
+                EleccionTema(vm.ajustes)
+                Principal("Empezar a programar") { vm.marcarHecho(Paso.TEMA) }
             }
 
             Paso.LISTO -> Unit
