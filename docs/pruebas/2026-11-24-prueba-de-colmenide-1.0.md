@@ -457,7 +457,7 @@ Instala `ColmenIDE-1.9.0.apk` encima. Qué cambia:
 
 Instala `ColmenIDE-2.0.0.apk` encima de la 1.9.0 firmada (ya no hace falta desinstalar). Qué cambia:
 - **Aviso de versión nueva** en la pantalla de inicio (consulta GitHub como mucho una vez al día) y **Ajustes → Acerca de → Buscar actualizaciones**.
-- **Reportar un fallo** (Ajustes → Acerca de): enseña el informe con el modelo del teléfono, las versiones y el registro, sin claves ni tokens, y abre GitHub con la plantilla rellenada.
+- **Reportar un fallo** (Ajustes → Acerca de): enseña el informe con el modelo del teléfono, las versiones y el registro, quitando las claves, tokens y correos conocidos, y abre GitHub con la plantilla rellenada.
 - **Plantilla «Aprende Python»**: 12 lecciones con un reto en cada una.
 - **Explicar con IA**: botón 🤖 en la terminal (manda el último error a ColmenAgent) y «Explicar con IA» en el detalle de un problema. La pregunta queda escrita en la caja; tú la revisas y la envías.
 - El borrador de ColmenAgent ya no se pierde al cambiar de pestaña.

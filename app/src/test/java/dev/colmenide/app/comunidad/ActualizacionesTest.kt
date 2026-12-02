@@ -74,4 +74,32 @@ class ActualizacionesTest {
         assertEquals(ResultadoComprobacion.SIN_CONEXION, c.comprobar(forzar = true))
         assertEquals(2, consultas)
     }
+
+    @Test fun test_etiquetas_raras_y_compilaciones() {
+        assertTrue(compararVersiones("release-2.1.0", "2.0.0") > 0)
+        assertEquals(0, compararVersiones("2.0.0+build-7", "2.0.0")) // «+…» no es una versión previa
+    }
+
+    @Test fun test_el_aviso_sigue_tras_reabrir_la_app_el_mismo_dia() = kotlinx.coroutines.runBlocking {
+        val almacen = dev.colmenide.app.AlmacenMemoria()
+        ComprobadorVersiones(almacen, "1.9.0", { 1_000L }) { respuesta("2.0.0") }.comprobar()
+        val otraVez = ComprobadorVersiones(almacen, "1.9.0", { 2_000L }) { error("no debe preguntar") }
+        assertEquals(ResultadoComprobacion.NO_TOCA, otraVez.comprobar())
+        assertEquals("2.0.0", otraVez.novedad.value?.version)
+        // Si ya se instaló esa versión, no se avisa.
+        assertNull(ComprobadorVersiones(almacen, "2.0.0", { 3_000L }) { error("no") }.also { it.comprobar() }.novedad.value)
+    }
+
+    @Test fun test_si_github_limita_se_espera_una_hora_y_se_dice_claro() = kotlinx.coroutines.runBlocking {
+        val almacen = dev.colmenide.app.AlmacenMemoria()
+        var ahora = 1_000L
+        var consultas = 0
+        val c = ComprobadorVersiones(almacen, "1.9.0", { ahora }) { consultas++; "" } // "" = GitHub contestó con error (p. ej. 403)
+        assertEquals(ResultadoComprobacion.GITHUB_NO_RESPONDE, c.comprobar())
+        ahora += 30L * 60 * 1000
+        assertEquals(ResultadoComprobacion.NO_TOCA, c.comprobar())
+        ahora += 31L * 60 * 1000
+        c.comprobar()
+        assertEquals(2, consultas)
+    }
 }

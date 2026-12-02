@@ -53,6 +53,7 @@ fun SeccionComunidad(versiones: ComprobadorVersiones?, alAbrirWeb: (String) -> U
                             ResultadoComprobacion.NOVEDAD -> null
                             ResultadoComprobacion.AL_DIA -> "Tienes la última versión."
                             ResultadoComprobacion.SIN_CONEXION -> "No se pudo consultar GitHub. Revisa la conexión."
+                            ResultadoComprobacion.GITHUB_NO_RESPONDE -> "GitHub no respondió ahora (puede estar limitando consultas). Prueba más tarde."
                             ResultadoComprobacion.NO_TOCA -> null
                         }
                         buscando = false
@@ -84,7 +85,7 @@ fun SeccionComunidad(versiones: ComprobadorVersiones?, alAbrirWeb: (String) -> U
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Se abrirá GitHub con este informe ya escrito; cuenta qué pasó y envíalo. Será público: revisa que no " +
-                            "haya nada privado (las claves y los tokens ya se quitan solos).",
+                            "haya nada privado (las claves y los tokens conocidos se quitan solos, pero échale un vistazo).",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {

@@ -18,11 +18,22 @@ private const val MAX_URL = 7_000
 
 // Por si algo se coló en el registro: tokens de GitHub, claves de IA, cabeceras y «token=…».
 private val SECRETOS = listOf(
+    // Contraseñas dentro de direcciones: https://usuario:contraseña@servidor
+    Regex("""(?i)([a-z][a-z0-9+.\-]*://)[^/\s:@]+:[^@\s]+@"""),
     Regex("""gh[pousr]_[A-Za-z0-9]{20,}"""),
     Regex("""github_pat_[A-Za-z0-9_]{20,}"""),
     Regex("""sk-[A-Za-z0-9_\-]{16,}"""),
     Regex("""nvapi-[A-Za-z0-9_\-]{16,}"""),
-    Regex("""(?i)(bearer|token|authorization|password|contraseña|clave)(\s*[:=]\s*|\s+)\S{8,}"""),
+    Regex("""(gsk_|hf_|glpat-|xox[abp]-)[A-Za-z0-9_\-]{16,}"""),
+    Regex("""AIza[0-9A-Za-z_\-]{20,}"""),
+    // Cabeceras «Authorization: Bearer|Basic|Token xxx» enteras, y «Bearer xxx» suelto.
+    Regex("""(?i)authorization\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?\S+"""),
+    Regex("""(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=\-]{8,}"""),
+    Regex("""(?i)(token|api[-_]?key|x-api-key|secret|password|passwd|contraseña|clave)(\s*[:=]\s*|\s+)\S{4,}"""),
+    // Correos electrónicos.
+    Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"""),
+    // Cadenas hexadecimales largas (tokens y huellas).
+    Regex("""\b[0-9a-fA-F]{32,}\b"""),
 )
 
 /** Quita del texto todo lo que parezca un token o una clave. */

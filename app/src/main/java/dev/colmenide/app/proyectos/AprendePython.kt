@@ -160,7 +160,7 @@ internal val LECCIONES_PYTHON: Map<String, String> = linkedMapOf(
         |print(f"Tengo {len(frutas)} frutas")
         |
         |for fruta in frutas:
-        |    print(f"Me gusta la {fruta}")
+        |    print(f"Fruta en la lista: {fruta}")
         |
         |if "fresa" in frutas:
         |    print("¡Hay fresa!")

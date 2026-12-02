@@ -49,4 +49,13 @@ class ExplicarErrorTest {
         assertEquals("src/util.py", rutaDelError(salida, "demo"))
         assertEquals(null, rutaDelError("sin traceback", "demo"))
     }
+
+    @Test fun test_no_apunta_a_librerias_del_venv() {
+        val salida = """
+            |  File "/data/data/com.termux/files/home/proyectos/demo/main.py", line 3, in <module>
+            |  File "/data/data/com.termux/files/home/proyectos/demo/.venv/lib/python3.12/site-packages/requests/api.py", line 9, in get
+            |requests.exceptions.ConnectionError: x
+            |""".trimMargin()
+        assertEquals("main.py", rutaDelError(salida, "demo"))
+    }
 }

@@ -15,7 +15,7 @@
 <style>
 :root{--fondo:#22180C;--sup:#2E2214;--sup2:#3A2B19;--crema:#FFF3D1;--suave:#C9B48A;--ambar:#F5A800;--miel:#FFC53D;--linea:#4A3A22}
 *{box-sizing:border-box;margin:0}
-html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 body{background:var(--fondo);color:var(--crema);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}
 a{color:var(--miel)}
 .envoltura{max-width:1040px;margin:0 auto;padding:0 20px}
@@ -51,7 +51,7 @@ h2{font-size:clamp(26px,4vw,36px);font-weight:800;margin-bottom:8px}
 .tarjeta .ico{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:800;color:var(--fondo);background:var(--crema);border-radius:12px;display:inline-block;padding:6px 10px;margin-bottom:10px}
 figure img{width:100%;height:auto;border-radius:20px;display:block}
 details{background:var(--sup);border-radius:16px;padding:16px 18px;margin-bottom:10px}
-summary{cursor:pointer;font-weight:700;min-height:28px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 details p{color:var(--suave);margin-top:8px}
 .aviso{background:var(--sup2);border-left:4px solid var(--ambar);padding:14px 16px;border-radius:12px;color:var(--crema);font-size:15px;margin-top:18px}
 footer{padding:36px 0 48px;border-top:1px solid var(--linea);color:var(--suave);font-size:14px}
@@ -92,19 +92,19 @@ footer code{font-size:12px;word-break:break-all;color:var(--crema)}
       <a class="boton principal" href="https://github.com/beleypy-crypto/ColmenIDE/releases/latest">Descargar el APK</a></div>
     <div class="paso"><h3>Sigue la configuración</h3><p>Al abrirla, diez pasos guiados preparan Python, Git y el puente con Termux. Al final eliges tu tema… ¡y a programar!</p></div>
   </div>
-  <p class="aviso">¿Tenías la versión 1.7.0 o una anterior? Desde la 1.9.0 la app va firmada con su clave propia: desinstala la vieja una vez e instala la nueva. Tus proyectos se quedan en Termux.</p>
+  <p class="aviso">¿Tenías una versión anterior a la 1.9.0? Desde la 1.9.0 la app va firmada con su clave propia: desinstala la vieja una vez e instala la nueva. Tus proyectos se quedan en Termux.</p>
 </section>
 
 <section>
   <h2>Todo lo que necesitas para aprender</h2>
   <p class="sub">No es un juguete: es un Linux real en tu teléfono, con un editor que ayuda como el de una PC.</p>
   <div class="rejilla">
-    <div class="tarjeta"><span class="ico">{ }</span><h3>Editor de código</h3><p>Colores, pestañas, buscar y reemplazar, y teclas extra para programar cómodo.</p></div>
-    <div class="tarjeta"><span class="ico">py</span><h3>Python que te ayuda</h3><p>Autocompletado, errores al escribir, arreglos con un toque y paquetes con uv.</p></div>
-    <div class="tarjeta"><span class="ico">&gt;_</span><h3>Terminal y ▶</h3><p>Ejecuta tu programa con un botón y míralo en la terminal de Termux.</p></div>
-    <div class="tarjeta"><span class="ico">📘</span><h3>Aprende Python</h3><p>12 lecciones cortas con un reto en cada una, para empezar de cero.</p></div>
-    <div class="tarjeta"><span class="ico">AI</span><h3>ColmenAgent</h3><p>Una IA que lee tu proyecto y te explica los errores. No cambia tu código.</p></div>
-    <div class="tarjeta"><span class="ico">git</span><h3>Git y GitHub</h3><p>Commits, ramas, push y pull: tu portafolio empieza en el teléfono.</p></div>
+    <div class="tarjeta"><span class="ico" aria-hidden="true">{ }</span><h3>Editor de código</h3><p>Colores, pestañas, buscar y reemplazar, y teclas extra para programar cómodo.</p></div>
+    <div class="tarjeta"><span class="ico" aria-hidden="true">py</span><h3>Python que te ayuda</h3><p>Autocompletado, errores al escribir, arreglos con un toque y paquetes con uv.</p></div>
+    <div class="tarjeta"><span class="ico" aria-hidden="true">&gt;_</span><h3>Terminal y ▶</h3><p>Ejecuta tu programa con un botón y míralo en la terminal de Termux.</p></div>
+    <div class="tarjeta"><span class="ico" aria-hidden="true">📘</span><h3>Aprende Python</h3><p>12 lecciones cortas con un reto en cada una, para empezar de cero.</p></div>
+    <div class="tarjeta"><span class="ico" aria-hidden="true">AI</span><h3>ColmenAgent</h3><p>Una IA que lee tu proyecto y te explica los errores. No cambia tu código.</p></div>
+    <div class="tarjeta"><span class="ico" aria-hidden="true">git</span><h3>Git y GitHub</h3><p>Commits, ramas, push y pull: tu portafolio empieza en el teléfono.</p></div>
   </div>
 </section>
 

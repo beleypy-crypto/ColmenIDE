@@ -220,9 +220,18 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         _borrador.value = texto
     }
 
-    /** Deja una pregunta lista en la caja (p. ej. «Explícame este error»); el usuario la revisa y la envía. */
+    private val _preparadas = MutableStateFlow(0)
+    /** Cuenta las preguntas preparadas desde fuera: la caja de texto se pone al día cuando cambia. */
+    val preparadas: StateFlow<Int> = _preparadas.asStateFlow()
+
+    /**
+     * Deja una pregunta lista en la caja (p. ej. «Explícame este error»); el usuario la revisa y la envía. Si ya
+     * había algo escrito, la pregunta va debajo (no se pierde lo anterior).
+     */
     fun prepararPregunta(texto: String) {
-        _borrador.value = texto
+        val antes = _borrador.value.trimEnd()
+        _borrador.value = if (antes.isEmpty()) texto else "$antes\n\n$texto"
+        _preparadas.value += 1
     }
 
     /** Activa o quita el modo «Proyecto completo» (para las siguientes preguntas). */

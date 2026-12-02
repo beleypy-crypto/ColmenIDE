@@ -785,9 +785,20 @@ class AgenteViewModelTest {
         vm.cambiarBorrador("hola a medias")
         assertEquals("hola a medias", vm.borrador.value) // sobrevive aunque el panel salga de pantalla
         vm.prepararPregunta("Explícame este error")
-        assertEquals("Explícame este error", vm.borrador.value)
+        assertEquals("hola a medias\n\nExplícame este error", vm.borrador.value) // se añade debajo de lo escrito
         vm.enviar(vm.borrador.value)
         esperar("enviado") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
         assertEquals("", vm.borrador.value)
+    }
+
+    @Test fun test_preparar_una_pregunta_no_borra_lo_que_ya_habia_escrito() = runBlocking<Unit> {
+        val vm = crear()
+        vm.cambiarBorrador("mi duda de antes")
+        vm.prepararPregunta("Explícame este error")
+        assertEquals("mi duda de antes\n\nExplícame este error", vm.borrador.value)
+        // Cada preparación avisa una vez a la caja de texto (aunque el texto se repita).
+        assertEquals(1, vm.preparadas.value)
+        vm.prepararPregunta("otra")
+        assertEquals(2, vm.preparadas.value)
     }
 }

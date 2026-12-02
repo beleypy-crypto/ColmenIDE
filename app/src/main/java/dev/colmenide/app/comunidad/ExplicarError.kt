@@ -26,5 +26,6 @@ private val LINEA_FILE = Regex("""^\s*File "([^"]+)", line \d+""")
 /** El último archivo de [proyecto] que sale en un traceback (ruta relativa), o `null` si no sale ninguno. */
 fun rutaDelError(salida: String, proyecto: String): String? =
     salida.lines().mapNotNull { LINEA_FILE.find(it)?.groupValues?.get(1) }
-        .lastOrNull { "/$proyecto/" in it }
+        // Lo del entorno (.venv, librerías instaladas) no: interesa el código del propio proyecto.
+        .lastOrNull { "/$proyecto/" in it && "/.venv/" !in it && "site-packages" !in it }
         ?.substringAfter("/$proyecto/")

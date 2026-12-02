@@ -104,7 +104,7 @@ El puente se empaqueta solo dentro del APK (`puente/tools/empaquetar.py` genera 
 - Los tokens (puente, Git) y las claves de IA nunca se escriben en claro en disco, registros ni pantalla.
 - ColmenAgent no puede escribir ni ejecutar nada.
 - El aviso de versión nueva consulta, como mucho una vez al día, la API pública de GitHub, sin enviar ningún dato tuyo.
-- «Reportar un fallo» enseña el informe antes de abrir GitHub y le quita las claves y los tokens.
+- «Reportar un fallo» enseña el informe antes de abrir GitHub y le quita las claves, tokens y correos conocidos.
 
 ## 🐞 ¿Encontraste un fallo?
 

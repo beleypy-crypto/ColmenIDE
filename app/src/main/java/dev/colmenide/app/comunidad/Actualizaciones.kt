@@ -18,9 +18,11 @@ private const val UN_DIA_MS = 24L * 60 * 60 * 1000
 
 private val JSON = Json { ignoreUnknownKeys = true; isLenient = true }
 
+/** «v2.0.0», «release-2.0.0» → «2.0.0…»: lo que va antes del primer dígito no cuenta. */
+private fun sinPrefijo(v: String): String = v.trim().dropWhile { !it.isDigit() }.substringBefore('+')
+
 private fun partes(v: String): List<Int> =
-    v.trim().removePrefix("v").removePrefix("V").substringBefore('-').substringBefore('+')
-        .split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+    sinPrefijo(v).substringBefore('-').split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
 
 /** Compara «1.9.0» con «2.0.0» número a número (no alfabéticamente); «-beta» cuenta como anterior. */
 fun compararVersiones(a: String, b: String): Int {
@@ -30,8 +32,8 @@ fun compararVersiones(a: String, b: String): Int {
         val c = (x.getOrElse(i) { 0 }).compareTo(y.getOrElse(i) { 0 })
         if (c != 0) return c
     }
-    val previaA = '-' in a
-    val previaB = '-' in b
+    val previaA = '-' in sinPrefijo(a)
+    val previaB = '-' in sinPrefijo(b)
     return when {
         previaA && !previaB -> -1
         !previaA && previaB -> 1
@@ -59,10 +61,11 @@ fun hayNovedad(instalada: String, publicada: VersionPublicada?): Boolean =
 fun tocaComprobar(ultima: Long?, ahora: Long): Boolean = ultima == null || ahora < ultima || ahora - ultima >= UN_DIA_MS
 
 /** Cómo fue una comprobación. */
-enum class ResultadoComprobacion { NOVEDAD, AL_DIA, SIN_CONEXION, NO_TOCA }
+enum class ResultadoComprobacion { NOVEDAD, AL_DIA, SIN_CONEXION, GITHUB_NO_RESPONDE, NO_TOCA }
 
 /**
- * Pregunta a GitHub si hay una versión nueva (con [descargar], que devuelve el JSON o `null` sin conexión).
+ * Pregunta a GitHub si hay una versión nueva (con [descargar], que devuelve el JSON, `null` sin conexión o
+ * `""` si GitHub contestó con un error, p. ej. por su límite de consultas: entonces se espera una hora).
  * Por su cuenta solo pregunta una vez al día; «Ahora no» no vuelve a avisar de esa misma versión.
  * No envía ningún dato del usuario: es una consulta pública a la API de GitHub.
  */
@@ -78,17 +81,40 @@ class ComprobadorVersiones(
 
     suspend fun comprobar(forzar: Boolean = false): ResultadoComprobacion {
         val ahora = reloj()
-        if (!forzar && !tocaComprobar(almacen.leer(CLAVE_ULTIMA)?.toLongOrNull(), ahora)) return ResultadoComprobacion.NO_TOCA
-        val json = runCatching { descargar() }.getOrNull() ?: return ResultadoComprobacion.SIN_CONEXION
+        val enEspera = (almacen.leer(CLAVE_ESPERA)?.toLongOrNull() ?: 0L) > ahora
+        if (!forzar && (enEspera || !tocaComprobar(almacen.leer(CLAVE_ULTIMA)?.toLongOrNull(), ahora))) {
+            // Ya se miró hoy: si entonces había novedad (y no se descartó), se vuelve a enseñar.
+            _novedad.value = guardada()?.takeIf { hayNovedad(instalada, it) && it.version != almacen.leer(CLAVE_DESCARTADA) }
+            return ResultadoComprobacion.NO_TOCA
+        }
+        val json = try {
+            descargar()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return ResultadoComprobacion.SIN_CONEXION
+        if (json.isEmpty()) {
+            almacen.escribir(CLAVE_ESPERA, (ahora + UNA_HORA_MS).toString())
+            return ResultadoComprobacion.GITHUB_NO_RESPONDE
+        }
         almacen.escribir(CLAVE_ULTIMA, ahora.toString())
         val v = leerVersionPublicada(json)
         if (!hayNovedad(instalada, v)) {
             _novedad.value = null
             return ResultadoComprobacion.AL_DIA
         }
+        v!!
+        almacen.escribir(CLAVE_ENCONTRADA, listOf(v.version, v.pagina, v.apk.orEmpty()).joinToString("\n"))
         // Buscando a mano se enseña aunque se hubiera dicho «Ahora no».
-        _novedad.value = v.takeIf { forzar || it?.version != almacen.leer(CLAVE_DESCARTADA) }
+        _novedad.value = v.takeIf { forzar || it.version != almacen.leer(CLAVE_DESCARTADA) }
         return ResultadoComprobacion.NOVEDAD
+    }
+
+    private fun guardada(): VersionPublicada? {
+        val p = almacen.leer(CLAVE_ENCONTRADA)?.split("\n") ?: return null
+        if (p.size < 3) return null
+        return VersionPublicada(p[0], p[1], p[2].ifEmpty { null })
     }
 
     /** «Ahora no»: no se vuelve a avisar de esta versión (sí de la siguiente). */
@@ -100,5 +126,8 @@ class ComprobadorVersiones(
     private companion object {
         const val CLAVE_ULTIMA = "actualizacion_ultima"
         const val CLAVE_DESCARTADA = "actualizacion_descartada"
+        const val CLAVE_ENCONTRADA = "actualizacion_encontrada"
+        const val CLAVE_ESPERA = "actualizacion_espera"
+        const val UNA_HORA_MS = 60L * 60 * 1000
     }
 }

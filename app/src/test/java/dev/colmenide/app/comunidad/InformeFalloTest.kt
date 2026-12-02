@@ -33,4 +33,17 @@ class InformeFalloTest {
         val cuerpo = URLDecoder.decode(url.substringAfter("body="), "UTF-8")
         assertTrue(cuerpo.contains("línea de registro número 3000")) // se queda con lo último, lo más útil
     }
+
+    @Test fun test_tambien_quita_otras_claves_correos_y_contrasenas_en_direcciones() {
+        val t = sinSecretos(
+            "Authorization: Basic dXNlcjpwYXNzd29yZA==\nx-api-key: AIzaSyA1234567890abcdefghijklmno\n" +
+                "gsk_abcdefghijklmnopqrstuv hf_abcdefghijklmnopqrstuv glpat-abcdefghijklmnopqrst\n" +
+                "https://yo:secreta@github.com/a/b.git\npassword: hunter2\nescríbeme a ana.perez@ejemplo.com\n" +
+                "sk-proj-abcdefghijklmnopqrstuvwxyz\nhash 0123456789abcdef0123456789abcdef",
+        )
+        listOf("dXNlcjpw", "AIzaSyA", "gsk_abc", "hf_abc", "glpat-abc", "yo:secreta", "hunter2", "ana.perez@ejemplo.com", "sk-proj-abc", "0123456789abcdef0123456789abcdef")
+            .forEach { assertFalse(it, t.contains(it)) }
+        // Lo normal del registro se queda.
+        assertTrue(sinSecretos("10:01 Puente listo en 127.0.0.1:48765").contains("127.0.0.1:48765"))
+    }
 }

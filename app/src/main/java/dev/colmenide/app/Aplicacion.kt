@@ -62,7 +62,12 @@ class Aplicacion : Application() {
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "ColmenIDE")
                     .build()
-                runCatching { cliente.newCall(peticion).execute().use { r -> if (r.isSuccessful) r.body?.string() else null } }.getOrNull()
+                // Sin red: null. GitHub contestó con error (p. ej. su límite de consultas): "" para esperar un rato.
+                try {
+                    cliente.newCall(peticion).execute().use { r -> if (r.isSuccessful) r.body?.string() ?: "" else "" }
+                } catch (e: java.io.IOException) {
+                    null
+                }
             }
         }
     }

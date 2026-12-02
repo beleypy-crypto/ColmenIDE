@@ -122,10 +122,19 @@ fun PanelAgente(
     val indice by vm.indice.collectAsStateWithLifecycle()
     // La caja de texto refleja el borrador del ViewModel: así no se pierde al cambiar de pestaña, y
     // «Explicar el error» puede dejar ahí una pregunta preparada.
-    val borrador by vm.borrador.collectAsStateWithLifecycle()
-    var entrada by remember { mutableStateOf(TextFieldValue(vm.borrador.value, TextRange(vm.borrador.value.length))) }
-    LaunchedEffect(entrada.text) { if (entrada.text != vm.borrador.value) vm.cambiarBorrador(entrada.text) }
-    LaunchedEffect(borrador) { if (borrador != entrada.text) entrada = TextFieldValue(borrador, TextRange(borrador.length)) }
+    // Lo que se escribe va al ViewModel en el mismo momento (sin esperas que pierdan letras); solo una pregunta
+    // preparada desde fuera (contador «preparadas») reemplaza el texto de la caja.
+    var entradaEstado by remember { mutableStateOf(TextFieldValue(vm.borrador.value, TextRange(vm.borrador.value.length))) }
+    val entrada = entradaEstado
+    fun ponerEntrada(v: TextFieldValue) {
+        entradaEstado = v
+        if (v.text != vm.borrador.value) vm.cambiarBorrador(v.text)
+    }
+    val preparadas by vm.preparadas.collectAsStateWithLifecycle()
+    LaunchedEffect(preparadas) {
+        val t = vm.borrador.value
+        if (t != entradaEstado.text) entradaEstado = TextFieldValue(t, TextRange(t.length))
+    }
     var verConfig by rememberSaveable { mutableStateOf(false) }
     var verModelos by rememberSaveable { mutableStateOf(false) }
     var confirmarProyecto by rememberSaveable { mutableStateOf(false) }
@@ -150,7 +159,7 @@ fun PanelAgente(
     fun enviar() {
         val t = entrada.text
         if (t.isBlank()) return
-        if (vm.enviar(t)) entrada = TextFieldValue("") // si no se pudo enviar, la pregunta se queda en la caja
+        if (vm.enviar(t)) ponerEntrada(TextFieldValue("")) // si no se pudo enviar, la pregunta se queda en la caja
     }
 
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -311,7 +320,7 @@ fun PanelAgente(
                         sugeridas.isNotEmpty() -> sugeridas.forEach { s ->
                             SugerenciaFila(s) {
                                 val (texto, cursor) = aplicarSugerencia(entrada.text, termino, s)
-                                entrada = TextFieldValue(texto, TextRange(cursor))
+                                ponerEntrada(TextFieldValue(texto, TextRange(cursor)))
                             }
                         }
                         ui.indiceEstado == EstadoIndice.CARGANDO && indice.isEmpty() -> Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -340,7 +349,7 @@ fun PanelAgente(
                             val t = entrada.text
                             val c = entrada.selection.end.coerceIn(0, t.length)
                             val sep = if (c > 0 && !t[c - 1].isWhitespace()) " " else ""
-                            entrada = TextFieldValue(t.substring(0, c) + sep + "@" + t.substring(c), TextRange(c + sep.length + 1))
+                            ponerEntrada(TextFieldValue(t.substring(0, c) + sep + "@" + t.substring(c), TextRange(c + sep.length + 1)))
                         },
                         label = { Text("@ Archivo") },
                         modifier = Modifier.semantics { contentDescription = "Adjuntar un archivo" },
@@ -351,7 +360,7 @@ fun PanelAgente(
                             val c = entrada.selection.end.coerceIn(0, t.length)
                             val sep = if (c > 0 && !t[c - 1].isWhitespace()) " " else ""
                             val ins = "$sep@Seleccionado "
-                            entrada = TextFieldValue(t.substring(0, c) + ins + t.substring(c), TextRange(c + ins.length))
+                            ponerEntrada(TextFieldValue(t.substring(0, c) + ins + t.substring(c), TextRange(c + ins.length)))
                         },
                         label = { Text("Seleccionado") },
                         modifier = Modifier.semantics { contentDescription = "Adjuntar lo seleccionado en el editor" },
@@ -373,7 +382,7 @@ fun PanelAgente(
                 Row(verticalAlignment = Alignment.Bottom) {
                     OutlinedTextField(
                         value = entrada,
-                        onValueChange = { entrada = it },
+                        onValueChange = { ponerEntrada(it) },
                         modifier = Modifier.weight(1f).onPreviewKeyEvent {
                             if (it.type == KeyEventType.KeyDown && it.key == Key.Enter && it.isCtrlPressed) { enviar(); true } else false
                         },
@@ -407,7 +416,7 @@ fun PanelAgente(
             alCancelar = { confirmarProyecto = false },
         )
     }
-    ui.confirmar?.let { plan -> DialogoConfirmarEnvio(plan, ui.proveedor?.nombre ?: "el proveedor", alEnviar = vm::confirmarEnvio, alCancelar = { vm.cancelarEnvio()?.let { t -> if (entrada.text.isBlank()) entrada = TextFieldValue(t, TextRange(t.length)) } }) }
+    ui.confirmar?.let { plan -> DialogoConfirmarEnvio(plan, ui.proveedor?.nombre ?: "el proveedor", alEnviar = vm::confirmarEnvio, alCancelar = { vm.cancelarEnvio()?.let { t -> if (entrada.text.isBlank()) ponerEntrada(TextFieldValue(t, TextRange(t.length))) } }) }
 }
 
 @Composable
