@@ -453,6 +453,25 @@ Instala `ColmenIDE-1.9.0.apk` encima. Qué cambia:
 | 24.6 | Con el teclado abierto escribiendo código | La barra de pestañas se esconde para dejar sitio; al cerrar el teclado vuelve | |
 | 24.7 | **Ajustes** → escribe «cursor» en el buscador | Solo queda la sección Terminal; al borrar, vuelve todo | |
 
+## 25. Novedades de la 2.0.0 «Comunidad»
+
+Instala `ColmenIDE-2.0.0.apk` encima de la 1.9.0 firmada (ya no hace falta desinstalar). Qué cambia:
+- **Aviso de versión nueva** en la pantalla de inicio (consulta GitHub como mucho una vez al día) y **Ajustes → Acerca de → Buscar actualizaciones**.
+- **Reportar un fallo** (Ajustes → Acerca de): enseña el informe con el modelo del teléfono, las versiones y el registro, sin claves ni tokens, y abre GitHub con la plantilla rellenada.
+- **Plantilla «Aprende Python»**: 12 lecciones con un reto en cada una.
+- **Explicar con IA**: botón 🤖 en la terminal (manda el último error a ColmenAgent) y «Explicar con IA» en el detalle de un problema. La pregunta queda escrita en la caja; tú la revisas y la envías.
+- El borrador de ColmenAgent ya no se pierde al cambiar de pestaña.
+
+| # | Qué hacer | Qué debe pasar | ✅ / ❌ |
+|---|-----------|----------------|:------:|
+| 25.1 | **Ajustes → Acerca de → Buscar actualizaciones** | Dice «Tienes la última versión» (o avisa de una nueva si la hay) | |
+| 25.2 | **Reportar un fallo** → **Abrir GitHub** | Se ve el informe (sin claves) y GitHub abre la plantilla de fallos rellenada | |
+| 25.3 | Crea un proyecto con la plantilla **Aprende Python** | Aparecen `LEEME.md` y la carpeta `lecciones/` con 12 archivos; cada uno se ejecuta con ▶ | |
+| 25.4 | En la lección 11 quita el `try`, ejecútala y escribe letras; luego toca 🤖 en la terminal | ColmenAgent se abre con «Explícame este error…» y el Traceback ya escritos | |
+| 25.5 | Toca un problema (subrayado) → **Explicar con IA** | Igual, con el archivo y la línea del problema | |
+| 25.6 | Escribe algo en ColmenAgent, cambia a la pestaña Terminal y vuelve | El texto sigue en la caja | |
+| 25.7 | Abre https://beleypy-crypto.github.io/ColmenIDE/ (cuando actives GitHub Pages) | Se ve la página con «Descargar el APK» y los 3 pasos | |
+
 ## Resultados
 
 *(Se completará con tus respuestas.)*

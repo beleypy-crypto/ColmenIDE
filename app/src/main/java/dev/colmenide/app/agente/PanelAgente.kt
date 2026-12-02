@@ -120,7 +120,12 @@ fun PanelAgente(
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val indice by vm.indice.collectAsStateWithLifecycle()
-    var entrada by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    // La caja de texto refleja el borrador del ViewModel: así no se pierde al cambiar de pestaña, y
+    // «Explicar el error» puede dejar ahí una pregunta preparada.
+    val borrador by vm.borrador.collectAsStateWithLifecycle()
+    var entrada by remember { mutableStateOf(TextFieldValue(vm.borrador.value, TextRange(vm.borrador.value.length))) }
+    LaunchedEffect(entrada.text) { if (entrada.text != vm.borrador.value) vm.cambiarBorrador(entrada.text) }
+    LaunchedEffect(borrador) { if (borrador != entrada.text) entrada = TextFieldValue(borrador, TextRange(borrador.length)) }
     var verConfig by rememberSaveable { mutableStateOf(false) }
     var verModelos by rememberSaveable { mutableStateOf(false) }
     var confirmarProyecto by rememberSaveable { mutableStateOf(false) }

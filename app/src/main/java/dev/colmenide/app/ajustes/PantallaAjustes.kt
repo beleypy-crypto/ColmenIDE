@@ -70,6 +70,11 @@ fun PantallaAjustes(
     alAtras: () -> Unit,
     /** Para «Comprobar la instalación» de Python (sin canal no se ofrece). */
     canal: dev.colmenide.app.puente.CanalPuente? = null,
+    /** «Buscar actualizaciones» (sin él no se ofrece). */
+    versiones: dev.colmenide.app.comunidad.ComprobadorVersiones? = null,
+    alAbrirWeb: (String) -> Unit = {},
+    /** «Reportar un fallo»: los datos del teléfono y el registro (con la versión del puente si se sabe). */
+    datosInforme: ((String?) -> dev.colmenide.app.comunidad.DatosInforme)? = null,
 ) {
     val contexto = LocalContext.current
     var verDiagnostico by remember { mutableStateOf(false) }
@@ -205,6 +210,7 @@ fun PantallaAjustes(
                 }
                 Seccion("Acerca de", filtro) {
                     Text("ColmenIDE $versionApp" + ((estadoPuente as? EstadoPuente.Listo)?.let { " · puente ${it.version}" } ?: ""))
+                    SeccionComunidad(versiones, alAbrirWeb, datosInforme?.let { f -> { f((estadoPuente as? EstadoPuente.Listo)?.version) } })
                     Text("Software de terceros:", style = MaterialTheme.typography.bodySmall)
                     LICENCIAS.forEach { l ->
                         Text("• ${l.nombre} — ${l.licencia}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

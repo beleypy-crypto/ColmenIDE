@@ -212,6 +212,19 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
 
     fun descartarAviso() = _ui.update { it.copy(aviso = null) }
 
+    private val _borrador = MutableStateFlow("")
+    /** Lo escrito en la caja y aún sin enviar: vive aquí para no perderse al cambiar de pestaña. */
+    val borrador: StateFlow<String> = _borrador.asStateFlow()
+
+    fun cambiarBorrador(texto: String) {
+        _borrador.value = texto
+    }
+
+    /** Deja una pregunta lista en la caja (p. ej. «Explícame este error»); el usuario la revisa y la envía. */
+    fun prepararPregunta(texto: String) {
+        _borrador.value = texto
+    }
+
     /** Activa o quita el modo «Proyecto completo» (para las siguientes preguntas). */
     fun cambiarProyectoCompleto(activo: Boolean) {
         _ui.update { it.copy(proyectoCompleto = activo) }
@@ -305,6 +318,7 @@ class AgenteViewModel(private val entorno: EntornoAgente) : ViewModel() {
         if (t.isEmpty() || u.enCurso || u.confirmar != null) return false
         problemaParaEnviar(u)?.let { avisar(it); return false }
         _ui.update { it.copy(enCurso = true, aviso = null) } // se marca ya: leer archivos tarda y no debe poder enviarse otra a la vez
+        _borrador.value = ""
         trabajo = viewModelScope.launch { preparar(t, recortarDesde = null) }
         return true
     }

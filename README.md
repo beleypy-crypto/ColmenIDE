@@ -14,6 +14,8 @@
 <p align="center">
   <a href="https://github.com/beleypy-crypto/ColmenIDE/releases/latest"><b>⬇️ Descargar el APK</b></a>
   ·
+  <a href="https://beleypy-crypto.github.io/ColmenIDE/">Página web</a>
+  ·
   <a href="#instalacion">Instalación</a>
   ·
   <a href="#colmenagent">ColmenAgent</a>
@@ -38,6 +40,9 @@ de un **puente** en Python que corre en tu propio teléfono: nada de servidores 
 - **Terminal** de Termux integrada y botón **▶** para ejecutar el archivo o el proyecto.
 - **Git**: estado, diferencias, commits, ramas, historial, push y pull. El token se guarda cifrado.
 - **Vista previa** de las páginas web de tu proyecto.
+- **Aprende Python**: una plantilla con 12 lecciones cortas, cada una con un reto, para empezar de cero.
+- **Explícame este error**: un toque en la terminal o en un problema y ColmenAgent te lo explica en palabras sencillas.
+- **Aviso de versión nueva** dentro de la app y botón **Reportar un fallo** (Ajustes → Acerca de).
 
 <a id="colmenagent"></a>
 ## 🤖 ColmenAgent
@@ -98,6 +103,8 @@ El puente se empaqueta solo dentro del APK (`puente/tools/empaquetar.py` genera 
 - El puente solo escucha en `127.0.0.1` y exige un token en cada conexión.
 - Los tokens (puente, Git) y las claves de IA nunca se escriben en claro en disco, registros ni pantalla.
 - ColmenAgent no puede escribir ni ejecutar nada.
+- El aviso de versión nueva consulta, como mucho una vez al día, la API pública de GitHub, sin enviar ningún dato tuyo.
+- «Reportar un fallo» enseña el informe antes de abrir GitHub y le quita las claves y los tokens.
 
 ## 🐞 ¿Encontraste un fallo?
 

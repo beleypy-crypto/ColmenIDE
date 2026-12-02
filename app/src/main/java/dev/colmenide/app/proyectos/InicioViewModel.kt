@@ -57,7 +57,7 @@ class InicioViewModel(
 
     fun crear(nombre: String, plantilla: Plantilla, alCrear: (String) -> Unit) = trabajar {
         proyectos.crear(nombre, plantilla)
-        if (plantilla == Plantilla.PYTHON) {
+        if (plantilla == Plantilla.PYTHON || plantilla == Plantilla.APRENDE_PYTHON) {
             // Deja listo el .venv (sin red: no hay dependencias). Si falla, ▶ lo vuelve a intentar.
             runCatching { sesiones.abrir(TipoSesion.PROCESO, cwd = nombre, comando = conUv("uv sync")) }
         }

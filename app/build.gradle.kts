@@ -19,8 +19,8 @@ android {
         applicationId = "dev.colmenide.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.9.0"
+        versionCode = 23
+        versionName = "2.0.0"
     }
 
     // La clave de firma de las versiones publicadas NO está en el repositorio (es secreta). Gradle la busca en

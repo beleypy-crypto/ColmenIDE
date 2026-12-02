@@ -4,6 +4,7 @@ package dev.colmenide.app.proyectos
 enum class Plantilla(val titulo: String, val descripcion: String) {
     VACIO("Vacío", "Una carpeta vacía."),
     PYTHON("Python", "Un programa main.py con su entorno .venv (uv)."),
+    APRENDE_PYTHON("Aprende Python", "12 lecciones cortas para empezar de cero, con un reto en cada una."),
     NODE("JavaScript (Node.js)", "Un programa index.js con package.json."),
     EXPRESS("Web con Express", "Un servidor web en Node.js con una página."),
     WEB("Web estática", "HTML, CSS y JavaScript sin servidor propio."),
@@ -56,6 +57,16 @@ fun Plantilla.archivos(proyecto: String): Map<String, String> = when (this) {
             |    main()
             |""".trimMargin(),
         // Proyecto de uv: «uv add paquete» en la terminal y ▶ con «uv run».
+        "pyproject.toml" to """
+            |[project]
+            |name = "${nombrePaquetePython(proyecto)}"
+            |version = "0.1.0"
+            |requires-python = ">=3.12"
+            |dependencies = []
+            |""".trimMargin(),
+        ".gitignore" to "__pycache__/\n.venv/\n*.pyc\n.colmenide/\n",
+    )
+    Plantilla.APRENDE_PYTHON -> LECCIONES_PYTHON + mapOf(
         "pyproject.toml" to """
             |[project]
             |name = "${nombrePaquetePython(proyecto)}"

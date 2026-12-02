@@ -10,6 +10,7 @@ class PlantillasTest {
     @Test fun test_cada_plantilla_tiene_su_archivo_principal() {
         val principal = mapOf(
             Plantilla.PYTHON to "main.py",
+            Plantilla.APRENDE_PYTHON to "lecciones/01_hola.py",
             Plantilla.NODE to "index.js",
             Plantilla.EXPRESS to "server.js",
             Plantilla.WEB to "index.html",

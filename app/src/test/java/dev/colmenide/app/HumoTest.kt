@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performSemanticsAction
@@ -158,6 +160,44 @@ class HumoTest {
     private fun dibujar(oscuro: Boolean, contenido: @Composable () -> Unit) {
         compose.setContent { Tema(oscuro) { androidx.compose.material3.Surface { contenido() } } }
         compose.waitForIdle()
+    }
+
+    @Test fun inicio_avisa_de_una_version_nueva() {
+        val vm = InicioViewModel(CanalFalso, Borradores(temporal.newFolder()))
+        val v = dev.colmenide.app.comunidad.VersionPublicada("2.1.0", "https://p", "https://p/ColmenIDE-2.1.0.apk")
+        var descargada: String? = null
+        var ahoraNo = false
+        var novedad by androidx.compose.runtime.mutableStateOf<dev.colmenide.app.comunidad.VersionPublicada?>(v)
+        dibujar(oscuro = true) {
+            PantallaInicio(vm, puente, alAbrir = {}, alPuente = {}, novedad = novedad, alDescargarNovedad = { descargada = it.apk }, alAhoraNo = { ahoraNo = true; novedad = null })
+        }
+        compose.onNodeWithText("Hay una versión nueva: 2.1.0").assertExists()
+        compose.onNodeWithText("Descargar").performClick()
+        org.junit.Assert.assertEquals("https://p/ColmenIDE-2.1.0.apk", descargada)
+        compose.onNodeWithText("Ahora no").performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertTrue(ahoraNo)
+        compose.onAllNodesWithText("Hay una versión nueva: 2.1.0").assertCountEquals(0)
+    }
+
+    @Test fun reportar_un_fallo_muestra_el_informe_sin_secretos() {
+        var abierta: String? = null
+        dibujar(oscuro = true) {
+            PantallaAjustes(
+                Ajustes(AlmacenMemoria()), puente, credenciales = { null }, alGuardarCredenciales = {},
+                alLenguajes = {}, alPuente = {}, alRepetirConfiguracion = {}, alAtras = {},
+                alAbrirWeb = { abierta = it },
+                datosInforme = { p ->
+                    dev.colmenide.app.comunidad.DatosInforme("TECNO", "LH8n", "14", 34, "2.0.0", p, "10:00 algo falló\ntoken ghp_abcdefghijklmnopqrstuvwxyz0123")
+                },
+            )
+        }
+        compose.onNodeWithText("Reportar un fallo").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("TECNO LH8n", substring = true).assertExists()
+        compose.onAllNodesWithText("ghp_abcdef", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Abrir GitHub").performClick()
+        org.junit.Assert.assertTrue(abierta.orEmpty(), abierta.orEmpty().startsWith("https://github.com/beleypy-crypto/ColmenIDE/issues/new?"))
     }
 
     @Test fun inicio_oscuro_y_claro() {

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ColmenIDE · Programa de verdad desde tu Android</title>
+<meta name="description" content="IDE gratis y de código abierto para programar en Android sin PC: editor, Python, terminal, Git e IA. Funciona con Termux.">
+<meta property="og:title" content="ColmenIDE · Programa de verdad desde tu Android">
+<meta property="og:description" content="Gratis, sin anuncios y de código abierto. Editor, Python, terminal, Git e IA en tu teléfono.">
+<meta property="og:image" content="https://beleypy-crypto.github.io/ColmenIDE/imagenes/og.png">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#22180C">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIwIiBmaWxsPSIjMjIxODBDIi8+PHBhdGggZmlsbD0iI0ZGRjNEMSIgZD0iTTU0MC4zMywyMzAuOTNRNTEyLjAwLDIxNC41NyA0ODMuNjcsMjMwLjkzTDI4Mi43NSwzNDYuOTNRMjU0LjQyLDM2My4yOCAyNTQuNDIsMzk2LjAwTDI1NC40Miw2MjguMDBRMjU0LjQyLDY2MC43MiAyODIuNzUsNjc3LjA3TDQ4My42Nyw3OTMuMDdRNTEyLjAwLDgwOS40MyA1NDAuMzMsNzkzLjA3TDc0MS4yNSw2NzcuMDdRNzY5LjU4LDY2MC43MiA3NjkuNTgsNjI4LjAwTDc2OS41OCwzOTYuMDBRNzY5LjU4LDM2My4yOCA3NDEuMjUsMzQ2LjkzWiIvPjxwb2x5bGluZSBwb2ludHM9IjM4Ny4xLDQyMi44IDQ4OC4yLDUxMi4wIDM4Ny4xLDYwMS4yIiBmaWxsPSJub25lIiBzdHJva2U9IiMyMjE4MEMiIHN0cm9rZS13aWR0aD0iNDQuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZmlsbD0iI0Y1QTgwMCIgZD0iTTYwNi40OCw1MjMuOTZRNjAxLjIzLDUyMC45MiA1OTUuOTcsNTIzLjk2TDU2Mi43MCw1NDMuMTdRNTU3LjQ0LDU0Ni4yMCA1NTcuNDQsNTUyLjI3TDU1Ny40NCw1OTAuNzBRNTU3LjQ0LDU5Ni43NyA1NjIuNzAsNTk5LjgwTDU5NS45Nyw2MTkuMDJRNjAxLjIzLDYyMi4wNSA2MDYuNDgsNjE5LjAyTDYzOS43Niw1OTkuODBRNjQ1LjAyLDU5Ni43NyA2NDUuMDIsNTkwLjcwTDY0NS4wMiw1NTIuMjdRNjQ1LjAyLDU0Ni4yMCA2MzkuNzYsNTQzLjE3WiIvPjwvc3ZnPgo=">
+<link rel="apple-touch-icon" href="imagenes/icono-180.png">
+<style>
+:root{--fondo:#22180C;--sup:#2E2214;--sup2:#3A2B19;--crema:#FFF3D1;--suave:#C9B48A;--ambar:#F5A800;--miel:#FFC53D;--linea:#4A3A22}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--fondo);color:var(--crema);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}
+a{color:var(--miel)}
+.envoltura{max-width:1040px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 8px}
+.marca{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;text-decoration:none;color:var(--crema)}
+.marca svg{width:34px;height:34px}
+.marca b{color:var(--ambar);font-family:"JetBrains Mono",ui-monospace,monospace}
+.portada{display:grid;grid-template-columns:1.2fr .8fr;gap:40px;align-items:center;padding:48px 0 56px}
+.portada h1{font-size:clamp(34px,6vw,58px);line-height:1.08;font-weight:800;letter-spacing:-.02em}
+.portada h1 em{font-style:normal;color:var(--ambar)}
+.portada p.lema{font-size:clamp(17px,2.4vw,20px);color:var(--suave);margin:18px 0 26px;max-width:34em}
+.botones{display:flex;flex-wrap:wrap;gap:12px}
+.boton{display:inline-flex;align-items:center;gap:10px;padding:15px 22px;border-radius:999px;font-weight:800;font-size:17px;text-decoration:none;min-height:48px}
+.boton.principal{background:var(--ambar);color:var(--fondo)}
+.boton.secundario{border:2px solid var(--linea);color:var(--crema)}
+.boton:focus-visible{outline:3px solid var(--miel);outline-offset:3px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chips span{font-size:13px;padding:6px 12px;border-radius:999px;background:var(--sup);color:var(--miel);font-family:"JetBrains Mono",ui-monospace,monospace}
+.logo-grande svg{width:100%;max-width:340px;display:block;margin:auto;filter:drop-shadow(0 20px 40px rgba(0,0,0,.45))}
+section{padding:44px 0;border-top:1px solid var(--linea)}
+h2{font-size:clamp(26px,4vw,36px);font-weight:800;margin-bottom:8px}
+.sub{color:var(--suave);margin-bottom:28px;max-width:44em}
+.pasos{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;counter-reset:paso}
+.paso{background:var(--sup);border-radius:20px;padding:22px}
+.paso::before{counter-increment:paso;content:counter(paso);display:inline-flex;width:38px;height:38px;border-radius:50%;background:var(--ambar);color:var(--fondo);font-weight:800;align-items:center;justify-content:center;margin-bottom:12px}
+.paso h3{font-size:19px;margin-bottom:6px}
+.paso p{color:var(--suave);font-size:15px}
+.paso a.boton{margin-top:14px;font-size:15px;padding:11px 16px}
+.rejilla{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.tarjeta{background:var(--sup);border-radius:20px;padding:20px}
+.tarjeta h3{font-size:18px;margin-bottom:6px}
+.tarjeta p{color:var(--suave);font-size:15px}
+.tarjeta .ico{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:800;color:var(--fondo);background:var(--crema);border-radius:12px;display:inline-block;padding:6px 10px;margin-bottom:10px}
+figure img{width:100%;height:auto;border-radius:20px;display:block}
+details{background:var(--sup);border-radius:16px;padding:16px 18px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+details p{color:var(--suave);margin-top:8px}
+.aviso{background:var(--sup2);border-left:4px solid var(--ambar);padding:14px 16px;border-radius:12px;color:var(--crema);font-size:15px;margin-top:18px}
+footer{padding:36px 0 48px;border-top:1px solid var(--linea);color:var(--suave);font-size:14px}
+footer code{font-size:12px;word-break:break-all;color:var(--crema)}
+@media (max-width:820px){
+  .portada{grid-template-columns:1fr;padding-top:24px;gap:20px}
+  .logo-grande{order:-1}
+  .logo-grande svg{max-width:150px}
+  .pasos,.rejilla{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="envoltura">
+<header><a class="marca" href="#" aria-label="ColmenIDE"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="#FFF3D1" d="M556.87,66.87Q512.00,40.96 467.13,66.87L148.94,250.57Q104.07,276.48 104.07,328.29L104.07,695.71Q104.07,747.52 148.94,773.43L467.13,957.13Q512.00,983.04 556.87,957.13L875.06,773.43Q919.93,747.52 919.93,695.71L919.93,328.29Q919.93,276.48 875.06,250.57Z"/><polyline points="314.2,370.7 474.3,512.0 314.2,653.3" fill="none" stroke="#22180C" stroke-width="70.7" stroke-linecap="round" stroke-linejoin="round"/><path fill="#F5A800" d="M661.63,530.94Q653.31,526.13 644.99,530.94L592.29,561.36Q583.96,566.17 583.96,575.78L583.96,636.64Q583.96,646.25 592.29,651.05L644.99,681.48Q653.31,686.28 661.63,681.48L714.34,651.05Q722.66,646.25 722.66,636.64L722.66,575.78Q722.66,566.17 714.34,561.36Z"/></svg><span>Colmen<b>IDE</b></span></a></header>
+
+<main>
+<div class="portada">
+  <div>
+    <h1>Programa de verdad<br><em>desde tu Android</em></h1>
+    <p class="lema">Editor de código, Python, terminal, Git e IA en tu teléfono. Gratis, sin anuncios y de código abierto. Si no tienes PC, ya no hace falta para empezar.</p>
+    <div class="botones">
+      <a class="boton principal" href="https://github.com/beleypy-crypto/ColmenIDE/releases/latest">⬇ Descargar el APK</a>
+      <a class="boton secundario" href="#empezar">Cómo instalarla</a>
+    </div>
+    <div class="chips"><span>Python</span><span>JavaScript</span><span>Java</span><span>C++</span><span>Rust</span><span>Git</span><span>IA</span></div>
+  </div>
+  <div class="logo-grande"><svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="#FFF3D1" d="M556.87,66.87Q512.00,40.96 467.13,66.87L148.94,250.57Q104.07,276.48 104.07,328.29L104.07,695.71Q104.07,747.52 148.94,773.43L467.13,957.13Q512.00,983.04 556.87,957.13L875.06,773.43Q919.93,747.52 919.93,695.71L919.93,328.29Q919.93,276.48 875.06,250.57Z"/><polyline points="314.2,370.7 474.3,512.0 314.2,653.3" fill="none" stroke="#22180C" stroke-width="70.7" stroke-linecap="round" stroke-linejoin="round"/><path fill="#F5A800" d="M661.63,530.94Q653.31,526.13 644.99,530.94L592.29,561.36Q583.96,566.17 583.96,575.78L583.96,636.64Q583.96,646.25 592.29,651.05L644.99,681.48Q653.31,686.28 661.63,681.48L714.34,651.05Q722.66,646.25 722.66,636.64L722.66,575.78Q722.66,566.17 714.34,561.36Z"/></svg></div>
+</div>
+
+<section id="empezar">
+  <h2>Empieza en 3 pasos</h2>
+  <p class="sub">Necesitas Android 8.0 o superior. La app te guía en todo lo demás.</p>
+  <div class="pasos">
+    <div class="paso"><h3>Instala Termux</h3><p>Desde F-Droid. Es el Linux que ColmenIDE usa por dentro. <b>La versión de Google Play no sirve.</b></p>
+      <a class="boton secundario" href="https://f-droid.org/packages/com.termux/">Termux en F-Droid</a></div>
+    <div class="paso"><h3>Descarga ColmenIDE</h3><p>El APK de la última versión, en GitHub. Android te pedirá permiso para instalarlo desde el navegador.</p>
+      <a class="boton principal" href="https://github.com/beleypy-crypto/ColmenIDE/releases/latest">Descargar el APK</a></div>
+    <div class="paso"><h3>Sigue la configuración</h3><p>Al abrirla, diez pasos guiados preparan Python, Git y el puente con Termux. Al final eliges tu tema… ¡y a programar!</p></div>
+  </div>
+  <p class="aviso">¿Tenías la versión 1.7.0 o una anterior? Desde la 1.9.0 la app va firmada con su clave propia: desinstala la vieja una vez e instala la nueva. Tus proyectos se quedan en Termux.</p>
+</section>
+
+<section>
+  <h2>Todo lo que necesitas para aprender</h2>
+  <p class="sub">No es un juguete: es un Linux real en tu teléfono, con un editor que ayuda como el de una PC.</p>
+  <div class="rejilla">
+    <div class="tarjeta"><span class="ico">{ }</span><h3>Editor de código</h3><p>Colores, pestañas, buscar y reemplazar, y teclas extra para programar cómodo.</p></div>
+    <div class="tarjeta"><span class="ico">py</span><h3>Python que te ayuda</h3><p>Autocompletado, errores al escribir, arreglos con un toque y paquetes con uv.</p></div>
+    <div class="tarjeta"><span class="ico">&gt;_</span><h3>Terminal y ▶</h3><p>Ejecuta tu programa con un botón y míralo en la terminal de Termux.</p></div>
+    <div class="tarjeta"><span class="ico">📘</span><h3>Aprende Python</h3><p>12 lecciones cortas con un reto en cada una, para empezar de cero.</p></div>
+    <div class="tarjeta"><span class="ico">AI</span><h3>ColmenAgent</h3><p>Una IA que lee tu proyecto y te explica los errores. No cambia tu código.</p></div>
+    <div class="tarjeta"><span class="ico">git</span><h3>Git y GitHub</h3><p>Commits, ramas, push y pull: tu portafolio empieza en el teléfono.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Cómo funciona</h2>
+  <p class="sub">Todo pasa dentro de tu teléfono. La app habla con Termux mediante un pequeño «puente» que se instala solo.</p>
+  <figure><img src="imagenes/como-funciona.svg" alt="La app ColmenIDE habla con el puente en Termux por un canal local; el proveedor de IA es opcional" width="1280" height="640" loading="lazy"></figure>
+</section>
+
+<section>
+  <h2>Preguntas frecuentes</h2>
+  <details><summary>¿Es gratis?</summary><p>Sí, del todo. Sin anuncios, sin cuentas y de código abierto (licencia MIT).</p></details>
+  <details><summary>¿Necesito root?</summary><p>No.</p></details>
+  <details><summary>¿Necesito internet?</summary><p>Para la instalación, para descargar paquetes, para GitHub y para la IA. Para escribir y ejecutar tu código, no.</p></details>
+  <details><summary>¿Funciona en mi teléfono de gama media?</summary><p>Sí, se prueba en uno. Con menos de 4 GB de RAM, Java y Rust pueden ir más lentos.</p></details>
+  <details><summary>¿La IA es gratis?</summary><p>ColmenAgent usa tu propia clave de OpenRouter, NVIDIA NIM, OpenAI u otro servicio compatible. Algunos ofrecen modelos gratuitos, pero sus condiciones pueden cambiar.</p></details>
+  <details><summary>¿Por qué Termux desde F-Droid?</summary><p>Porque la versión de Google Play dejó de actualizarse y no funciona bien.</p></details>
+  <details><summary>Encontré un fallo, ¿qué hago?</summary><p>En la app: Ajustes → Acerca de → «Reportar un fallo». Se abre GitHub con el informe casi escrito.</p></details>
+</section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/beleypy-crypto/ColmenIDE">Código en GitHub</a> · Licencia MIT · Hecho para quien quiere programar con lo que tiene.</p>
+  <p style="margin-top:10px">APK oficial: huella SHA-256 del certificado <code>81:0C:EB:BF:C1:EE:07:0F:3B:B1:24:12:DD:CA:CF:F9:D9:A8:F2:A4:51:1E:32:A8:1E:00:68:E4:7A:81:2F:E0</code></p>
+</footer>
+</div>
+</body>
+</html>

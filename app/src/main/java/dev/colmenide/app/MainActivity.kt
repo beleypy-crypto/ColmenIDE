@@ -47,6 +47,12 @@ import dev.colmenide.app.ui.Tema
 
 class MainActivity : ComponentActivity() {
     /** Guarda o borra la cuenta de Git; avisa si el teléfono no deja cifrarla. */
+    /** Abre una dirección en el navegador (descargar una versión, abrir un informe en GitHub). */
+    private fun abrirWeb(url: String) {
+        runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            .onFailure { android.widget.Toast.makeText(this, "No hay un navegador para abrir la dirección.", android.widget.Toast.LENGTH_LONG).show() }
+    }
+
     private fun guardarCuenta(app: Aplicacion, c: dev.colmenide.app.git.Credenciales?) {
         if (c == null) {
             app.credenciales.borrar()
@@ -92,6 +98,9 @@ class MainActivity : ComponentActivity() {
             val tamanoLetra by app.ajustes.tamanoLetra.collectAsStateWithLifecycle()
             val fuente by app.ajustes.fuente.collectAsStateWithLifecycle()
             val terminal by app.ajustes.terminal.collectAsStateWithLifecycle()
+            val novedad by app.versiones.novedad.collectAsStateWithLifecycle()
+            // Una vez al día, como mucho, se mira en GitHub si hay versión nueva.
+            androidx.compose.runtime.LaunchedEffect(Unit) { app.versiones.comprobar() }
             androidx.compose.runtime.LaunchedEffect(terminal.cursor, terminal.parpadeo) {
                 dev.colmenide.app.terminal.MotorTerminal.cambiarCursor(terminal.cursor, terminal.parpadeo)
             }
@@ -148,6 +157,9 @@ class MainActivity : ComponentActivity() {
                                     alAjustes = { navegacion.ir(Pantalla.Ajustes) },
                                     alQuitarProyecto = espacio::olvidarProyecto,
                                     credenciales = { app.credenciales.leer() },
+                                    novedad = novedad,
+                                    alDescargarNovedad = { v -> abrirWeb(v.apk ?: v.pagina) },
+                                    alAhoraNo = app.versiones::ahoraNo,
                                 )
                             }
                             is Pantalla.Espacio -> PantallaEspacio(
@@ -188,6 +200,9 @@ class MainActivity : ComponentActivity() {
                                 alRepetirConfiguracion = configuracion::repetir,
                                 alAtras = { navegacion.atras() },
                                 canal = app.canal,
+                                versiones = app.versiones,
+                                alAbrirWeb = ::abrirWeb,
+                                datosInforme = app::datosInforme,
                             )
                             Pantalla.Puente -> PantallaPuente(
                                 puente,

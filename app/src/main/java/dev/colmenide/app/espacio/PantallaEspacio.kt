@@ -233,6 +233,18 @@ fun PantallaEspacio(
         if (pestana == PestanaInferior.AGENTE) agenteAbierto = panelNuevo != Panel.OCULTO
         vm.panel.value = panelNuevo
     }
+    // «Explicar el error»: la pregunta espera a que ColmenAgent esté abierto y se deja en su caja.
+    var preguntaPendiente by rememberSaveable { mutableStateOf<String?>(null) }
+    fun explicarConAgente(pregunta: String) {
+        preguntaPendiente = pregunta
+        if (anchoPantalla) {
+            agenteAbierto = true
+        } else {
+            vm.pestanaInferior.value = PestanaInferior.AGENTE
+            agenteAbierto = true
+            vm.panel.value = Panel.COMPLETO
+        }
+    }
     val agente: AgenteViewModel? = if (agenteAbierto) {
         val app = remember { Aplicacion.de(contexto) }
         viewModel(
@@ -256,6 +268,13 @@ fun PantallaEspacio(
             },
         )
     } else null
+    LaunchedEffect(agente, preguntaPendiente) {
+        val p = preguntaPendiente
+        if (agente != null && p != null) {
+            agente.prepararPregunta(p)
+            preguntaPendiente = null
+        }
+    }
     val editorParaAgente by rememberUpdatedState(editor)
     val activaParaAgente by rememberUpdatedState(activa)
     val abiertasParaAgente by rememberUpdatedState(pestanas.abiertas)
@@ -675,6 +694,11 @@ fun PantallaEspacio(
                             tamanoLetra = terminal.tamano,
                             tipografia = tipografiaTerminal,
                             alPellizcar = alCambiarTamanoTerminal,
+                            alExplicar = { salida ->
+                                val ruta = dev.colmenide.app.comunidad.rutaDelError(salida, proyecto)
+                                    ?: activa?.takeIf { it.endsWith(".py") }?.removePrefix("$proyecto/")
+                                explicarConAgente(dev.colmenide.app.comunidad.preguntaExplicarError(salida, ruta))
+                            },
                             alVista = { v ->
                                 vistaTerminal = v
                                 v?.alTocarLinea = ::abrirDesdeTerminal
@@ -829,6 +853,12 @@ fun PantallaEspacio(
             alIrALinea = {
                 problemaElegido = null
                 editor?.let { e -> colocarCursor(e, d.linea, d.columna) }
+            },
+            alExplicar = {
+                problemaElegido = null
+                activa?.let { ruta ->
+                    explicarConAgente(dev.colmenide.app.comunidad.preguntaExplicarProblema(ruta.removePrefix("$proyecto/"), d.linea, d.mensaje))
+                }
             },
             alAplicar = { accion ->
                 problemaElegido = null
@@ -1095,6 +1125,7 @@ private fun DialogoProblema(
     d: Diagnostico,
     cargarAcciones: suspend () -> List<Accion>?,
     alIrALinea: () -> Unit,
+    alExplicar: () -> Unit,
     alAplicar: (Accion) -> Unit,
     alInstalar: (String) -> Unit,
     alCerrar: () -> Unit,
@@ -1169,6 +1200,11 @@ private fun DialogoProblema(
             }
         },
         confirmButton = { TextButton(onClick = alIrALinea) { Text("Ir a la línea") } },
-        dismissButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = alExplicar) { Text("Explicar con IA") }
+                TextButton(onClick = alCerrar) { Text("Cerrar") }
+            }
+        },
     )
 }

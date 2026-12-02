@@ -778,4 +778,16 @@ class AgenteViewModelTest {
         assertTrue(resultado.takeLast(200), resultado.contains("límite"))
         assertTrue(resultado.length < 9_000)
     }
+
+    @Test fun test_el_borrador_vive_en_el_viewmodel_y_se_vacia_al_enviar() = runBlocking<Unit> {
+        val vm = crear()
+        listo(vm)
+        vm.cambiarBorrador("hola a medias")
+        assertEquals("hola a medias", vm.borrador.value) // sobrevive aunque el panel salga de pantalla
+        vm.prepararPregunta("Explícame este error")
+        assertEquals("Explícame este error", vm.borrador.value)
+        vm.enviar(vm.borrador.value)
+        esperar("enviado") { !vm.ui.value.enCurso && vm.ui.value.sesion.mensajes.size == 2 }
+        assertEquals("", vm.borrador.value)
+    }
 }

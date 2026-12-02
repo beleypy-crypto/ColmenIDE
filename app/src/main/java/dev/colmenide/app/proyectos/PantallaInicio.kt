@@ -71,6 +71,10 @@ fun PantallaInicio(
     alAjustes: () -> Unit = {},
     alQuitarProyecto: suspend (String) -> Unit = {},
     credenciales: () -> Credenciales? = { null },
+    /** Versión nueva publicada en GitHub (o `null`): se avisa arriba con «Descargar» y «Ahora no». */
+    novedad: dev.colmenide.app.comunidad.VersionPublicada? = null,
+    alDescargarNovedad: (dev.colmenide.app.comunidad.VersionPublicada) -> Unit = {},
+    alAhoraNo: () -> Unit = {},
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var creando by rememberSaveable { mutableStateOf(false) }
@@ -85,6 +89,27 @@ fun PantallaInicio(
                 Spacer(Modifier.weight(1f))
                 EstadoDelPuente(puente, alPuente)
                 BotonIcono(R.drawable.ic_settings, "Ajustes", onClick = alAjustes)
+            }
+            novedad?.let { v ->
+                Spacer(Modifier.size(8.dp))
+                androidx.compose.material3.Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 4.dp)) {
+                        Text("Hay una versión nueva: ${v.version}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(
+                            "Se instala encima de la que tienes y no pierdes nada.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = alAhoraNo) { Text("Ahora no") }
+                            TextButton(onClick = { alDescargarNovedad(v) }) { Text("Descargar") }
+                        }
+                    }
+                }
             }
             Spacer(Modifier.size(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

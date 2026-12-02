@@ -55,6 +55,8 @@ fun PanelTerminales(
     alVista: (VistaTerminal?) -> Unit,
     /** Al pellizcar la terminal: el tamaño de letra nuevo (para guardarlo). */
     alPellizcar: (Float) -> Unit = {},
+    /** «Explicar el error»: recibe el texto de la terminal activa para preguntárselo a ColmenAgent. */
+    alExplicar: ((String) -> Unit)? = null,
     alEnfocar: (Boolean) -> Unit,
     alOcultar: () -> Unit,
     modifier: Modifier = Modifier,
@@ -86,6 +88,11 @@ fun PanelTerminales(
                 if (actual != null) {
                     if (actual.viva && actual.tipo == TipoSesion.PROCESO) {
                         BotonIcono(R.drawable.ic_stop, "Detener", tint = Colores.error) { vm.detener(actual.id) }
+                    }
+                    if (alExplicar != null) {
+                        BotonIcono(R.drawable.ic_smart_toy, "Explicar el error con ColmenAgent", tint = Colores.miel) {
+                            vm.motor(actual.id)?.texto()?.let(alExplicar)
+                        }
                     }
                     BotonIcono(R.drawable.ic_content_copy, "Copiar todo el texto") {
                         val texto = vm.motor(actual.id)?.texto().orEmpty()
